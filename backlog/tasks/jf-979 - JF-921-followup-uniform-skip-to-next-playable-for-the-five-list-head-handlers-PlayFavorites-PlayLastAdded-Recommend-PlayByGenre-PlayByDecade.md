@@ -3,9 +3,10 @@ id: JF-979
 title: >-
   JF-921 followup: uniform skip-to-next-playable for the five list-head handlers
   (PlayFavorites/PlayLastAdded/Recommend/PlayByGenre/PlayByDecade)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-28 16:21'
+updated_date: '2026-11-28 19:20'
 labels:
   - playback
   - hardening
