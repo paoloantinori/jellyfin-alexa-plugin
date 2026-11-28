@@ -15,6 +15,10 @@ SCRIPTS_DIR = REPO / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from conftest import (  # noqa: E402
+    build_synthetic_language_model,
+    write_and_build_synthetic_model,
+)
 from nlu_static import carriers  # noqa: E402
 from nlu_static import cli as nlu_cli  # noqa: E402
 from nlu_static.effective_model import build_effective_model  # noqa: E402
@@ -38,9 +42,8 @@ def _en_us_model():
 
 def _synthetic_model(tmp_path, intents, types=None):
     """One synthetic locale model written to tmp_path (subsumption convention)."""
-    model = {
-        "invocationName": "test",
-        "intents": [
+    model = build_synthetic_language_model(
+        intents=[
             {
                 "name": name,
                 "samples": samples,
@@ -51,14 +54,9 @@ def _synthetic_model(tmp_path, intents, types=None):
             }
             for name, samples, slots in intents
         ],
-        "types": [
-            {"name": name, "values": [{"name": {"value": value}} for value in values]}
-            for name, values in (types or {}).items()
-        ],
-    }
-    path = tmp_path / f"model_x-x.json"
-    path.write_text(json.dumps(model, ensure_ascii=False), encoding="utf-8")
-    return build_effective_model("x-x", models_dir=tmp_path)
+        types=types,
+    )
+    return write_and_build_synthetic_model(tmp_path, "x-x", model)
 
 
 # --------------------------------------------- AC 1: the en-US worked case

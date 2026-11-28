@@ -24,6 +24,7 @@ SCRIPTS_DIR = REPO / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from conftest import build_synthetic_language_model as _model  # noqa: E402
 from nlu_static import cli as nlu_cli  # noqa: E402
 from nlu_static import selection as nlu_selection  # noqa: E402
 from nlu_static.effective_model import unwrap_language_model  # noqa: E402
@@ -33,18 +34,6 @@ ES_ES = "es-ES"
 
 
 # ---------------------------------------------------------------- helpers
-
-
-def _model(intents, types=None, invocation="test") -> dict:
-    """A bare languageModel: name -> values lists for the type blocks."""
-    return {
-        "invocationName": invocation,
-        "intents": intents,
-        "types": [
-            {"name": name, "values": [{"name": {"value": value}} for value in values]}
-            for name, values in (types or {}).items()
-        ],
-    }
 
 
 def _model_raw(intents, types, invocation="test") -> dict:

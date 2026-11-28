@@ -20,6 +20,10 @@ SCRIPTS_DIR = REPO / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from conftest import (  # noqa: E402
+    build_synthetic_language_model as _model,
+    write_and_build_synthetic_model as _write_and_build,
+)
 from nlu_static import cli as nlu_cli  # noqa: E402
 from nlu_static import graph as nlu_graph  # noqa: E402
 from nlu_static import matcher as nlu_matcher  # noqa: E402
@@ -36,18 +40,6 @@ ES_ES = "es-ES"
 # ---------------------------------------------------------------- helpers
 
 
-def _model(intents, types=None) -> dict:
-    """A bare languageModel with the given intents and type blocks."""
-    return {
-        "invocationName": "test",
-        "intents": intents,
-        "types": [
-            {"name": name, "values": [{"name": {"value": value}} for value in values]}
-            for name, values in (types or {}).items()
-        ],
-    }
-
-
 def _intent(name, samples, slots=()):
     """One intent block: samples plus (name, type) slot pairs."""
     return {
@@ -55,13 +47,6 @@ def _intent(name, samples, slots=()):
         "samples": samples,
         "slots": [{"name": slot_name, "type": slot_type} for slot_name, slot_type in slots],
     }
-
-
-def _write_and_build(tmp_path, locale, model):
-    """Write one synthetic model and build its effective model."""
-    path = tmp_path / f"model_{locale}.json"
-    path.write_text(json.dumps(model, ensure_ascii=False), encoding="utf-8")
-    return build_effective_model(locale, models_dir=tmp_path)
 
 
 def _compiled(model, intent_name, sample):
