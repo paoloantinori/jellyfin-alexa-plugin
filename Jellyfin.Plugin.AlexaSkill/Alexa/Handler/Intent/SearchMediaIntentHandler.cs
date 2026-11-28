@@ -243,6 +243,21 @@ public class SearchMediaIntentHandler : BaseHandler
         var deduped = results.GroupBy(i => i.Id).Select(g => g.First()).ToList();
         Logger.LogInformation("Search for '{Query}' returned {Count} deduplicated results", query, deduped.Count);
 
+        // JF-980: every launch arm below (the single-result auto-play, the
+        // full-coverage pre-check, the HandleFuzzyMiss delegate) draws through
+        // PlayItem, whose audio arm rides the JF-921-gated chokepoint, and a
+        // blocked candidate must not reach the disambiguation prompt either, so
+        // the deduplicated set is filtered before the first launch decision;
+        // an all-blocked set answers the honest MediaNotFound the empty-scan
+        // paths above already use (rationale on CopyPlayableAudioLaunchItems).
+        deduped = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(deduped, Logger, "SearchMedia");
+
+        if (deduped.Count == 0)
+        {
+            Logger.LogInformation("Search for '{Query}' returned only unplayable results", query);
+            return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale));
+        }
+
         if (deduped.Count == 1)
         {
             Logger.LogInformation("Single result — auto-playing '{Item}'", deduped[0].Name);
