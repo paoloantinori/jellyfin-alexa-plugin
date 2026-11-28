@@ -11,6 +11,7 @@ using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Playback;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
 using Jellyfin.Plugin.AlexaSkill.Configuration;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
@@ -180,7 +181,14 @@ public class PlayByGenreIntentHandler : BaseHandler
             }
         }
 
-        if (items.Count == 0)
+        // JF-979: drop genre items the audio launch can never play, from the
+        // whole set the queue commits (rationale on
+        // CopyPlayableAudioLaunchItems); an all-blocked draw falls into the
+        // zero-results branch below unchanged (the JF-463 artist fallback,
+        // then NotFoundGenre).
+        List<BaseItem> playableItems = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(items, Logger, "PlayByGenre");
+
+        if (playableItems.Count == 0)
         {
             // JF-463: the genre slot is free-text (AMAZON.Genre in 16 locales,
             // AMAZON.SearchQuery in it-IT, and ja-JP's custom GenreType still passes
@@ -202,18 +210,18 @@ public class PlayByGenreIntentHandler : BaseHandler
         }
 
         List<QueueItem> queueItems = new List<QueueItem>();
-        for (int i = 0; i < items.Count; i++)
+        for (int i = 0; i < playableItems.Count; i++)
         {
-            queueItems.Add(new QueueItem { Id = items[i].Id });
+            queueItems.Add(new QueueItem { Id = playableItems[i].Id });
         }
 
-        string itemId = items[0].Id.ToString();
+        string itemId = playableItems[0].Id.ToString();
 
         // JF-699 item 5: launch build BEFORE the now-playing writes (the ordering
         // policy lives on EnsureStreamTokenDeliverable).
-        SkillResponse response = Launch.BuildAudioPlayerResponse(PlayBehavior.ReplaceAll, Launch.GetStreamUrl(itemId, user), itemId, items[0], user, context);
+        SkillResponse response = Launch.BuildAudioPlayerResponse(PlayBehavior.ReplaceAll, Launch.GetStreamUrl(itemId, user), itemId, playableItems[0], user, context);
         session.NowPlayingQueue = queueItems;
-        session.FullNowPlayingItem = items[0];
+        session.FullNowPlayingItem = playableItems[0];
         return response;
     }
 }

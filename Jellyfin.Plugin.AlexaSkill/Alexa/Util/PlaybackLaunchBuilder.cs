@@ -623,15 +623,20 @@ public sealed class PlaybackLaunchBuilder
     /// here either: null items are a routine launch shape (the raw static URL contract
     /// on <see cref="ResolveAudioLaunchSource"/>) and keep today's behavior. The
     /// Movie/Episode exemption from this verdict is applied at the CONSUMPTION sites
-    /// (the PlayRandom pick site and the BuildAudioPlayerResponse chokepoint), never by
-    /// widening this predicate: their audio launches are the live-verified JF-507
-    /// audio-only transcode and JF-587 screenless degrade routes, which the zero-runtime
-    /// .strm podcast shape rides (the same JF-950 constraint). Known residual (the
-    /// review round's finding, tracked as a follow-up task): the handlers that launch
-    /// their single items[0] candidate (PlayFavorites, PlayLastAdded, Recommend,
-    /// PlayByGenre, PlayByDecade) draw through the gated chokepoint with no
-    /// skip-to-next-playable, so a blocked draw there answers the refusal instead of
-    /// redrawing.
+    /// (the PlayRandom pick site, the JF-979 list-head skip sites, and the
+    /// BuildAudioPlayerResponse chokepoint), never by widening this predicate: their
+    /// audio launches are the live-verified JF-507 audio-only transcode and JF-587
+    /// screenless degrade routes, which the zero-runtime .strm podcast shape rides
+    /// (the same JF-950 constraint). The JF-921 review residual (the list-head
+    /// handlers drawing their single items[0] candidate through the gated chokepoint
+    /// with no skip-to-next-playable) is closed for the five handlers it named
+    /// since JF-979: PlayFavorites, PlayLastAdded, Recommend, PlayByGenre and
+    /// PlayByDecade filter their whole candidate set through
+    /// <see cref="CopyPlayableAudioLaunchItems"/> and launch the first playable
+    /// candidate. Same-shape sites beyond that five (PlayMoodMusic's mood-genre
+    /// pick, the YesIntent confirmed album and artist arms, PlaySong's songs head,
+    /// SearchMedia's audio arm) still refuse a blocked head through the
+    /// chokepoint.
     /// </summary>
     /// <param name="item">The item to classify.</param>
     /// <returns>True when the item can never play through the audio launch path.</returns>
@@ -651,16 +656,55 @@ public sealed class PlaybackLaunchBuilder
     /// routes, which the zero-runtime .strm podcast shape rides (the JF-950
     /// constraint: podcast Episodes are MediaType=Video yet playable through /Audio).
     /// Consumed at the BuildAudioPlayerResponse chokepoint, the PlayRandom pick
-    /// site, and the pre-commit guards on the queue-writing and re-issue paths
+    /// site, the pre-commit guards on the queue-writing and re-issue paths
     /// (AddToQueue, PlayNext, the PlayIntent queue-head arm, the sleep-timer
     /// re-issue) so a blocked item is refused BEFORE any queue, now-playing or
-    /// ledger state is written.
+    /// ledger state is written, and at the JF-979 list-head skip sites
+    /// (PlayFavorites, PlayLastAdded, Recommend, PlayByGenre, PlayByDecade, via
+    /// <see cref="CopyPlayableAudioLaunchItems"/>) where a blocked candidate is
+    /// skipped in favor of the next playable one instead of refusing the ask.
     /// </summary>
     /// <param name="item">The item to classify (null keeps today's behavior).</param>
     /// <returns>True when the item must be refused an audio launch.</returns>
     public static bool IsBlockedAudioLaunch(BaseItem? item)
         => item is not (MediaBrowser.Controller.Entities.Movies.Movie or MediaBrowser.Controller.Entities.TV.Episode)
             && IsUnplayableByAudioLaunch(item);
+
+    /// <summary>
+    /// The shared skip-to-next-playable filter for the list-head handlers (JF-979):
+    /// a COPY of the candidate list with every <see cref="IsBlockedAudioLaunch"/>
+    /// item removed, plus the guarded skip debug line (the treatment the JF-921
+    /// PlayRandom pick site received). Those handlers launch their head through
+    /// the JF-921-gated BuildAudioPlayerResponse chokepoint, so one blocked head
+    /// would otherwise turn the whole ask into the MediaTypeNotAvailable refusal,
+    /// and skipping only the head would leave the poison at track 2 to surface at
+    /// the queue advance. Callers feed the returned list to BOTH the queue build
+    /// and the head launch, before any now-playing write (JF-699
+    /// derive-then-commit), and treat an empty result exactly like their
+    /// zero-results branch. The copy never mutates the source list (the favorites
+    /// cache or library manager may own it).
+    /// </summary>
+    /// <param name="candidates">The drawn candidate list.</param>
+    /// <param name="logger">The calling handler's logger.</param>
+    /// <param name="logLabel">The handler label for the debug line (e.g. "PlayFavorites").</param>
+    /// <returns>A new list holding only candidates the audio launch can play.</returns>
+    internal static List<BaseItem> CopyPlayableAudioLaunchItems(
+        IReadOnlyList<BaseItem> candidates,
+        ILogger logger,
+        string logLabel)
+    {
+        List<BaseItem> playableItems = candidates.ToList();
+        int skippedUnplayable = playableItems.RemoveAll(IsBlockedAudioLaunch);
+        if (skippedUnplayable > 0)
+        {
+            logger.LogDebug(
+                "{Label}: skipped {Count} live-TV or zero-duration item(s) unplayable through the audio launch (JF-979)",
+                logLabel,
+                skippedUnplayable);
+        }
+
+        return playableItems;
+    }
 
     /// <summary>
     /// The medium a device is most recently known to be playing (JF-564). The transport

@@ -177,15 +177,22 @@ public class RecommendIntentHandler : BaseHandler
             recommendations = await RetryAsync(() => _libraryManager.GetItemList(fallbackQuery), "GetFallbackRecommendations", cancellationToken).ConfigureAwait(false);
         }
 
-        if (recommendations.Count == 0)
+        // JF-979: the random pick below rides the gated audio chokepoint (or the
+        // Movie VideoApp arm the composite exempts), so blocked candidates are
+        // dropped AFTER both derive branches above and BEFORE the pick and the
+        // zero-results check (rationale on CopyPlayableAudioLaunchItems); an
+        // all-blocked pool falls to the existing NoRecommendations Tell.
+        List<BaseItem> playableRecommendations = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(recommendations, Logger, "Recommend");
+
+        if (playableRecommendations.Count == 0)
         {
-            Logger.LogDebug("Recommend: no recommendations found, returning Tell");
+            Logger.LogDebug("Recommend: no playable recommendations, returning Tell");
             return ResponseBuilder.Tell(ResponseStrings.Get("NoRecommendations", locale));
         }
 
         // Step 4: Pick a random item from results
-        BaseItem item = recommendations[Random.Shared.Next(recommendations.Count)];
-        Logger.LogDebug("Recommend: picked '{ItemName}' ({ItemId}) from {Count} candidates", item.Name, item.Id, recommendations.Count);
+        BaseItem item = playableRecommendations[Random.Shared.Next(playableRecommendations.Count)];
+        Logger.LogDebug("Recommend: picked '{ItemName}' ({ItemId}) from {Count} candidates", item.Name, item.Id, playableRecommendations.Count);
         string itemId = item.Id.ToString();
 
         // Use VideoApp for movies, AudioPlayer for audio

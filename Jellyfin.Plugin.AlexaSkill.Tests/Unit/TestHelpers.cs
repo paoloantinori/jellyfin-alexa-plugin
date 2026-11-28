@@ -440,6 +440,22 @@ internal static class TestHelpers
         => new() { Name = name, Id = id ?? Guid.NewGuid() };
 
     /// <summary>
+    /// The ONE blocked-audio fixture factory beside <see cref="CreateSong"/>: the
+    /// JF-921 zero-runtime blocked shape (an EXPLICITLY zero RunTimeTicks is the
+    /// live-content signature; the bare CreateSong null runtime is the launchable
+    /// .strm production shape). JF-979 hoist on the fourth local copy, the
+    /// CreateMovie repoint-as-touched policy: pre-existing per-suite privates
+    /// repoint here as they are touched, no bulk migration.
+    /// </summary>
+    internal static MediaBrowser.Controller.Entities.Audio.Audio CreateBlockedSong(
+        string name = "Zero Duration Song", Guid? id = null)
+    {
+        var song = CreateSong(name, id ?? Guid.NewGuid());
+        song.RunTimeTicks = 0;
+        return song;
+    }
+
+    /// <summary>
     /// Wires a library-manager mock to resolve the given items by id (the
     /// GetItemById setup every medium-classifier suite needs; JF-890 hoist on
     /// the third active copy, the CreateMovie policy: pre-existing per-suite
