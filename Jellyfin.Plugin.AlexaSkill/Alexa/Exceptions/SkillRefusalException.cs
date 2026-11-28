@@ -16,8 +16,9 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Exceptions;
 /// A new refusal is therefore a new sealed subtype carrying its key and severity,
 /// never a new catch block; event-awareness can no longer be re-decided per
 /// refusal. Concrete members: <see cref="SkillWarmingUpException"/> (Information,
-/// a routine cold-start state) and <see cref="StreamTokenNotConfiguredException"/>
-/// (Error, admin action required). Warming inherited event-awareness in JF-708:
+/// a routine cold-start state), <see cref="StreamTokenNotConfiguredException"/>
+/// (Error, admin action required) and <see cref="UnplayableByAudioLaunchException"/>
+/// (Warning, a library or ledger wart; JF-921). Warming inherited event-awareness in JF-708:
 /// unreachable on event requests today (the warming gates and index choke points
 /// sit on intent paths), but the next event-path index call would otherwise
 /// reproduce exactly the latent invalid Tell the token refusal already guards

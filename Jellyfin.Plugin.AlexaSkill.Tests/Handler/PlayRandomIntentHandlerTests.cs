@@ -362,6 +362,112 @@ public class PlayRandomIntentHandlerTests : PluginTestBase
         Assert.False(handler.Progressive.Contains("Rock & Roll"), "announce off must not send a progressive announce");
     }
 
+    // --- JF-921: the audio arm never launches a live or zero-duration draw ---
+
+    [Fact]
+    public async Task HandleAsync_LiveAndZeroDurationDraws_SkipToNextPlayableAudio_JF921()
+    {
+        // The 2026-10-31 incident shape, pinned at the pick site: an explicitly
+        // zero-duration Audio draw is the reachable masquerade (the typed pool
+        // cannot admit the live-TV kinds; their rows here pin the filter's
+        // defensive symmetry with the launch chokepoint). Every unplayable draw
+        // is removed before the pick, whatever the shuffle order put first.
+        SetupUserMock();
+        var channel = new MediaBrowser.Controller.LiveTv.LiveTvChannel
+        {
+            Name = "100% NEWS (576p)",
+            Id = Guid.NewGuid()
+        };
+        var zeroDurationSong = TestHelpers.CreateSong("Broken Meta Song", Guid.NewGuid());
+        zeroDurationSong.RunTimeTicks = 0;
+        var playableSong = TestHelpers.CreateSong("Real Song", Guid.NewGuid());
+        playableSong.RunTimeTicks = TimeSpan.FromMinutes(3).Ticks;
+        _libraryManagerMock
+            .Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem> { channel, zeroDurationSong, playableSong });
+
+        var handler = CreateHandler();
+        SkillResponse response = await handler.HandleAsync(
+            CreateIntentRequest(mediaType: "music"),
+            CreateContext(),
+            CreateUser(),
+            CreateSession(),
+            CancellationToken.None);
+
+        var play = Assert.IsType<global::Alexa.NET.Response.Directive.AudioPlayerPlayDirective>(
+            Assert.Single(response.Response.Directives!));
+        Assert.Contains(playableSong.Id.ToString(), play.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.DoesNotContain(channel.Id.ToString(), play.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.DoesNotContain(zeroDurationSong.Id.ToString(), play.AudioItem.Stream.Url, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task HandleAsync_AllDrawsUnplayable_AnswersRandomNotFoundTell_JF921()
+    {
+        // Bounded-redraw exhaustion: every drawn item is unplayable through the
+        // audio launch, so the pick falls to the existing not-found Tell (the
+        // same wording the empty-pool path speaks; no new locale string).
+        SetupUserMock();
+        var channel = new MediaBrowser.Controller.LiveTv.LiveTvChannel
+        {
+            Name = "100% NEWS (576p)",
+            Id = Guid.NewGuid()
+        };
+        var program = new MediaBrowser.Controller.LiveTv.LiveTvProgram
+        {
+            Name = "News Now",
+            Id = Guid.NewGuid(),
+            RunTimeTicks = null
+        };
+        _libraryManagerMock
+            .Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem> { channel, program });
+
+        var handler = CreateHandler();
+        SkillResponse response = await handler.HandleAsync(
+            CreateIntentRequest(mediaType: "music"),
+            CreateContext(),
+            CreateUser(),
+            CreateSession(),
+            CancellationToken.None);
+
+        Assert.True(response.Response.ShouldEndSession);
+        Assert.Empty(response.Response.Directives!);
+        Assert.Equal(
+            Jellyfin.Plugin.AlexaSkill.Alexa.Locale.ResponseStrings.Get("NotFoundRandom", "en-US"),
+            TestHelpers.GetSpeechText(response));
+    }
+
+    /// <summary>
+    /// JF-950 constraint, pick-site half: a zero-runtime Episode draw stays
+    /// eligible because it launches via the VideoApp arm (the .strm podcast
+    /// shape); only the audio arm's draws are filtered.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_ZeroRuntimeEpisodeDraw_StillLaunchesViaVideoAppArm_JF921()
+    {
+        SetupUserMock();
+        var episode = new TestHelpers.TestEpisodeWithStreams(
+            "Zero Runtime Episode",
+            Guid.NewGuid(),
+            TestHelpers.TestStream(MediaBrowser.Model.Entities.MediaStreamType.Video, "h264"),
+            TestHelpers.TestStream(MediaBrowser.Model.Entities.MediaStreamType.Audio, "aac"));
+        _libraryManagerMock
+            .Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem> { episode });
+
+        var handler = CreateHandler();
+        SkillResponse response = await handler.HandleAsync(
+            CreateIntentRequest(mediaType: "video"),
+            TestHelpers.CreateContextWithVideoApp(),
+            CreateUser(),
+            CreateSession(),
+            CancellationToken.None);
+
+        Assert.Single(response.Response.Directives!);
+        Assert.IsType<VideoAppLaunchDirective>(response.Response.Directives[0]);
+    }
+
     // --- JF-645: katakana genre slot vs Latin genre tags (the JF-643 pattern) ---
 
     [Fact]
