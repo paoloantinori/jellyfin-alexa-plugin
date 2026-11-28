@@ -12,7 +12,7 @@ public class ResponseStringsTests
 {
     private static readonly string[] AllExpectedKeys = new[]
     {
-        "UserNotFound", "MediaNotFound", "AddedToFavorites", "RemovedFromFavorites",
+        "UserNotFound", "MediaNotFound", "MediaTypeNotAvailable", "AddedToFavorites", "RemovedFromFavorites",
         "NoMediaPlaying", "FavoriteNoItem", "RatingNoItem",
         "PlaybackFailed", "SomethingWrong", "CouldNotUnderstand",
         "DidNotCatchVideoTitle", "DidNotCatchChannelName", "NotFoundVideo", "NotFoundChannel",
@@ -108,6 +108,7 @@ public class ResponseStringsTests
         {
             [typeof(SkillWarmingUpException)] = new SkillWarmingUpException("artist"),
             [typeof(StreamTokenNotConfiguredException)] = new StreamTokenNotConfiguredException(),
+            [typeof(UnplayableByAudioLaunchException)] = new UnplayableByAudioLaunchException("item-id", "News", "LiveTvChannel", 0),
         };
 
         Type[] declared = typeof(SkillRefusalException).Assembly

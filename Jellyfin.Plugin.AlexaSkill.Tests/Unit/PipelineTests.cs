@@ -1301,6 +1301,54 @@ public class PipelineTests : PluginTestBase
     }
 
     /// <summary>
+    /// JF-921: the unplayable-audio-launch refusal joins the translation family (a
+    /// new refusal is a TYPE, never a catch block): a live-TV or zero-duration item
+    /// refused at the BuildAudioPlayerResponse chokepoint answers the localized
+    /// MediaTypeNotAvailable Tell in the request's locale, the same wording the
+    /// live-TV stream resolver's own refusal uses, and no playback directive rides
+    /// the answer.
+    /// </summary>
+    [Fact]
+    public async Task Pipeline_TranslatesUnplayableAudioLaunchRefusalToLocalizedTell()
+    {
+        var channel = new MediaBrowser.Controller.LiveTv.LiveTvChannel
+        {
+            Name = "100% NEWS (576p)",
+            Id = Guid.NewGuid()
+        };
+        var user = TestHelpers.CreateTestUser(jellyfinToken: "tok");
+        var launch = TestHelpers.CreateLaunchBuilder(_config);
+        string staticUrl = $"https://test.example.com/Audio/{channel.Id}/stream?static=true&api_key=tok";
+
+        var handler = CreateHandler(() => Task.FromResult(launch.BuildAudioPlayerResponse(
+            global::Alexa.NET.Response.Directive.PlayBehavior.ReplaceAll,
+            staticUrl,
+            channel.Id.ToString(),
+            channel,
+            user,
+            null)));
+
+        var pipeline = new RequestPipeline(
+            Array.Empty<IRequestInterceptor>(),
+            Array.Empty<IResponseInterceptor>(),
+            _loggerFactory.CreateLogger<RequestPipeline>());
+
+        var request = new IntentRequest { Locale = "it-IT" };
+        request.Type = "IntentRequest";
+
+        SkillResponse result = await pipeline.ExecuteAsync(handler, request, CreateAuthenticatableContext(), null, CancellationToken.None);
+
+        Assert.True(result.Response.ShouldEndSession, "the translated refusal is a Tell");
+        Assert.False(
+            Jellyfin.Plugin.AlexaSkill.Alexa.Util.PlaybackLaunchBuilder.HasLaunchDirective(result),
+            "a refused launch must not deliver any playback directive");
+        var speech = Assert.IsType<PlainTextOutputSpeech>(result.Response.OutputSpeech);
+        Assert.Equal(
+            Jellyfin.Plugin.AlexaSkill.Alexa.Locale.ResponseStrings.Get("MediaTypeNotAvailable", "it-IT"),
+            speech.Text);
+    }
+
+    /// <summary>
     /// The warming-precedent interceptor stance: logging/metrics response
     /// interceptors still run after the translation (and the refusal sets
     /// SkipColdLibraryWork so DynamicEntities skips its library queries).

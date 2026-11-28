@@ -608,6 +608,61 @@ public sealed class PlaybackLaunchBuilder
             or MediaBrowser.Controller.LiveTv.LiveTvChannel;
 
     /// <summary>
+    /// The ONE classification of "an item the AUDIO launch path can never play" (JF-921
+    /// hardening): the live-TV kinds (their static <c>/Audio/{id}/stream?static=true</c>
+    /// URL serves an HLS manifest AudioPlayer cannot play) and any item whose runtime
+    /// is EXPLICITLY zero or negative ticks (the live-content signature: a live source
+    /// has no duration, and the 2026-10-31 incident item was recorded as zero duration).
+    /// A NULL runtime is deliberately NOT a signal: an unprobed or .strm item keeps a
+    /// null runtime yet plays through the static audio URL (the .strm shapes this repo
+    /// live-verified, mirrored by the test suite's bare-Audio fixture convention), so
+    /// only a recorded zero-or-negative duration rejects an item. Deliberately NOT
+    /// "any video kind" and NOT a MediaType=Video exclusion (the JF-950 lesson):
+    /// podcast Episodes are MediaType=Video yet live-verified playable through /Audio,
+    /// so exactly these two named signals reject an item. A null item is not unplayable
+    /// here either: null items are a routine launch shape (the raw static URL contract
+    /// on <see cref="ResolveAudioLaunchSource"/>) and keep today's behavior. The
+    /// Movie/Episode exemption from this verdict is applied at the CONSUMPTION sites
+    /// (the PlayRandom pick site and the BuildAudioPlayerResponse chokepoint), never by
+    /// widening this predicate: their audio launches are the live-verified JF-507
+    /// audio-only transcode and JF-587 screenless degrade routes, which the zero-runtime
+    /// .strm podcast shape rides (the same JF-950 constraint). Known residual (the
+    /// review round's finding, tracked as a follow-up task): the handlers that launch
+    /// their single items[0] candidate (PlayFavorites, PlayLastAdded, Recommend,
+    /// PlayByGenre, PlayByDecade) draw through the gated chokepoint with no
+    /// skip-to-next-playable, so a blocked draw there answers the refusal instead of
+    /// redrawing.
+    /// </summary>
+    /// <param name="item">The item to classify.</param>
+    /// <returns>True when the item can never play through the audio launch path.</returns>
+    public static bool IsUnplayableByAudioLaunch(BaseItem? item)
+        => item != null
+            && (item is MediaBrowser.Controller.LiveTv.LiveTvChannel
+                or MediaBrowser.Controller.LiveTv.LiveTvProgram
+                || item.RunTimeTicks is <= 0);
+
+    /// <summary>
+    /// The CONSUMPTION form of <see cref="IsUnplayableByAudioLaunch"/>: the verdict
+    /// plus the Movie/Episode exemption, in ONE place so every guard site consumes
+    /// the identical composite instead of hand-writing the type list beside the
+    /// predicate (the IsVideoAppLaunchItem "do not hand-write the type list again"
+    /// doctrine). The exemption exists because Movie/Episode audio launches are the
+    /// live-verified JF-507 audio-only transcode and JF-587 screenless degrade
+    /// routes, which the zero-runtime .strm podcast shape rides (the JF-950
+    /// constraint: podcast Episodes are MediaType=Video yet playable through /Audio).
+    /// Consumed at the BuildAudioPlayerResponse chokepoint, the PlayRandom pick
+    /// site, and the pre-commit guards on the queue-writing and re-issue paths
+    /// (AddToQueue, PlayNext, the PlayIntent queue-head arm, the sleep-timer
+    /// re-issue) so a blocked item is refused BEFORE any queue, now-playing or
+    /// ledger state is written.
+    /// </summary>
+    /// <param name="item">The item to classify (null keeps today's behavior).</param>
+    /// <returns>True when the item must be refused an audio launch.</returns>
+    public static bool IsBlockedAudioLaunch(BaseItem? item)
+        => item is not (MediaBrowser.Controller.Entities.Movies.Movie or MediaBrowser.Controller.Entities.TV.Episode)
+            && IsUnplayableByAudioLaunch(item);
+
+    /// <summary>
     /// The medium a device is most recently known to be playing (JF-564). The transport
     /// intents that Alexa routes to the skill without the invocation name (pause, stop,
     /// next, previous) must answer differently per medium: only <see cref="PlayingMedium.Audio"/>
@@ -2674,6 +2729,23 @@ public sealed class PlaybackLaunchBuilder
                 // returns, so a delegation edge needs no second verdict.
                 return BuildVideoAppAudioResponse(itemId, item, user, announceLocale, context, collectionParentId, collectionStartTicks, libraryManager);
             }
+        }
+
+        // JF-921: the audio-launch chokepoint's content gate, sitting exactly at the
+        // ledger record it protects so every replay arm (the session-queue resume, the
+        // resume-offer confirm, the queue advance, every play handler) is covered at
+        // once. A live-TV item or one with an explicitly zero duration can never play
+        // through the static /Audio URL this directive would fetch, so launching it only
+        // hands the device a silent failure AND records it into the last-played ledger
+        // that every later bare open replays (the 2026-10-31 incident loop: one
+        // news-channel pick replayed forever). The composite owns the Movie/Episode
+        // exemption (its doc carries the JF-950 rationale). The refusal throws so
+        // RequestPipeline answers once with the localized MediaTypeNotAvailable Tell in
+        // the request's own locale and no handler tail (queue writes, now-playing state)
+        // runs on it, the JF-699 ordering policy the token refusal established.
+        if (item != null && IsBlockedAudioLaunch(item))
+        {
+            throw new Exceptions.UnplayableByAudioLaunchException(itemId, item.Name, item.GetType().Name, item.RunTimeTicks);
         }
 
         // Record the last user-initiated play for this device (ReplaceAll = a new item starts).

@@ -17,6 +17,7 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Session;
+using MediaBrowser.Model.Session;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
@@ -923,5 +924,37 @@ public class ResumeOnRelaunchTests : PluginTestBase, IDisposable
         string value = ResponseStrings.Get("RecentlyPlayed", locale);
         Assert.NotEqual("RecentlyPlayed", value);
         Assert.NotEmpty(value);
+    }
+
+    /// <summary>
+    /// JF-921: the legacy session-queue resume arm (bare open with no AudioPlayer
+    /// token and a queued item) must NOT replay a live or zero-duration item through
+    /// the audio path: the BuildAudioPlayerResponse chokepoint refuses it (the typed
+    /// UnplayableByAudioLaunchException RequestPipeline translates into the localized
+    /// MediaTypeNotAvailable Tell, pinned in PipelineTests) before any directive is
+    /// built and before the last-played ledger records the item again, so the
+    /// 2026-10-31 incident loop (one news-channel pick replayed on every bare open)
+    /// cannot recur from a poisoned queue. This pin asserts the refusal on the arm
+    /// itself; the no-directive and ledger-untouched halves of the contract are
+    /// pinned at builder level (PlaybackLaunchBuilderUnplayableAudioLaunchTests).
+    /// </summary>
+    [Fact]
+    public async Task LaunchRequest_SessionQueueHoldsLiveItem_RefusesInsteadOfReplaying_JF921()
+    {
+        var channel = new MediaBrowser.Controller.LiveTv.LiveTvChannel
+        {
+            Name = "100% NEWS (576p)",
+            Id = Guid.NewGuid()
+        };
+        _libraryManagerMock.Setup(l => l.GetItemById(channel.Id)).Returns(channel);
+        var session = CreateSession();
+        session.NowPlayingQueue = new List<QueueItem> { new() { Id = channel.Id } };
+
+        var handler = CreateLaunchHandler();
+        var request = new LaunchRequest { Locale = "en-US" };
+        var context = CreateContextWithoutAudio();
+
+        await Assert.ThrowsAsync<Jellyfin.Plugin.AlexaSkill.Alexa.Exceptions.UnplayableByAudioLaunchException>(
+            () => handler.HandleAsync(request, context, TestHelpers.CreateTestUser(), session, CancellationToken.None));
     }
 }

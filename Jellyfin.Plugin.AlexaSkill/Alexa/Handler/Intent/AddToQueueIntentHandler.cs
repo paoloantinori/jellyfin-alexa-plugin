@@ -11,6 +11,7 @@ using Alexa.NET.Response.Directive;
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Playback;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
 using Jellyfin.Plugin.AlexaSkill.Configuration;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
@@ -228,6 +229,16 @@ public class AddToQueueIntentHandler : BaseHandler
         // first; the coherent playing token on the rehydrated shape) drives the
         // start-playback branch below.
         BaseItem song = songs[0];
+
+        // JF-921 review F1: refuse BEFORE any queue or now-playing write (the
+        // JF-699 derive-then-commit ordering): a blocked song would otherwise land
+        // in both queue stores while the pipeline answers the refusal, leaving
+        // phantom queue state behind the MediaTypeNotAvailable Tell.
+        if (PlaybackLaunchBuilder.IsBlockedAudioLaunch(song))
+        {
+            throw new Exceptions.UnplayableByAudioLaunchException(song.Id.ToString(), song.Name, song.GetType().Name, song.RunTimeTicks);
+        }
+
         Guid? currentItemId = ProgressReporter.RehydrateAndEnqueueToBothStores(
             _queueManager, session, context, song.Id, DeviceQueueManager.QueueInsertPlacement.End, Logger, "AddToQueue");
 

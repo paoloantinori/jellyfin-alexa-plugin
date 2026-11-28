@@ -161,17 +161,43 @@ public class PlayRandomIntentHandler : BaseHandler
             }
         }
 
+        string notFoundMsg = !string.IsNullOrWhiteSpace(genreSlot)
+            ? ResponseStrings.Get("NotFoundRandomGenre", locale, genreSlot)
+            : ResponseStrings.Get("NotFoundRandom", locale);
         if (items.Count == 0)
         {
-            string notFoundMsg = !string.IsNullOrWhiteSpace(genreSlot)
-                ? ResponseStrings.Get("NotFoundRandomGenre", locale, genreSlot)
-                : ResponseStrings.Get("NotFoundRandom", locale);
             return ResponseBuilder.Tell(notFoundMsg);
         }
 
         // Shuffle items
         List<BaseItem> shuffled = items.ToList();
         Shuffler.Shuffle(shuffled);
+
+        // JF-921: the audio arm below launches any non-Movie/Episode draw through the
+        // static /Audio URL, which a live-TV-kind item or one with an explicitly zero
+        // duration can never play (its static URL serves an HLS manifest AudioPlayer
+        // cannot play, and the launch would record a last-played ledger entry every
+        // later bare open replays). The typed pool cannot admit the live-TV kinds today
+        // (IncludeItemTypes is exactly Audio or Movie/Episode), so the runtime signal is
+        // the reachable half here and the kind half is defensive symmetry with the
+        // launch chokepoint, where a queued channel IS reachable. Skip such draws and
+        // take the next candidate of the shuffled order (the bounded redraw: one pass
+        // over the at most MaxQueryResults drawn items, no re-query loop). The composite
+        // owns the Movie/Episode exemption (the VideoApp arm's zero-runtime .strm
+        // handling, the JF-950 constraint); an all-unplayable pool falls to the
+        // not-found Tell.
+        int skippedUnplayable = shuffled.RemoveAll(PlaybackLaunchBuilder.IsBlockedAudioLaunch);
+        if (skippedUnplayable > 0)
+        {
+            Logger.LogDebug(
+                "PlayRandom: skipped {Count} live-TV or zero-duration item(s) unplayable through the audio launch (JF-921)",
+                skippedUnplayable);
+        }
+
+        if (shuffled.Count == 0)
+        {
+            return ResponseBuilder.Tell(notFoundMsg);
+        }
 
         // For albums, expand the first album to tracks
         if (shuffled[0] is MediaBrowser.Controller.Entities.Audio.MusicAlbum album)
