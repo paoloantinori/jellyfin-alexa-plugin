@@ -8,6 +8,7 @@ using Alexa.NET.Request.Type;
 using Alexa.NET.Response;
 using Alexa.NET.Response.Directive;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
 using Jellyfin.Plugin.AlexaSkill.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
@@ -103,7 +104,13 @@ public class PlayLastAddedIntentHandler : BaseHandler
 
         IReadOnlyList<BaseItem> latestItems = await RetryAsync(() => _libraryManager.GetItemList(query), "GetLatestItems", cancellationToken).ConfigureAwait(false);
 
-        if (latestItems.Count == 0)
+        // JF-979: drop recent items the audio launch can never play, from the
+        // whole set the queue commits (rationale on
+        // CopyPlayableAudioLaunchItems); an all-blocked list falls to the
+        // zero-results branch below unchanged.
+        List<BaseItem> playableItems = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(latestItems, Logger, "PlayLastAdded");
+
+        if (playableItems.Count == 0)
         {
             if (timeLabel != null)
             {
@@ -115,9 +122,9 @@ public class PlayLastAddedIntentHandler : BaseHandler
 
         List<QueueItem> queueItems = new List<QueueItem>();
 
-        for (int i = 0; i < latestItems.Count; i++)
+        for (int i = 0; i < playableItems.Count; i++)
         {
-            BaseItem item = latestItems[i];
+            BaseItem item = playableItems[i];
             queueItems.Add(new QueueItem
             {
                 Id = item.Id,
@@ -125,7 +132,7 @@ public class PlayLastAddedIntentHandler : BaseHandler
             });
         }
 
-        BaseItem? prevItem = _libraryManager.GetItemById(latestItems[0].Id);
+        BaseItem? prevItem = _libraryManager.GetItemById(playableItems[0].Id);
         if (prevItem == null)
         {
             return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale));

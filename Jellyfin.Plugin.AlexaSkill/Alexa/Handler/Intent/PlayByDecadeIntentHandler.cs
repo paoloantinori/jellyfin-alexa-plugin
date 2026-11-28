@@ -178,24 +178,30 @@ public class PlayByDecadeIntentHandler : BaseHandler
             }
         }
 
-        if (items.Count == 0)
+        // JF-979: drop decade items the audio launch can never play, from the
+        // whole set the queue commits (rationale on
+        // CopyPlayableAudioLaunchItems); an all-blocked list falls to the
+        // zero-results branch below unchanged.
+        List<BaseItem> playableItems = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(items, Logger, "PlayByDecade");
+
+        if (playableItems.Count == 0)
         {
             return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundDecade", locale, decadeSpoken ?? decadeSlot!));
         }
 
         List<QueueItem> queueItems = new List<QueueItem>();
-        for (int i = 0; i < items.Count; i++)
+        for (int i = 0; i < playableItems.Count; i++)
         {
-            queueItems.Add(new QueueItem { Id = items[i].Id });
+            queueItems.Add(new QueueItem { Id = playableItems[i].Id });
         }
 
-        string itemId = items[0].Id.ToString();
+        string itemId = playableItems[0].Id.ToString();
 
         // JF-699 item 5: launch build BEFORE the now-playing writes (the ordering
         // policy lives on EnsureStreamTokenDeliverable).
-        SkillResponse response = Launch.BuildAudioPlayerResponse(PlayBehavior.ReplaceAll, Launch.GetStreamUrl(itemId, user), itemId, items[0], user, context);
+        SkillResponse response = Launch.BuildAudioPlayerResponse(PlayBehavior.ReplaceAll, Launch.GetStreamUrl(itemId, user), itemId, playableItems[0], user, context);
         session.NowPlayingQueue = queueItems;
-        session.FullNowPlayingItem = items[0];
+        session.FullNowPlayingItem = playableItems[0];
         return response;
     }
 

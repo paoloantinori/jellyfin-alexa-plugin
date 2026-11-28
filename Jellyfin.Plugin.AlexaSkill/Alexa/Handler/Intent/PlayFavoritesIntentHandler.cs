@@ -10,6 +10,7 @@ using Alexa.NET.Response;
 using Alexa.NET.Response.Directive;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Cache;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
 using Jellyfin.Plugin.AlexaSkill.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
@@ -110,16 +111,21 @@ public class PlayFavoritesIntentHandler : BaseHandler
             jellyfinUser.Id,
             () => RetryAsync(() => _libraryManager.GetItemList(query), "GetFavoriteItems", cancellationToken)).ConfigureAwait(false);
 
-        if (favoriteItems.Count == 0)
+        // JF-979: drop favorites the audio launch can never play, from the whole
+        // set the queue commits (rationale on CopyPlayableAudioLaunchItems); an
+        // all-blocked list falls to the zero-results branch below unchanged.
+        List<BaseItem> playableItems = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(favoriteItems, Logger, "PlayFavorites");
+
+        if (playableItems.Count == 0)
         {
             return ResponseBuilder.Tell(ResponseStrings.Get("NoFavoriteItems", locale));
         }
 
         List<QueueItem> queueItems = new List<QueueItem>();
 
-        for (int i = 0; i < favoriteItems.Count; i++)
+        for (int i = 0; i < playableItems.Count; i++)
         {
-            BaseItem item = favoriteItems[i];
+            BaseItem item = playableItems[i];
             queueItems.Add(new QueueItem
             {
                 Id = item.Id,
