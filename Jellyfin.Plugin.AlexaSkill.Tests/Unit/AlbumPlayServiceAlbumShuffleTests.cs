@@ -472,10 +472,14 @@ public class AlbumPlayServiceAlbumShuffleTests : PluginTestBase
         using var statics = StubBaseItemStatics();
         // The kana-refusal pin for the ALBUM arm of the shared multi-match
         // block (JF-976): the playlist twin of this branch carries three pins
-        // (KanaOriginPlaylistSurfaceTests) while this arm's surface wiring
-        // (the album kana predicate, the NotFoundAlbumByName string, the
-        // ShuffleAlbum label) had none, so a hoist that swapped the surface
-        // parameters would have surfaced only on a device. Two containment
+        // (KanaOriginPlaylistSurfaceTests) while this arm had none. This pin's
+        // real coverage is the notFoundKey string (NotFoundAlbumByName) and
+        // the kana threading (the flag reaching the refusal); the mediaType
+        // surface is already pinned by the pre-existing
+        // AlbumShuffle_MultiMatch_NoFullCoverage_AsksFirstMatchOnAlbumType,
+        // the two kana predicates are currently the
+        // identical expression so their wiring is unobservable, and a logLabel
+        // swap surfaces in triage logs, not on a device. Two containment
         // baits whose names carry no length-banded Double Metaphone collision
         // with the romanized query ('bitoruzu' vs 'Bitoruzu Deluxe' and
         // 'Bitoruzu Live', the playlist fixture's shapes over the same shared

@@ -1170,9 +1170,8 @@ public sealed class AlbumPlayService
             }
         }
 
-        // The ONE album-family multi-match disambiguation block (JF-976): this
-        // arm's surface parameters are the playlist kana predicate, the playlist
-        // not-found string, and the playlist media type.
+        // The ONE album-family multi-match disambiguation block (JF-976); this
+        // arm's surface parameters are the named arguments below.
         var (disambiguationResponse, playlistMatch) = await ResolveMultiMatchDisambiguationAsync(
             playlists.Items,
             spokenName,
@@ -1462,9 +1461,8 @@ public sealed class AlbumPlayService
             }
         }
 
-        // The ONE album-family multi-match disambiguation block (JF-976): this
-        // arm's surface parameters are the album kana predicate, the album
-        // not-found string, and the album media type.
+        // The ONE album-family multi-match disambiguation block (JF-976); this
+        // arm's surface parameters are the named arguments below.
         var (disambiguationResponse, albumMatch) = await ResolveMultiMatchDisambiguationAsync(
             albums,
             spokenName,
@@ -1605,10 +1603,12 @@ public sealed class AlbumPlayService
     /// shape (the JF-408 class-doc rule): the acceptance decisions move
     /// verbatim; only the surface differences are parameters.
     /// </summary>
-    /// <param name="serverCandidates">The non-empty server-narrowed candidate
-    /// list. Both arms return their zero-hit not-found before this point (the
+    /// <param name="serverCandidates">The server-narrowed candidate list.
+    /// Both arms return their zero-hit not-found before this point (the
     /// fuzzy-fallback arm above), so a Count of 1 adopts the single hit
-    /// directly.</param>
+    /// directly; an empty list (a future arm forgetting the pre-guard)
+    /// answers the arm's not-found Tell here rather than crashing the
+    /// choke point.</param>
     /// <param name="spokenName">The pre-romanization spoken form, for the kana
     /// log lines (an operator correlating by the utterance from the voice
     /// history must still find the miss).</param>
@@ -1625,7 +1625,11 @@ public sealed class AlbumPlayService
     /// (playlists, albums).</param>
     /// <param name="kanaAcceptance">The surface's codes-carried kana predicate
     /// (PassesKanaOriginPlaylistAcceptance / PassesKanaOriginAlbumAcceptance);
-    /// the query codes encode ONCE and only when the bar is armed.</param>
+    /// the query codes encode ONCE and only when the bar is armed. The two
+    /// current arguments are the IDENTICAL expression over the shared
+    /// PassesLengthBandedTitleCollision primitive (the JF-663 surfaces have
+    /// not diverged); the parameter is the documented seam for that future
+    /// divergence, kept so a diverging surface has its own name to wire.</param>
     /// <param name="notFoundKey">The arm's not-found ResponseStrings key
     /// (single format argument: the romanized name).</param>
     /// <param name="mediaType">The DisambiguationHelper media type constant for
@@ -1649,6 +1653,16 @@ public sealed class AlbumPlayService
         string notFoundKey,
         string mediaType)
     {
+        // The choke point's own zero guard (code-review round, JF-976): both
+        // arms pre-guard their zero-hit with the fuzzy-fallback handling above,
+        // but this helper is the designated home for future album-family arms,
+        // and a new arm forgetting that pre-guard must get the honest not-found
+        // Tell, not an IndexOutOfRange surfaced to Alexa as a 500.
+        if (serverCandidates.Count == 0)
+        {
+            return (ResponseBuilder.Tell(ResponseStrings.Get(notFoundKey, locale, romanizedName)), null);
+        }
+
         if (serverCandidates.Count <= 1)
         {
             return (null, serverCandidates[0]);
