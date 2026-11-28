@@ -626,7 +626,12 @@ public sealed class PlaybackLaunchBuilder
     /// (the PlayRandom pick site and the BuildAudioPlayerResponse chokepoint), never by
     /// widening this predicate: their audio launches are the live-verified JF-507
     /// audio-only transcode and JF-587 screenless degrade routes, which the zero-runtime
-    /// .strm podcast shape rides (the same JF-950 constraint).
+    /// .strm podcast shape rides (the same JF-950 constraint). Known residual (the
+    /// review round's finding, tracked as a follow-up task): the handlers that launch
+    /// their single items[0] candidate (PlayFavorites, PlayLastAdded, Recommend,
+    /// PlayByGenre, PlayByDecade) draw through the gated chokepoint with no
+    /// skip-to-next-playable, so a blocked draw there answers the refusal instead of
+    /// redrawing.
     /// </summary>
     /// <param name="item">The item to classify.</param>
     /// <returns>True when the item can never play through the audio launch path.</returns>
@@ -635,6 +640,27 @@ public sealed class PlaybackLaunchBuilder
             && (item is MediaBrowser.Controller.LiveTv.LiveTvChannel
                 or MediaBrowser.Controller.LiveTv.LiveTvProgram
                 || item.RunTimeTicks is <= 0);
+
+    /// <summary>
+    /// The CONSUMPTION form of <see cref="IsUnplayableByAudioLaunch"/>: the verdict
+    /// plus the Movie/Episode exemption, in ONE place so every guard site consumes
+    /// the identical composite instead of hand-writing the type list beside the
+    /// predicate (the IsVideoAppLaunchItem "do not hand-write the type list again"
+    /// doctrine). The exemption exists because Movie/Episode audio launches are the
+    /// live-verified JF-507 audio-only transcode and JF-587 screenless degrade
+    /// routes, which the zero-runtime .strm podcast shape rides (the JF-950
+    /// constraint: podcast Episodes are MediaType=Video yet playable through /Audio).
+    /// Consumed at the BuildAudioPlayerResponse chokepoint, the PlayRandom pick
+    /// site, and the pre-commit guards on the queue-writing and re-issue paths
+    /// (AddToQueue, PlayNext, the PlayIntent queue-head arm, the sleep-timer
+    /// re-issue) so a blocked item is refused BEFORE any queue, now-playing or
+    /// ledger state is written.
+    /// </summary>
+    /// <param name="item">The item to classify (null keeps today's behavior).</param>
+    /// <returns>True when the item must be refused an audio launch.</returns>
+    public static bool IsBlockedAudioLaunch(BaseItem? item)
+        => item is not (MediaBrowser.Controller.Entities.Movies.Movie or MediaBrowser.Controller.Entities.TV.Episode)
+            && IsUnplayableByAudioLaunch(item);
 
     /// <summary>
     /// The medium a device is most recently known to be playing (JF-564). The transport
@@ -2712,16 +2738,12 @@ public sealed class PlaybackLaunchBuilder
         // through the static /Audio URL this directive would fetch, so launching it only
         // hands the device a silent failure AND records it into the last-played ledger
         // that every later bare open replays (the 2026-10-31 incident loop: one
-        // news-channel pick replayed forever). Movie/Episode are exempt here: their
-        // audio launches are the live-verified JF-507 transcode and JF-587 degrade
-        // routes, and the zero-runtime .strm episode shape is exactly the podcast
-        // playback the JF-950 constraint protects. The refusal throws so
+        // news-channel pick replayed forever). The composite owns the Movie/Episode
+        // exemption (its doc carries the JF-950 rationale). The refusal throws so
         // RequestPipeline answers once with the localized MediaTypeNotAvailable Tell in
         // the request's own locale and no handler tail (queue writes, now-playing state)
         // runs on it, the JF-699 ordering policy the token refusal established.
-        if (item != null
-            && item is not (MediaBrowser.Controller.Entities.Movies.Movie or MediaBrowser.Controller.Entities.TV.Episode)
-            && IsUnplayableByAudioLaunch(item))
+        if (item != null && IsBlockedAudioLaunch(item))
         {
             throw new Exceptions.UnplayableByAudioLaunchException(itemId, item.Name, item.GetType().Name, item.RunTimeTicks);
         }

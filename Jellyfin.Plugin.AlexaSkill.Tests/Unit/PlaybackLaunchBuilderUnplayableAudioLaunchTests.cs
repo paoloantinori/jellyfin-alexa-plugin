@@ -78,13 +78,17 @@ public class PlaybackLaunchBuilderUnplayableAudioLaunchTests : PluginTestBase, I
     }
 
     [Fact]
-    public void AudioPlayerPlay_LiveTvProgram_Throws()
+    public void AudioPlayerPlay_LiveTvProgram_ThrowsAndRecordsNoLedgerEntry()
     {
         var program = new LiveTvProgram { Name = "News", Id = Guid.NewGuid(), RunTimeTicks = null };
         var user = CreateUser();
+        var queueManager = NewQueue();
+        Context context = TestHelpers.CreateScreenlessContext("echo-dot");
 
         Assert.Throws<UnplayableByAudioLaunchException>(() => _launch.BuildAudioPlayerResponse(
-            PlayBehavior.ReplaceAll, StaticUrl(program), program.Id.ToString(), program, user, TestHelpers.CreateScreenlessContext()));
+            PlayBehavior.ReplaceAll, StaticUrl(program), program.Id.ToString(), program, user, context, queueManager: queueManager));
+
+        Assert.Null(queueManager.GetLastPlayedItemId("echo-dot"));
     }
 
     [Fact]

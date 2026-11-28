@@ -438,6 +438,37 @@ public class PlayRandomIntentHandlerTests : PluginTestBase
             TestHelpers.GetSpeechText(response));
     }
 
+    [Fact]
+    public async Task HandleAsync_AllDrawsUnplayableUnderGenre_SpeaksGenreNotFound_JF921()
+    {
+        // The genre-slot twin of the exhaustion pin: the hoisted not-found
+        // message must keep its genre form (NotFoundRandomGenre with the user's
+        // own slot word), not fall back to the bare NotFoundRandom wording.
+        SetupUserMock();
+        var channel = new MediaBrowser.Controller.LiveTv.LiveTvChannel
+        {
+            Name = "100% NEWS (576p)",
+            Id = Guid.NewGuid()
+        };
+        _libraryManagerMock
+            .Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem> { channel });
+
+        var handler = CreateHandler();
+        SkillResponse response = await handler.HandleAsync(
+            CreateIntentRequest(mediaType: "music", genre: "polka"),
+            CreateContext(),
+            CreateUser(),
+            CreateSession(),
+            CancellationToken.None);
+
+        Assert.True(response.Response.ShouldEndSession);
+        Assert.Empty(response.Response.Directives!);
+        Assert.Equal(
+            Jellyfin.Plugin.AlexaSkill.Alexa.Locale.ResponseStrings.Get("NotFoundRandomGenre", "en-US", "polka"),
+            TestHelpers.GetSpeechText(response));
+    }
+
     /// <summary>
     /// JF-950 constraint, pick-site half: a zero-runtime Episode draw stays
     /// eligible because it launches via the VideoApp arm (the .strm podcast

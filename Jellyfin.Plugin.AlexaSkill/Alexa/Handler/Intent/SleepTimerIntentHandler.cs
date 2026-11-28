@@ -277,6 +277,19 @@ public class SleepTimerIntentHandler : BaseHandler
         // refuses before any write, the cancel branch above already re-issued).
         Launch.EnsureStreamTokenDeliverable(replaySource.Url);
 
+        // JF-921 review F4: the same outsider position means the content gate runs
+        // here too, before the arm's ledger write and mint: a blocked current item
+        // (a pre-deploy poisoned ledger entry surviving the transition) would
+        // otherwise re-issue a directive the device can never play AND re-record
+        // the ledger, reopening the poison window the chokepoint closed. The
+        // cancel branch above keeps the JF-693 disarm-first stance and stays
+        // ungated (a cancel is not a launch ask).
+        if (PlaybackLaunchBuilder.IsBlockedAudioLaunch(session.FullNowPlayingItem))
+        {
+            var blocked = session.FullNowPlayingItem;
+            throw new Exceptions.UnplayableByAudioLaunchException(itemGuid.ToString(), blocked.Name, blocked.GetType().Name, blocked.RunTimeTicks);
+        }
+
         RecordReissueLedger();
 
         // Encode the sleep deadline into the token through the shared StreamTokenCodec

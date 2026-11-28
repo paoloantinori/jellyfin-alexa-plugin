@@ -182,13 +182,11 @@ public class PlayRandomIntentHandler : BaseHandler
         // the reachable half here and the kind half is defensive symmetry with the
         // launch chokepoint, where a queued channel IS reachable. Skip such draws and
         // take the next candidate of the shuffled order (the bounded redraw: one pass
-        // over the at most MaxQueryResults drawn items, no re-query loop). Movie/Episode
-        // draws stay eligible because they launch via the VideoApp arm, whose own routes
-        // handle the zero-runtime .strm shape (the JF-950 constraint); an all-unplayable
-        // pool falls to the not-found Tell.
-        int skippedUnplayable = shuffled.RemoveAll(item =>
-            item is not (MediaBrowser.Controller.Entities.Movies.Movie or MediaBrowser.Controller.Entities.TV.Episode)
-            && PlaybackLaunchBuilder.IsUnplayableByAudioLaunch(item));
+        // over the at most MaxQueryResults drawn items, no re-query loop). The composite
+        // owns the Movie/Episode exemption (the VideoApp arm's zero-runtime .strm
+        // handling, the JF-950 constraint); an all-unplayable pool falls to the
+        // not-found Tell.
+        int skippedUnplayable = shuffled.RemoveAll(PlaybackLaunchBuilder.IsBlockedAudioLaunch);
         if (skippedUnplayable > 0)
         {
             Logger.LogDebug(
