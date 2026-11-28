@@ -456,6 +456,72 @@ internal static class TestHelpers
     }
 
     /// <summary>
+    /// The playable twin beside <see cref="CreateBlockedSong"/> (the JF-979/980
+    /// suites' per-suite private, hoisted here on the third copy for the JF-981
+    /// coupled-seam suite; the older suite privates repoint as touched, no bulk
+    /// migration).
+    /// </summary>
+    internal static MediaBrowser.Controller.Entities.Audio.Audio CreatePlayableSong(
+        string name = "Playable Song")
+        => CreateSong(name, Guid.NewGuid());
+
+    /// <summary>
+    /// The queue-order assertion atom (the line the JF-979/980
+    /// AssertLaunchedPlayable helpers embedded; hoisted as a named helper for the
+    /// JF-981 suite's post-continuation queue checks, and delegated to by the
+    /// blocked-skip assertion below so the atom has ONE body).
+    /// </summary>
+    internal static void AssertQueueIs(
+        MediaBrowser.Controller.Session.SessionInfo session,
+        params MediaBrowser.Controller.Entities.BaseItem[] expectedInOrder)
+        => Assert.Equal(
+            expectedInOrder.Select(t => t.Id).ToArray(),
+            session.NowPlayingQueue!.Select(q => q.Id).ToArray());
+
+    /// <summary>
+    /// The JF-979/980 blocked-skip assertion (hoisted here on the third copy for
+    /// the JF-981 suite): the first playable launches (stream URL carries its id,
+    /// never the blocked one), the committed queue holds exactly the playables in
+    /// order, and the now-playing item is the launched head.
+    /// </summary>
+    internal static void AssertLaunchedPlayable(
+        SkillResponse response,
+        MediaBrowser.Controller.Session.SessionInfo session,
+        MediaBrowser.Controller.Entities.BaseItem blocked,
+        params MediaBrowser.Controller.Entities.BaseItem[] playablesInOrder)
+    {
+        AudioPlayerPlayDirective? directive = GetPlayDirective(response);
+        Assert.NotNull(directive);
+        Assert.NotNull(directive!.AudioItem.Stream?.Url);
+        Assert.Contains(playablesInOrder[0].Id.ToString(), directive!.AudioItem.Stream!.Url!, StringComparison.Ordinal);
+        Assert.DoesNotContain(blocked.Id.ToString(), directive!.AudioItem.Stream!.Url!, StringComparison.Ordinal);
+        Assert.NotNull(session.NowPlayingQueue);
+        AssertQueueIs(session, playablesInOrder);
+        Assert.NotNull(session.FullNowPlayingItem);
+        Assert.Equal(playablesInOrder[0].Id, session.FullNowPlayingItem!.Id);
+    }
+
+    /// <summary>
+    /// The JF-979/980 all-blocked exhaustion assertion (hoisted here on the third
+    /// copy for the JF-981 suite): no play directive, nothing committed to the
+    /// queue or now-playing, and the Tell speaks the expected fragment.
+    /// </summary>
+    internal static void AssertExhaustedToTell(
+        SkillResponse response,
+        MediaBrowser.Controller.Session.SessionInfo session,
+        string expectedFragment)
+    {
+        Assert.Null(GetPlayDirective(response));
+        // SessionInfo seeds NowPlayingQueue with an empty list in its ctor, so
+        // "nothing committed" is zero entries, never a null queue.
+        Assert.True(session.NowPlayingQueue?.Count == 0, "no queue entry may be committed on the all-blocked Tell");
+        Assert.Null(session.FullNowPlayingItem);
+        string? speech = GetSpeechTextOrNull(response);
+        Assert.NotNull(speech);
+        Assert.Contains(expectedFragment, speech!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// Wires a library-manager mock to resolve the given items by id (the
     /// GetItemById setup every medium-classifier suite needs; JF-890 hoist on
     /// the third active copy, the CreateMovie policy: pre-existing per-suite
@@ -1538,6 +1604,18 @@ internal static class TestHelpers
             Token = token ?? Guid.NewGuid().ToString(),
             OffsetInMilliseconds = offsetMs
         };
+
+    /// <summary>
+    /// The ONE PlaybackNearlyFinished request (hoisted on the third byte-identical
+    /// suite copy for the JF-981 suite: ProgressiveQueueTests and
+    /// GaplessPlaybackTests carry the same private; the repoint-as-touched policy
+    /// applies, no bulk migration). The token is required: every continuation
+    /// consumer keys the current item off it or the now-playing item.
+    /// </summary>
+    /// <param name="token">The currently playing item's stream token.</param>
+    /// <returns>The PlaybackNearlyFinished event request.</returns>
+    internal static AudioPlayerRequest CreateNearlyFinishedRequest(string token)
+        => CreateAudioPlayerEventRequest("AudioPlayer.PlaybackNearlyFinished", token);
 
     /// <summary>
     /// JF-440: the ONE song-index fake (was duplicated as FakeSongIndex in

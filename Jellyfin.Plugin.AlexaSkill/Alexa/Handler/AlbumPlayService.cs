@@ -580,6 +580,10 @@ public sealed class AlbumPlayService
     /// persists the session queue and the crash-recovery queue, stores the progressive
     /// continuation for the remaining tracks, and lets the optional announcement
     /// override the speech.
+    /// JF-981 (the designed skip treatment this composition needed instead of a
+    /// drop-in filter): pages, re-page windows, and continuation batches are
+    /// consumed as playable views while every offset stays raw; the INDEX
+    /// CONTRACT lives at the head filter below.
     /// </summary>
     /// <param name="album">The album to play.</param>
     /// <param name="jellyfinUser">The Jellyfin user for queries and resume data.</param>
@@ -664,7 +668,48 @@ public sealed class AlbumPlayService
             return ResponseBuilder.Tell(ResponseStrings.Get("NoSongsInAlbum", locale, album.Name));
         }
 
-        IReadOnlyList<BaseItem> albumItems = albumResult.Items;
+        // JF-981 (the coupled-seam design): the head's PLAYABLE view. INDEX
+        // CONTRACT for everything below: every COUNT/OFFSET/TOTAL that reaches the
+        // continuation store stays in RAW database space (the triple counts RAW
+        // rows consumed), while every LIST that reaches a queue, a launch, a
+        // resume decision, or a runtime-prefix walk is a FILTERED copy. Blocked
+        // rows keep their database slot, so no offset ever shifts and no
+        // continuation page can re-serve or skip a row: the raw row count the
+        // store seeds with still addresses the database row right after the last
+        // consumed page, and the tail (FetchAlbumTracks) applies the same filter
+        // to its batches. An ALL-BLOCKED FIRST page is not the whole album's
+        // verdict: the head advances (the tail loop's own shape, code-review
+        // JF-981) until a page carries a playable row or the raw source ends,
+        // keeping rawConsumedRows the running database offset; only a source with
+        // no playable row anywhere answers the exhaustion wording the YesIntent
+        // album arm established.
+        List<BaseItem> albumItems = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(
+            albumResult.Items, _logger, logLabel);
+        int rawConsumedRows = albumResult.Items.Count;
+        while (albumItems.Count == 0
+            && albumResult.Items.Count > 0
+            && QueueContinuationFetcher.MoreRawRowsRemain(rawConsumedRows, albumResult.Items.Count, albumResult.TotalRecordCount))
+        {
+            _logger.LogDebug(
+                "{Label}: page at offset {Offset} held only unplayable tracks (JF-981); advancing to the next page",
+                logLabel, rawConsumedRows);
+            QueryResult<BaseItem> nextPage = await RetryAsync(
+                () => _search.SafeGetItemsResult(libraryManager,
+                    QueueContinuationFetcher.BuildScopedAlbumTracksQuery(
+                        jellyfinUser, user, libraryManager, _logger, album.Id, rawConsumedRows,
+                        ProgressiveQueueConstants.GetInitialFetchSize(), byAlbumIds: pageUsedAlbumIds),
+                    unknownTotalOnFallback: true),
+                logLabel + ":GetAlbumTracksNextPlayablePage",
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            rawConsumedRows += nextPage.Items.Count;
+            albumResult = nextPage;
+            albumItems = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(nextPage.Items, _logger, logLabel);
+        }
+
+        if (albumItems.Count == 0)
+        {
+            return ResponseBuilder.Tell(ResponseStrings.Get("NoSongsInAlbum", locale, album.Name));
+        }
 
         // Check for existing queue position from server-side progress. JF-797
         // item 1: the ticks are READ here (resumePosition: true) even though the
@@ -680,11 +725,15 @@ public sealed class AlbumPlayService
         // The continuation bookkeeping, computed here so the deep-resume block below
         // can rebase it: how many tracks the page has consumed (the database offset
         // is independent of the resume slice) and whether more remain. JF-753: the
-        // gate is regime-aware (the ONE decision shared with the audiobook head, see
-        // QueueContinuationFetcher.InitialPageHasMore).
-        int continuationStartIndex = albumResult.Items.Count;
+        // gate is regime-aware (the ONE decision shared with the audiobook head).
+        // JF-981: deliberately RAW per the INDEX CONTRACT above, and the
+        // maybe-more bar is the OFFSET-aware form (rawConsumedRows counts every
+        // consumed page, where the single-page form's fetchedCount was implicitly
+        // its offset).
+        int continuationStartIndex = rawConsumedRows;
         int continuationTotalCount = albumResult.TotalRecordCount;
-        bool continuationHasMore = QueueContinuationFetcher.InitialPageHasMore(albumResult);
+        bool continuationHasMore = QueueContinuationFetcher.MoreRawRowsRemain(
+            rawConsumedRows, albumResult.Items.Count, albumResult.TotalRecordCount);
 
         // JF-625 (criterion 3): in seek mode the album's whole-album stream records
         // progress in the AudiobookPositionTracker under the album GUID (segment
@@ -730,7 +779,15 @@ public sealed class AlbumPlayService
         // tracker leg's in-track partials) and speaks its own log line.
         void ApplyAlbumRePage(QueueContinuationFetcher.DeepResumeRePage rePage)
         {
-            albumItems = rePage.Page;
+            // JF-981: the re-sliced window installs as the PLAYABLE view (the raw
+            // window may contain blocked rows after the playable row it starts
+            // at); the derived triple and the deep index stay RAW (the record
+            // computed them over the raw full list, and the prefix sums are
+            // unchanged for the zero-duration rows real blocked data carries).
+            // The deep index the rescan delegates below pick is always a playable
+            // row, so the filtered window is never empty and
+            // albumItems[startIndex] stays safe.
+            albumItems = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(rePage.Page, _logger, logLabel);
             startIndex = 0;
             deepResumePrefixTicks = rePage.FullList.Take(rePage.DeepIndex).Sum(i => i.RunTimeTicks ?? 0);
             continuationStartIndex = rePage.ContinuationStartIndex;
@@ -773,8 +830,13 @@ public sealed class AlbumPlayService
                     () => FetchUnpagedAlbumAsync(logLabel + ":GetAlbumTracksTrackerDeepResume"),
                     fullAlbum =>
                     {
-                        var (deepIndex, deepInTrackTicks) = WalkTrackerOntoTrack(fullAlbum, tracked);
-                        if (deepIndex >= fullAlbum.Count)
+                        // JF-981: the deep rescan walks the PLAYABLE subsequence (a
+                        // blocked row must never become the re-page row) but answers
+                        // in RAW index space: RePageAt slices the raw list and
+                        // derives the continuation triple as database offsets.
+                        var (playableRows, rawIndexOf) = PlayableRowsWithRawIndexes(fullAlbum);
+                        var (deepIndex, deepInTrackTicks) = WalkTrackerOntoTrack(playableRows, tracked);
+                        if (deepIndex >= playableRows.Count)
                         {
                             _logger.LogInformation(
                                 "{Label}: tracker position {Position}s did not map onto the unpaged album ({DeepCount} rows: empty fetch or position beyond the album's full runtime); keeping the page resume answer (track index {StartIndex})",
@@ -782,7 +844,7 @@ public sealed class AlbumPlayService
                             return null;
                         }
 
-                        return (deepIndex, deepInTrackTicks);
+                        return (rawIndexOf[deepIndex], deepInTrackTicks);
                     }).ConfigureAwait(false);
 
                 if (trackerRePage is { } mapped)
@@ -869,9 +931,13 @@ public sealed class AlbumPlayService
                     // semantic): FindResumeTrackIndex answers ticks 0 on EVERY
                     // return path in that mode, so the index alone decides (the
                     // JF-803 verified claim) and the delegate's ticks stay 0.
+                    // JF-981: the rescan sees the PLAYABLE subsequence (a blocked
+                    // row can carry UserData and must never become the re-page
+                    // row) and answers in RAW index space, like the tracker twin.
+                    var (playableRows, rawIndexOf) = PlayableRowsWithRawIndexes(fullAlbum);
                     (int deepIndex, _) = ResumeMath.FindResumeTrackIndex(
-                        fullAlbum, jellyfinUser, userDataManager, resumePosition: false);
-                    return deepIndex > 0 ? (deepIndex, 0) : null;
+                        playableRows, jellyfinUser, userDataManager, resumePosition: false);
+                    return deepIndex > 0 ? (rawIndexOf[deepIndex], 0) : null;
                 }).ConfigureAwait(false);
 
             if (albumRePage is { } deep)
@@ -1000,6 +1066,42 @@ public sealed class AlbumPlayService
     }
 
     /// <summary>
+    /// JF-981: the deep-resume legs' playable view with raw indexes (the ONE
+    /// bridge between the filtered list space and the raw offset space). The rescan
+    /// delegates must never pick a blocked row (a zero-runtime track can still carry
+    /// UserData or tracker progress), yet <see cref="QueueContinuationFetcher.RePageAt"/>
+    /// re-pages at a RAW index: it slices the raw list and derives the continuation
+    /// triple as database offsets, which the tail's paged queries consume. The two
+    /// returned lists are index-parallel (<c>PlayableRows[i]</c> is
+    /// <c>rows[RawIndexOf[i]]</c>), so a filtered scan's answer translates by a
+    /// single lookup. Keep this the only filtered-to-raw translation in the album
+    /// flow; a second one would be a second index discipline to keep coherent.
+    /// SCOPE PRECONDITION (code-review JF-981): Audio-pinned row sets only. The
+    /// prefix-sum invariance the filtered walks ride on (a removed row changes no
+    /// landing position) holds because a blocked AUDIO row contributes a zero
+    /// runtime; a LiveTv-typed blocked row can carry a real runtime, so reusing
+    /// this helper (or the filtered-page tracker walk) on a mixed-kind row set
+    /// such as a playlist's children would skew the seek-mode offsets.
+    /// </summary>
+    /// <param name="rows">The raw full-list rows a deep fetch returned.</param>
+    /// <returns>The playable subsequence and, per playable row, its raw index.</returns>
+    private static (List<BaseItem> PlayableRows, List<int> RawIndexOf) PlayableRowsWithRawIndexes(IReadOnlyList<BaseItem> rows)
+    {
+        List<BaseItem> playableRows = new(rows.Count);
+        List<int> rawIndexOf = new(rows.Count);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (!PlaybackLaunchBuilder.IsBlockedAudioLaunch(rows[i]))
+            {
+                playableRows.Add(rows[i]);
+                rawIndexOf.Add(i);
+            }
+        }
+
+        return (playableRows, rawIndexOf);
+    }
+
+    /// <summary>
     /// JF-625 criterion 3 / JF-804: maps the tracker's album-absolute position onto
     /// the track timeline by walking the runtime prefix of the given row set (the
     /// initial page, or the unpaged full album when the page walk falls off the
@@ -1011,7 +1113,7 @@ public sealed class AlbumPlayService
     /// <param name="items">The track row set to walk (page order, the shared core's order).</param>
     /// <param name="trackedTicks">The tracker's album-absolute position in ticks.</param>
     /// <returns>The (index, in-track ticks) pair of the mapped track.</returns>
-    private static (int Index, long InTrackTicks) WalkTrackerOntoTrack(IReadOnlyList<BaseItem> items, long trackedTicks)
+    private static (int Index, long InTrackTicks) WalkTrackerOntoTrack(List<BaseItem> items, long trackedTicks)
     {
         long prefix = 0;
         for (int i = 0; i < items.Count; i++)

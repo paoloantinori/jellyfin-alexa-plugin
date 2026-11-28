@@ -177,6 +177,46 @@ internal static class QueueContinuationFetcher
         => totalCount > fetchedCount;
 
     /// <summary>
+    /// JF-981: the OFFSET-aware maybe-more bar, the form the skip-to-next-playable
+    /// advance loops need (the album/artist heads walking past an all-blocked
+    /// first page, and the store-seed decision after that walk). Unlike the
+    /// first-page forms above, the known-total arm compares against the rows
+    /// ALREADY CONSUMED (the single-page forms' fetchedCount IS their consumed
+    /// count, which is why they agree on the no-loop shape); the end-unknown arm
+    /// keeps the full-last-page check, the only end signal that regime has.
+    /// </summary>
+    /// <param name="consumedCount">The raw rows consumed across every page so far.</param>
+    /// <param name="lastPageCount">The raw rows the most recent page served.</param>
+    /// <param name="totalRecordCount">The most recent page's total (either regime).</param>
+    /// <returns>True when more raw rows may sit beyond everything consumed.</returns>
+    internal static bool MoreRawRowsRemain(int consumedCount, int lastPageCount, int totalRecordCount)
+        => totalRecordCount == Util.SearchService.UnknownTotal
+            ? lastPageCount >= ProgressiveQueueConstants.GetInitialFetchSize()
+            : totalRecordCount > consumedCount;
+
+    /// <summary>
+    /// JF-981: the ONE stop-or-continue decision of the continuation tails'
+    /// all-blocked-batch loops (FetchAlbumTracks/FetchArtistSongs, the
+    /// AdvanceOrMarkExhausted doctrine's second half: the advance idiom owns HOW
+    /// the offset moves, this owns WHEN the fetch stops). Serve the playable
+    /// batch; stop on an EMPTY RAW page (the pre-existing anomaly path: the
+    /// dispatcher's zero-page WARN and the caller's removal, which also bounds
+    /// the loop against a server answering nothing at a valid offset) or on
+    /// exhaustion. The artist arm's empty-page disjunct is subsumed by the
+    /// exhaustion check there (artist continuations are always end-unknown, so
+    /// an empty page is a short page the mark-on-short already exhausted) and is
+    /// kept for the twins' shape parity.
+    /// </summary>
+    /// <param name="playableBatchCount">The playable rows the batch carried.</param>
+    /// <param name="rawBatchCount">The raw rows the batch served.</param>
+    /// <param name="continuation">The continuation whose exhaustion state is read.</param>
+    /// <returns>True when the fetch must return the current batch.</returns>
+    private static bool BatchEndsTheFetch(int playableBatchCount, int rawBatchCount, QueueContinuation continuation)
+        => playableBatchCount > 0
+            || rawBatchCount == 0
+            || continuation.StartIndex >= continuation.TotalCount;
+
+    /// <summary>
     /// The ONE in-memory slice over a continuation's <see cref="QueueContinuation.CachedTracks"/>
     /// (the JF-790 hoist of the playlist arm's Skip/Take/advance block, now shared
     /// with the audiobook arm's filename-ordered shape): serve the batch from the
@@ -312,68 +352,97 @@ internal static class QueueContinuationFetcher
         return fetched.Items;
     }
 
-    private static IReadOnlyList<BaseItem> FetchAlbumTracks(
+    private static List<BaseItem> FetchAlbumTracks(
         QueueContinuation continuation,
         ILibraryManager libraryManager,
         Jellyfin.Database.Implementations.Entities.User? jellyfinUser,
         Entities.User? pluginUser,
         ILogger logger)
     {
-        // Shared builder with the album head's first page (JF-757): one query shape
-        // owns head and tail, both arms, see BuildAlbumTracksQuery's doc.
-        var query = BuildScopedAlbumTracksQuery(
-            jellyfinUser, pluginUser, libraryManager, logger,
-            continuation.ParentId ?? Guid.Empty,
-            continuation.StartIndex,
-            continuation.BatchSize,
-            byAlbumIds: false);
-
-        // Same per-user library scope the initial album fetch runs under
-        // (AlbumPlayService.BuildAlbumQuery); without it a continuation batch
-        // widens the scope to every library the Jellyfin account sees.
-
-        // Shared executor guard (the JF-670 head/tail contract the audiobook tail
-        // already runs under, extended to the album tail by JF-753): the album head
-        // survives NRE-class servers through SafeGetItemsResult, so the tail must
-        // too or the first continuation batch would die on the same query shape the
-        // head fell back on. Default-off opt-in: the tail never reads the fallback
-        // total as a count (the regime rides on the continuation), and the
-        // split-album retry's known-total arm keeps reading real totals.
-        QueryResult<BaseItem> result = Util.SearchService.SafeGetItemsResult(libraryManager, query, logger);
-
-        // Tolerant fallback: for split / multi-disc / malformed-folder albums the
-        // folder-based ParentId query returns 0 (PlayAlbumIntentHandler's initial
-        // fetch retries by AlbumIds for the same reason, JF-338). Mirror that here
-        // or progressive continuation truncates the album to the initial page.
-        // JF-753 end-unknown arm: in that regime the result total is the fallback's
-        // page size (or the sentinel), never a library count, so the EMPTY PAGE is
-        // the retry trigger; TotalRecordCount == 0 stays meaningful only in the
-        // known-total regime.
-        // RESIDUAL (code-review JF-753, accepted): on a PARTIALLY split album this
-        // retry can switch row sets mid-stream (the head served ParentId rows; the
-        // retry then serves AlbumIds rows at the same offset, a different
-        // subsequence when the two link sets diverge). Already-played ids dedup out
-        // (SessionQueue.AppendUnseen) and tag-linked tracks ordered below the
-        // offset can be skipped. Continuing beats the alternative (truncating at
-        // the exhausted parented rows), and the head carries the same JF-338
-        // tolerance: it retries only on an empty FIRST page, so a partially split
-        // album's tag-linked tail is invisible there too.
-        if (continuation.ParentId.HasValue
-            && (result.TotalRecordCount == 0
-                || (continuation.TotalCount == Util.SearchService.UnknownTotal && result.Items.Count == 0)))
+        // JF-981 (the coupled-seam design): the batch filter. The advance stays on
+        // the RAW row count (the store's StartIndex is a database offset, and the
+        // blocked rows the filter removes keep their slots), while the batch served
+        // to the queue is the playable copy. An ALL-BLOCKED batch is NOT
+        // exhaustion: playable rows may remain beyond it, and the caller treats an
+        // empty batch as terminal (it removes the store), so the fetch loops to the
+        // next batch while the raw page was non-empty and the continuation is not
+        // exhausted. An EMPTY RAW batch returns immediately (the pre-existing
+        // anomaly path: the dispatcher's zero-page WARN and the caller's removal)
+        // and bounds the loop against a server that answers nothing at a valid
+        // offset. Two ACCEPTED costs (code-review JF-981): the loop runs one
+        // bounded page query per all-blocked batch with no iteration cap, so a
+        // long corrupted run delays one prefetch enqueue by that many queries
+        // (a cap would silently truncate playable rows, the worse failure); and a
+        // TERMINAL all-blocked batch exits through the dispatcher's zero-page WARN
+        // ("treating continuation as exhausted", literally true there), joining
+        // that line's existing accepted-noise list. Sibling of FetchArtistSongs'
+        // twin below; the Playlist and Audiobook arms deliberately keep their
+        // unfiltered shapes.
+        while (true)
         {
-            var albumIdsQuery = BuildScopedAlbumTracksQuery(
+            // Shared builder with the album head's first page (JF-757): one query shape
+            // owns head and tail, both arms, see BuildAlbumTracksQuery's doc.
+            var query = BuildScopedAlbumTracksQuery(
                 jellyfinUser, pluginUser, libraryManager, logger,
-                continuation.ParentId.Value,
+                continuation.ParentId ?? Guid.Empty,
                 continuation.StartIndex,
                 continuation.BatchSize,
-                byAlbumIds: true);
-            result = Util.SearchService.SafeGetItemsResult(libraryManager, albumIdsQuery, logger);
-        }
+                byAlbumIds: false);
 
-        // JF-753: the ONE advance-or-mark idiom (see AdvanceOrMarkExhausted).
-        AdvanceOrMarkExhausted(continuation, result.Items.Count);
-        return result.Items;
+            // Same per-user library scope the initial album fetch runs under
+            // (AlbumPlayService.BuildAlbumQuery); without it a continuation batch
+            // widens the scope to every library the Jellyfin account sees.
+
+            // Shared executor guard (the JF-670 head/tail contract the audiobook tail
+            // already runs under, extended to the album tail by JF-753): the album head
+            // survives NRE-class servers through SafeGetItemsResult, so the tail must
+            // too or the first continuation batch would die on the same query shape the
+            // head fell back on. Default-off opt-in: the tail never reads the fallback
+            // total as a count (the regime rides on the continuation), and the
+            // split-album retry's known-total arm keeps reading real totals.
+            QueryResult<BaseItem> result = Util.SearchService.SafeGetItemsResult(libraryManager, query, logger);
+
+            // Tolerant fallback: for split / multi-disc / malformed-folder albums the
+            // folder-based ParentId query returns 0 (PlayAlbumIntentHandler's initial
+            // fetch retries by AlbumIds for the same reason, JF-338). Mirror that here
+            // or progressive continuation truncates the album to the initial page.
+            // JF-753 end-unknown arm: in that regime the result total is the fallback's
+            // page size (or the sentinel), never a library count, so the EMPTY PAGE is
+            // the retry trigger; TotalRecordCount == 0 stays meaningful only in the
+            // known-total regime.
+            // RESIDUAL (code-review JF-753, accepted): on a PARTIALLY split album this
+            // retry can switch row sets mid-stream (the head served ParentId rows; the
+            // retry then serves AlbumIds rows at the same offset, a different
+            // subsequence when the two link sets diverge). Already-played ids dedup out
+            // (SessionQueue.AppendUnseen) and tag-linked tracks ordered below the
+            // offset can be skipped. Continuing beats the alternative (truncating at
+            // the exhausted parented rows), and the head carries the same JF-338
+            // tolerance: it retries only on an empty FIRST page, so a partially split
+            // album's tag-linked tail is invisible there too.
+            if (continuation.ParentId.HasValue
+                && (result.TotalRecordCount == 0
+                    || (continuation.TotalCount == Util.SearchService.UnknownTotal && result.Items.Count == 0)))
+            {
+                var albumIdsQuery = BuildScopedAlbumTracksQuery(
+                    jellyfinUser, pluginUser, libraryManager, logger,
+                    continuation.ParentId.Value,
+                    continuation.StartIndex,
+                    continuation.BatchSize,
+                    byAlbumIds: true);
+                result = Util.SearchService.SafeGetItemsResult(libraryManager, albumIdsQuery, logger);
+            }
+
+            // JF-753: the ONE advance-or-mark idiom (see AdvanceOrMarkExhausted);
+            // JF-981: the RAW count, per the index contract above.
+            AdvanceOrMarkExhausted(continuation, result.Items.Count);
+
+            List<BaseItem> playableBatch = Util.PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(
+                result.Items, logger, logLabel: "AlbumContinuation");
+            if (BatchEndsTheFetch(playableBatch.Count, result.Items.Count, continuation))
+            {
+                return playableBatch;
+            }
+        }
     }
 
     /// <summary>
@@ -744,7 +813,9 @@ internal static class QueueContinuationFetcher
     /// verbatim), each head adding only its own axes (the book head installs
     /// <see cref="DeepTicks"/> as its resume ticks; the album head sums its
     /// absolute concat prefix over <see cref="FullList"/> and, on the tracker
-    /// leg, reads <see cref="DeepTicks"/> as the in-track partials). The two
+    /// leg, reads <see cref="DeepTicks"/> as the in-track partials; JF-981: the
+    /// album head installs Page as its PLAYABLE view, the one semantic axis the
+    /// book twin does not carry). The two
     /// apply locals (AudiobookPlayResolver.ApplyRePage,
     /// AlbumPlayService.ApplyAlbumRePage) are deliberate structural twins: a
     /// field added to this contract must reach both.
@@ -899,46 +970,60 @@ internal static class QueueContinuationFetcher
         return result.Items;
     }
 
-    private static IReadOnlyList<BaseItem> FetchArtistSongs(
+    private static List<BaseItem> FetchArtistSongs(
         QueueContinuation continuation,
         ILibraryManager libraryManager,
         Jellyfin.Database.Implementations.Entities.User? jellyfinUser,
         Entities.User? pluginUser,
         ILogger logger)
     {
-        var query = new InternalItemsQuery
+        // JF-981 (the coupled-seam design): the artist twin of FetchAlbumTracks'
+        // batch filter (the full index-contract rationale lives there): advance on
+        // the RAW row count, serve the playable copy, and loop past an ALL-BLOCKED
+        // batch (never past an empty raw one) while the continuation is not
+        // exhausted. This arm is always end-unknown, so a short raw page marks the
+        // continuation exhausted inside AdvanceOrMarkExhausted and ends the loop.
+        while (true)
         {
-            User = jellyfinUser,
-            Recursive = true,
-            // JF-358/JF-666: filter via IncludeItemTypes=Audio, NOT MediaTypes=Audio.
-            // MediaTypes does not constrain an ArtistIds query; on the direct
-            // ILibraryManager path it returned ZERO items (live 2026-09-29: offset 5
-            // of a 13-track artist), silently marking the continuation exhausted.
-            IncludeItemTypes = new[] { BaseItemKind.Audio },
-            DtoOptions = new DtoOptions(true),
-            ArtistIds = continuation.ArtistId.HasValue ? new[] { continuation.ArtistId.Value } : Array.Empty<Guid>(),
-            StartIndex = continuation.StartIndex,
-            Limit = continuation.BatchSize
-        };
+            var query = new InternalItemsQuery
+            {
+                User = jellyfinUser,
+                Recursive = true,
+                // JF-358/JF-666: filter via IncludeItemTypes=Audio, NOT MediaTypes=Audio.
+                // MediaTypes does not constrain an ArtistIds query; on the direct
+                // ILibraryManager path it returned ZERO items (live 2026-09-29: offset 5
+                // of a 13-track artist), silently marking the continuation exhausted.
+                IncludeItemTypes = new[] { BaseItemKind.Audio },
+                DtoOptions = new DtoOptions(true),
+                ArtistIds = continuation.ArtistId.HasValue ? new[] { continuation.ArtistId.Value } : Array.Empty<Guid>(),
+                StartIndex = continuation.StartIndex,
+                Limit = continuation.BatchSize
+            };
 
-        // Same per-user library scope the initial artist fetch runs under
-        // (SearchService.GetArtistSongsAsync).
-        Util.LibraryFilter.ApplyLibraryFilter(query, pluginUser, libraryManager, logger);
+            // Same per-user library scope the initial artist fetch runs under
+            // (SearchService.GetArtistSongsAsync).
+            Util.LibraryFilter.ApplyLibraryFilter(query, pluginUser, libraryManager, logger);
 
-        if (continuation.SortOrder != null)
-        {
-            query.OrderBy = continuation.SortOrder;
+            if (continuation.SortOrder != null)
+            {
+                query.OrderBy = continuation.SortOrder;
+            }
+
+            // Use GetItemList instead of GetItemsResult to avoid Jellyfin NRE in
+            // dbQuery.Count() when ArtistIds + PopularitySort expressions are combined.
+            IReadOnlyList<BaseItem> items = libraryManager.GetItemList(query);
+
+            // End of results: the ONE advance-or-mark idiom (artist arms are always
+            // end-unknown; see AdvanceOrMarkExhausted); JF-981: the RAW count.
+            AdvanceOrMarkExhausted(continuation, items.Count);
+
+            List<BaseItem> playableBatch = Util.PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(
+                items, logger, logLabel: "ArtistContinuation");
+            if (BatchEndsTheFetch(playableBatch.Count, items.Count, continuation))
+            {
+                return playableBatch;
+            }
         }
-
-        // Use GetItemList instead of GetItemsResult to avoid Jellyfin NRE in
-        // dbQuery.Count() when ArtistIds + PopularitySort expressions are combined.
-        IReadOnlyList<BaseItem> items = libraryManager.GetItemList(query);
-
-        // End of results: the ONE advance-or-mark idiom (artist arms are always
-        // end-unknown; see AdvanceOrMarkExhausted).
-        AdvanceOrMarkExhausted(continuation, items.Count);
-
-        return items;
     }
 
     private static IReadOnlyList<BaseItem> FetchPlaylistItems(
