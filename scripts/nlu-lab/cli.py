@@ -260,6 +260,16 @@ def _init_from_pin(args, config_path: Path) -> int:
 
 def cmd_run(args, *, lab_dir: Path | None = None,
             fixtures_dir: Path | None = None) -> int:
+    if getattr(args, "live", False) and getattr(args, "skip_deploy", False):
+        # The flags are independent store_true options and the live arm heads
+        # the dispatch, so a stale --live left in a shell history would
+        # silently turn an intended A/A control into live-skill probing
+        # billed against the real skill's quota (code-review round, JF-973).
+        # Refuse the combination before any preflight work or run file.
+        print("refusing to run: --live and --skip-deploy are mutually exclusive "
+              "(--live probes the real skill, --skip-deploy profiles the "
+              "already-deployed lab model; pass only one)", file=sys.stderr)
+        return 1
     lab_dir = _lab_dir_from(args, lab_dir)
     fixtures = Path(fixtures_dir) if fixtures_dir is not None else FIXTURES_DIR_DEFAULT
     try:
