@@ -466,6 +466,59 @@ public class AlbumPlayServiceAlbumShuffleTests : PluginTestBase
         Assert.Empty(session.NowPlayingQueue);
     }
 
+    [Fact]
+    public async Task AlbumShuffle_KanaTitle_ServerMultiMatchAllBait_HonestAlbumNotFound()
+    {
+        using var statics = StubBaseItemStatics();
+        // The kana-refusal pin for the ALBUM arm of the shared multi-match
+        // block (JF-976): the playlist twin of this branch carries three pins
+        // (KanaOriginPlaylistSurfaceTests) while this arm's surface wiring
+        // (the album kana predicate, the NotFoundAlbumByName string, the
+        // ShuffleAlbum label) had none, so a hoist that swapped the surface
+        // parameters would have surfaced only on a device. Two containment
+        // baits whose names carry no length-banded Double Metaphone collision
+        // with the romanized query ('bitoruzu' vs 'Bitoruzu Deluxe' and
+        // 'Bitoruzu Live', the playlist fixture's shapes over the same shared
+        // collision primitive) empty the narrowed set, and the flow must take
+        // the honest album not-found Tell instead of silently picking a bait.
+        var first = new MusicAlbum { Name = "Bitoruzu Deluxe", Id = Guid.NewGuid(), Tags = Array.Empty<string>() };
+        var second = new MusicAlbum { Name = "Bitoruzu Live", Id = Guid.NewGuid(), Tags = Array.Empty<string>() };
+        _libraryManagerMock.Setup(l => l.GetItemList(It.Is<InternalItemsQuery>(
+                q => q.IncludeItemTypes != null && q.IncludeItemTypes.Length > 0 && q.IncludeItemTypes.Contains(BaseItemKind.MusicAlbum))))
+            .Returns(new List<BaseItem> { first, second });
+        _userManagerMock.Setup(u => u.GetUserById(It.IsAny<Guid>()))
+            .Returns(TestHelpers.CreateJellyfinUser());
+
+        var config = WorkingConfig();
+        AlbumPlayService svc = CreateService(config);
+
+        var session = TestHelpers.CreateTestSession(_sessionManagerMock.Object, _loggerFactory);
+        var context = TestHelpers.CreateTestContext("album-shuffle-kana-multimatch");
+
+        SkillResponse response = await svc.BuildAlbumShufflePlayResponseAsync(
+            _libraryManagerMock.Object,
+            _userManagerMock.Object,
+            queueManager: null,
+            "ビートルズ",
+            context,
+            TestHelpers.CreateTestUser(jellyfinToken: "tok"),
+            session,
+            "ja-JP",
+            rng: null,
+            kanaOrigin: true,
+            CancellationToken.None);
+
+        // The refusal answers the album not-found Tell naming the ROMANIZED
+        // query, never a play and never a committed queue.
+        TestHelpers.AssertNoAudioPlayDirective(response);
+        Assert.True(response.Response.ShouldEndSession);
+        Assert.Contains(
+            ResponseStrings.Get("NotFoundAlbumByName", "ja-JP", "bitoruzu"),
+            TestHelpers.GetSpeechText(response),
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(session.NowPlayingQueue);
+    }
+
     // ------------------------------------------------------------------
     // Miss and empty-album tells
     // ------------------------------------------------------------------

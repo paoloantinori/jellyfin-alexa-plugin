@@ -337,6 +337,13 @@ internal static class DisambiguationHelper
     /// its own Take(3), so it joins the established pre-truncating
     /// NotFound-gated class and the cap stays a backstop there; the verdict
     /// is unchanged.
+    /// JF-976 re-weigh (the two AlbumPlayService call sites collapsed into
+    /// ONE shared helper, ResolveMultiMatchDisambiguationAsync): both arms'
+    /// shapes are unchanged through the hoist (each arm still reaches the ask
+    /// only through the FuzzyMissOutcome.NotFound leg and still pre-truncates
+    /// with the helper's Take(3)), so the CALL PATHS are the same two the
+    /// JF-974 re-weigh weighed while the IL call-site count drops 2 to 1; the
+    /// verdict is unchanged.
     /// That caller census is ENFORCED by AskFirstMatchCallerCensusTests (the
     /// WarmingGateCoverageTests pattern): a new AskFirstMatch caller fails
     /// that test's roster until the census is re-weighed here. The two
