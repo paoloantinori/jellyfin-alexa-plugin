@@ -1170,91 +1170,25 @@ public sealed class AlbumPlayService
             }
         }
 
-        BaseItem? playlistMatch = null;
-        if (playlists.TotalRecordCount > 1)
+        // The ONE album-family multi-match disambiguation block (JF-976): this
+        // arm's surface parameters are the playlist kana predicate, the playlist
+        // not-found string, and the playlist media type.
+        var (disambiguationResponse, playlistMatch) = await ResolveMultiMatchDisambiguationAsync(
+            playlists.Items,
+            spokenName,
+            playlistName,
+            kana,
+            user,
+            context,
+            locale,
+            logLabel: "PlayPlaylist",
+            candidateNoun: "playlists",
+            kanaAcceptance: PassesKanaOriginPlaylistAcceptance,
+            notFoundKey: "NotFoundPlaylist",
+            mediaType: DisambiguationHelper.MediaTypePlaylist).ConfigureAwait(false);
+        if (disambiguationResponse != null)
         {
-            _logger.LogDebug("PlayPlaylist: {Count} playlists matched, running disambiguation", playlists.TotalRecordCount);
-            // JF-663: the kana bar composes over every acceptance point in this
-            // branch (the site-level FuzzyMatch pre-check, the HandleFuzzyMiss
-            // auto-play delegate, and the yes/no prompts below): with the flag set
-            // the candidate list is narrowed once here to the collision-passing
-            // playlists, so no plain-fuzzy acceptance can pick a non-colliding
-            // bait the romaji scored into the bar. An emptied set is the honest
-            // playlist not-found; a collision-backed candidate still disambiguates
-            // and plays normally. The single-server-hit branch below is
-            // deliberately NOT barred, on the JF-661 notes' doctrine criterion:
-            // an acceptance that speaks a SUBSTITUTION (a name the user did not
-            // say, like the cascade's FoundAlbumInstead, whose tier-1 pin bars
-            // even a server-narrowed winner) demands collision evidence, while
-            // this branch is a direct play and rides the server's index
-            // narrowing (contains-class here, not an exact match).
-            IReadOnlyList<BaseItem> fuzzyCandidates = playlists.Items;
-            if (kana)
-            {
-                var queryCodes = DoubleMetaphone.Encode(playlistName);
-                fuzzyCandidates = playlists.Items.Where(p => PassesKanaOriginPlaylistAcceptance(queryCodes, playlistName.Length, p)).ToList();
-                if (fuzzyCandidates.Count == 0)
-                {
-                    // Name the refused candidates, bounded: the server-narrowed
-                    // multi-match set is a handful, and triage needs to see WHICH
-                    // baits the bar refused.
-                    string refused = playlists.Items.Count <= 5
-                        ? string.Join(", ", playlists.Items.Select(p => p.Name))
-                        : $"{playlists.Items.Count} playlists";
-                    _logger.LogInformation(
-                        "PlayPlaylist: kana bar armed={Kana} refused every server candidate for spoken='{SpokenName}' romanized='{Query}': {Refused} matched with no length-banded Double Metaphone collision, treating as a miss (JF-663)",
-                        kana, spokenName, playlistName, refused);
-                    return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundPlaylist", locale, playlistName));
-                }
-            }
-
-            // JF-776: both candidate legs here score through the romaji reading
-            // (ScoringName) with speech keeping the display name (the JF-755
-            // speechSelector seam), moving in the same change as the playlist
-            // bar's collision input above (the coupling rule).
-            BaseItem? topMatch = _search.FuzzyMatch(playlistName, fuzzyCandidates, p => KeywordMatcher.ScoringName(p.Name), user);
-            // JF-526 (JF-508 sibling): this site-level pre-check returns before
-            // HandleFuzzyMiss, so the short-query full-coverage gate must be applied
-            // here too; a gated miss falls into HandleFuzzyMiss below, whose Confirm
-            // mode asks the yes/no "did you mean" prompt.
-            if (topMatch != null && KeywordMatcher.HasFullKeywordCoverage(KeywordMatcher.Tokenize(playlistName, locale), topMatch.Name, locale))
-            {
-                playlistMatch = topMatch;
-            }
-            else
-            {
-                var (missOutcome, missResponse) = await _handleFuzzyMiss(
-                    playlistName,
-                    fuzzyCandidates,
-                    p => KeywordMatcher.ScoringName(p.Name),
-                    best => new List<(Guid, string)> { (best.Id, best.Name) },
-                    DisambiguationHelper.MediaTypePlaylist,
-                    locale,
-                    best =>
-                    {
-                        playlistMatch = best;
-                        return Task.FromResult<SkillResponse>(null!);
-                    },
-                    user: user,
-                    speechSelector: p => p.Name).ConfigureAwait(false);
-
-                if (missOutcome != BaseHandler.FuzzyMissOutcome.NotFound)
-                {
-                    if (missResponse != null)
-                    {
-                        return missResponse;
-                    }
-                }
-                else
-                {
-                    var matches = fuzzyCandidates.Take(3).Select(p => (p.Id, p.Name, (string?)_launch.GetImageUrl(p.Id.ToString("N"), user))).ToList();
-                    return DisambiguationHelper.AskFirstMatch(matches, DisambiguationHelper.MediaTypePlaylist, locale, context);
-                }
-            }
-        }
-        else
-        {
-            playlistMatch = playlists.Items[0];
+            return disambiguationResponse;
         }
 
         BaseItem playlist = playlistMatch!;
@@ -1494,7 +1428,6 @@ public sealed class AlbumPlayService
             cancellationToken: cancellationToken).ConfigureAwait(false);
         _logger.LogDebug("ShuffleAlbum: Jellyfin returned {ResultCount} albums", albums.Count);
 
-        BaseItem? albumMatch = null;
         if (albums.Count == 0)
         {
             // The playlist path's fuzzy-fallback shape: SearchItemsFuzzyAsync with the
@@ -1529,79 +1462,25 @@ public sealed class AlbumPlayService
             }
         }
 
-        if (albums.Count > 1)
+        // The ONE album-family multi-match disambiguation block (JF-976): this
+        // arm's surface parameters are the album kana predicate, the album
+        // not-found string, and the album media type.
+        var (disambiguationResponse, albumMatch) = await ResolveMultiMatchDisambiguationAsync(
+            albums,
+            spokenName,
+            albumName,
+            kana,
+            user,
+            context,
+            locale,
+            logLabel: "ShuffleAlbum",
+            candidateNoun: "albums",
+            kanaAcceptance: PassesKanaOriginAlbumAcceptance,
+            notFoundKey: "NotFoundAlbumByName",
+            mediaType: DisambiguationHelper.MediaTypeAlbum).ConfigureAwait(false);
+        if (disambiguationResponse != null)
         {
-            // The playlist arm's multi-match machinery on the ALBUM media type
-            // (PlayAlbum's disambiguation surfaces: the HandleFuzzyMiss decision
-            // block through the composition delegate, whose Confirm leg asks the
-            // yes/no prompt and whose NotFound leg falls into AskFirstMatch below).
-            _logger.LogDebug("ShuffleAlbum: {Count} albums matched, running disambiguation", albums.Count);
-            // The kana bar composes over every acceptance point in this branch (the
-            // playlist arm's narrowing: the server-narrowed candidate list is reduced
-            // once to the collision-passing albums, so no plain-fuzzy acceptance can
-            // pick a non-colliding bait; an emptied set is the honest not-found).
-            IReadOnlyList<BaseItem> fuzzyCandidates = albums;
-            if (kana)
-            {
-                var queryCodes = DoubleMetaphone.Encode(albumName);
-                fuzzyCandidates = albums.Where(a => PassesKanaOriginAlbumAcceptance(queryCodes, albumName.Length, a)).ToList();
-                if (fuzzyCandidates.Count == 0)
-                {
-                    string refused = albums.Count <= 5
-                        ? string.Join(", ", albums.Select(a => a.Name))
-                        : $"{albums.Count} albums";
-                    _logger.LogInformation(
-                        "ShuffleAlbum: kana bar armed={Kana} refused every server candidate for spoken='{SpokenName}' romanized='{Query}': {Refused} matched with no length-banded Double Metaphone collision, treating as a miss (JF-663)",
-                        kana, spokenName, albumName, refused);
-                    return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundAlbumByName", locale, albumName));
-                }
-            }
-
-            // The JF-776 matched-reading pair: both candidate legs score through the
-            // romaji reading (ScoringName) with speech keeping the display name.
-            BaseItem? topMatch = _search.FuzzyMatch(albumName, fuzzyCandidates, p => KeywordMatcher.ScoringName(p.Name), user);
-            // JF-526: the site-level pre-check returns before HandleFuzzyMiss, so the
-            // short-query full-coverage gate must be applied here too; a gated miss
-            // falls into HandleFuzzyMiss below, whose Confirm mode asks the yes/no
-            // "did you mean" prompt.
-            if (topMatch != null && KeywordMatcher.HasFullKeywordCoverage(KeywordMatcher.Tokenize(albumName, locale), topMatch.Name, locale))
-            {
-                albumMatch = topMatch;
-            }
-            else
-            {
-                var (missOutcome, missResponse) = await _handleFuzzyMiss(
-                    albumName,
-                    fuzzyCandidates,
-                    p => KeywordMatcher.ScoringName(p.Name),
-                    best => new List<(Guid, string)> { (best.Id, best.Name) },
-                    DisambiguationHelper.MediaTypeAlbum,
-                    locale,
-                    best =>
-                    {
-                        albumMatch = best;
-                        return Task.FromResult<SkillResponse>(null!);
-                    },
-                    user: user,
-                    speechSelector: p => p.Name).ConfigureAwait(false);
-
-                if (missOutcome != BaseHandler.FuzzyMissOutcome.NotFound)
-                {
-                    if (missResponse != null)
-                    {
-                        return missResponse;
-                    }
-                }
-                else
-                {
-                    var matches = fuzzyCandidates.Take(3).Select(p => (p.Id, p.Name, (string?)_launch.GetImageUrl(p.Id.ToString("N"), user))).ToList();
-                    return DisambiguationHelper.AskFirstMatch(matches, DisambiguationHelper.MediaTypeAlbum, locale, context);
-                }
-            }
-        }
-        else
-        {
-            albumMatch = albums[0];
+            return disambiguationResponse;
         }
 
         BaseItem album = albumMatch!;
@@ -1711,6 +1590,146 @@ public sealed class AlbumPlayService
         QueueContinuationStore.Remove(session.UserId, context.System.Device.DeviceID);
 
         return response;
+    }
+
+    /// <summary>
+    /// The ONE album-family multi-match disambiguation block (JF-976 hoist): the
+    /// verbatim inline twin this class carried in the playlist arm of
+    /// <see cref="BuildPlaylistPlayResponseAsync"/> and the multi-match arm of
+    /// <see cref="BuildAlbumShufflePlayResponseAsync"/>, deduplicated into one
+    /// place so a fix to the kana refusal shape, the coverage gate, or the
+    /// miss-outcome handling cannot land on one arm and silently miss the other.
+    /// Home: AlbumPlayService, the class that owns both arms and every
+    /// collaborator the block needs (the search pre-check, the image lookup, the
+    /// <see cref="FuzzyMissHandler"/> composition delegate). NOT a new judgment
+    /// shape (the JF-408 class-doc rule): the acceptance decisions move
+    /// verbatim; only the surface differences are parameters.
+    /// </summary>
+    /// <param name="serverCandidates">The non-empty server-narrowed candidate
+    /// list. Both arms return their zero-hit not-found before this point (the
+    /// fuzzy-fallback arm above), so a Count of 1 adopts the single hit
+    /// directly.</param>
+    /// <param name="spokenName">The pre-romanization spoken form, for the kana
+    /// log lines (an operator correlating by the utterance from the voice
+    /// history must still find the miss).</param>
+    /// <param name="romanizedName">The romanized query (post-KatakanaRomanizer):
+    /// the encode/fuzzy/tokenize input and the not-found format argument.</param>
+    /// <param name="kana">The kana-origin flag captured on the caller's RAW
+    /// pre-romanization slot value.</param>
+    /// <param name="user">The plugin user (threshold override, image lookup).</param>
+    /// <param name="context">The Alexa context (the AskFirstMatch ask's device).</param>
+    /// <param name="locale">The locale for response strings and tokenization.</param>
+    /// <param name="logLabel">The arm's log prefix (PlayPlaylist, ShuffleAlbum),
+    /// so each arm's refusal and disambiguation lines keep naming their site.</param>
+    /// <param name="candidateNoun">The plural candidate noun for the log lines
+    /// (playlists, albums).</param>
+    /// <param name="kanaAcceptance">The surface's codes-carried kana predicate
+    /// (PassesKanaOriginPlaylistAcceptance / PassesKanaOriginAlbumAcceptance);
+    /// the query codes encode ONCE and only when the bar is armed.</param>
+    /// <param name="notFoundKey">The arm's not-found ResponseStrings key
+    /// (single format argument: the romanized name).</param>
+    /// <param name="mediaType">The DisambiguationHelper media type constant for
+    /// the yes/no prompt and the AskFirstMatch ask.</param>
+    /// <returns>(ImmediateResponse, Match): a non-null ImmediateResponse the
+    /// caller must return verbatim (the kana-refusal Tell, the HandleFuzzyMiss
+    /// response, or the AskFirstMatch ask); a null ImmediateResponse means Match
+    /// carries the adopted item (the single server hit, the coverage-gated
+    /// pre-check winner, or the HandleFuzzyMiss side-effect adoption).</returns>
+    private async Task<(SkillResponse? ImmediateResponse, BaseItem? Match)> ResolveMultiMatchDisambiguationAsync(
+        IReadOnlyList<BaseItem> serverCandidates,
+        string spokenName,
+        string romanizedName,
+        bool kana,
+        Entities.User user,
+        Context context,
+        string locale,
+        string logLabel,
+        string candidateNoun,
+        Func<(string Primary, string? Alternate), int, BaseItem, bool> kanaAcceptance,
+        string notFoundKey,
+        string mediaType)
+    {
+        if (serverCandidates.Count <= 1)
+        {
+            return (null, serverCandidates[0]);
+        }
+
+        _logger.LogDebug("{Label}: {Count} {Noun} matched, running disambiguation", logLabel, serverCandidates.Count, candidateNoun);
+        // JF-663: the kana bar composes over every acceptance point in this
+        // branch (the site-level FuzzyMatch pre-check, the HandleFuzzyMiss
+        // auto-play delegate, and the yes/no prompts below): with the flag set
+        // the candidate list is narrowed once here to the collision-passing
+        // candidates, so no plain-fuzzy acceptance can pick a non-colliding
+        // bait the romaji scored into the bar. An emptied set is the honest
+        // not-found; a collision-backed candidate still disambiguates and plays
+        // normally. The single-server-hit branch above is deliberately NOT
+        // barred, on the JF-661 notes' doctrine criterion: an acceptance that
+        // speaks a SUBSTITUTION (a name the user did not say, like the
+        // cascade's FoundAlbumInstead, whose tier-1 pin bars even a
+        // server-narrowed winner) demands collision evidence, while the
+        // single-hit branch is a direct play and rides the server's index
+        // narrowing (contains-class here, not an exact match).
+        IReadOnlyList<BaseItem> fuzzyCandidates = serverCandidates;
+        if (kana)
+        {
+            var queryCodes = DoubleMetaphone.Encode(romanizedName);
+            fuzzyCandidates = serverCandidates.Where(c => kanaAcceptance(queryCodes, romanizedName.Length, c)).ToList();
+            if (fuzzyCandidates.Count == 0)
+            {
+                // Name the refused candidates, bounded: the server-narrowed
+                // multi-match set is a handful, and triage needs to see WHICH
+                // baits the bar refused.
+                string refused = serverCandidates.Count <= 5
+                    ? string.Join(", ", serverCandidates.Select(c => c.Name))
+                    : $"{serverCandidates.Count} {candidateNoun}";
+                _logger.LogInformation(
+                    "{Label}: kana bar armed={Kana} refused every server candidate for spoken='{SpokenName}' romanized='{Query}': {Refused} matched with no length-banded Double Metaphone collision, treating as a miss (JF-663)",
+                    logLabel, kana, spokenName, romanizedName, refused);
+                return (ResponseBuilder.Tell(ResponseStrings.Get(notFoundKey, locale, romanizedName)), null);
+            }
+        }
+
+        // JF-776: both candidate legs score through the romaji reading
+        // (ScoringName) with speech keeping the display name (the JF-755
+        // speechSelector seam).
+        BaseItem? topMatch = _search.FuzzyMatch(romanizedName, fuzzyCandidates, p => KeywordMatcher.ScoringName(p.Name), user);
+        // JF-526 (JF-508 sibling): this site-level pre-check returns before
+        // HandleFuzzyMiss, so the short-query full-coverage gate must be applied
+        // here too; a gated miss falls into HandleFuzzyMiss below, whose Confirm
+        // mode asks the yes/no "did you mean" prompt.
+        if (topMatch != null && KeywordMatcher.HasFullKeywordCoverage(KeywordMatcher.Tokenize(romanizedName, locale), topMatch.Name, locale))
+        {
+            return (null, topMatch);
+        }
+
+        BaseItem? match = null;
+        var (missOutcome, missResponse) = await _handleFuzzyMiss(
+            romanizedName,
+            fuzzyCandidates,
+            p => KeywordMatcher.ScoringName(p.Name),
+            best => new List<(Guid, string)> { (best.Id, best.Name) },
+            mediaType,
+            locale,
+            best =>
+            {
+                match = best;
+                return Task.FromResult<SkillResponse>(null!);
+            },
+            user: user,
+            speechSelector: p => p.Name).ConfigureAwait(false);
+
+        if (missOutcome != BaseHandler.FuzzyMissOutcome.NotFound)
+        {
+            if (missResponse != null)
+            {
+                return (missResponse, null);
+            }
+
+            return (null, match);
+        }
+
+        var matches = fuzzyCandidates.Take(3).Select(p => (p.Id, p.Name, (string?)_launch.GetImageUrl(p.Id.ToString("N"), user))).ToList();
+        return (DisambiguationHelper.AskFirstMatch(matches, mediaType, locale, context), null);
     }
 
     /// <summary>
