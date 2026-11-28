@@ -587,6 +587,11 @@ def test_run_live_probes_real_skill_no_lab_guard(tmp_path, monkeypatch, capsys):
     """JF-944: --live profiles the real skill, skips the lab.json guard,
     and writes a normal run file with the live skill's ID."""
     monkeypatch.setenv("SMAPI_DELAY", "0")
+    # isolate the canary like the sibling live tests: the tightened == 2
+    # profile count below holds only with the canary not_run (an ambiently
+    # armed NLU_CANARY_SNAPSHOT would add its start/end probes to the log)
+    monkeypatch.delenv("NLU_CANARY", raising=False)
+    monkeypatch.delenv("NLU_CANARY_SNAPSHOT", raising=False)
     lab = _lab_dir(tmp_path)  # no lab.json created on purpose
     fx = _fixtures(tmp_path, [FX_ROW_A, FX_ROW_B])
     model_path = _model_file(tmp_path, _valid_model())
@@ -605,7 +610,7 @@ def test_run_live_probes_real_skill_no_lab_guard(tmp_path, monkeypatch, capsys):
     assert "live:" in out and "LIVE-001" in out
     kinds = [e[0] for e in log]
     assert "deploy" not in kinds and "wait" not in kinds and "baseline" not in kinds
-    assert kinds.count("profile") >= 2  # at least one per battery row
+    assert kinds.count("profile") == 2  # one per battery row, ONE pass (JF-973)
     run = _single_run(lab)
     assert run.skill_id == "amzn1.ask.skill.LIVE-001"
     assert run.model_source.startswith("live:")
@@ -685,6 +690,51 @@ def test_run_live_without_snapshot_records_explicit_not_run(tmp_path, monkeypatc
     assert run.catalog_start["status"] == "not_run"
     assert "NLU_CANARY_SNAPSHOT" in run.catalog_start["reason"]
     assert run.catalog_end["status"] == "not_run"
-    # the not_run path fired NO extra profile calls: battery rows only
+    # the not_run path fired NO extra profile calls: battery rows only, ONE pass
     kinds = [e[0] for e in log]
-    assert kinds.count("profile") >= 2
+    assert kinds.count("profile") == 2
+
+
+def test_run_live_battery_runs_once_and_records_that_pass(tmp_path, monkeypatch):
+    """JF-973 single-pass cost pin: the --live branch's private battery pass
+    plus the shared tail pass (the JF-944 fall-through) double-billed live
+    profile-nlu spend while the shared pass's rows overwrote pass 1's. The
+    live branch now runs no pass of its own: exactly ONE run_battery_rows
+    call serves a --live run, and the run file records that pass's rows under
+    the measured model's sha (the recorded-run truthfulness the
+    nlu-debug-protocol's run-file discipline depends on)."""
+    monkeypatch.setenv("SMAPI_DELAY", "0")
+    monkeypatch.delenv("NLU_CANARY", raising=False)
+    monkeypatch.delenv("NLU_CANARY_SNAPSHOT", raising=False)
+    lab = tmp_path
+    fx = _fixtures(tmp_path, [FX_ROW_A, FX_ROW_B])
+    model_path = _model_file(tmp_path, _valid_model())
+    monkeypatch.setattr(cli, "_discover_live_skill_id",
+                        lambda: "amzn1.ask.skill.LIVE-973")
+    _happy_smapi(monkeypatch)
+    passes: list[list[str]] = []
+    real_rows = smapi_ops.run_battery_rows
+
+    def _counting_rows(profile_fn, rows, delay=None):
+        passes.append([r.utterance for r in rows])
+        # delegate to the REAL runner (captured pre-patch) so the recorded
+        # rows go through the genuine parse of the mocked profile responses
+        return real_rows(profile_fn, rows, delay=0.0)
+    monkeypatch.setattr(smapi_ops, "run_battery_rows", _counting_rows)
+
+    args = cli.build_parser().parse_args(
+        ["run", "--locale", "de-DE", "--model", str(model_path),
+         "--label", "live-once", "--live"])
+    rc = cli.cmd_run(args, lab_dir=lab, fixtures_dir=fx)
+    assert rc == 0
+    # exactly ONE battery pass, over the full row set
+    assert passes == [[FX_ROW_A["utterance"], FX_ROW_B["utterance"]]]
+    run = _single_run(lab)
+    assert run.status == "ok"
+    # the recorded rows ARE the measured rows of that one pass
+    assert [r.utterance for r in run.results] == passes[0]
+    assert all(r.selected_intent == "PlaySongIntent" for r in run.results)
+    # the recorded sha is the sha of the model the run measured (the live
+    # path substitutes the "live" invocation name, never the file's own)
+    _, expected_sha, _ = models.prepare_payload(_valid_model(), "live")
+    assert run.model_sha256 == expected_sha

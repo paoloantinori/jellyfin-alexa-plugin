@@ -285,15 +285,13 @@ def cmd_run(args, *, lab_dir: Path | None = None,
             # JF-971: the ER canary brackets the battery, start and end, so
             # the run file records the catalog state the rows ran under
             # (the 2026-11-25 catalog deletion was invisible to sha+eTag).
-            # The end block lands after the shared battery block below, i.e.
-            # after this run's LAST battery pass; the live branch's own
-            # battery pass plus that shared pass is the PRE-EXISTING JF-944
-            # fall-through, untouched here (row semantics are out of scope).
+            # JF-973: this branch runs NO battery pass of its own. The JF-944
+            # shape ran a private pass here and then fell through to the
+            # shared one below, double-billing live profile-nlu spend for
+            # rows the shared pass overwrote; the shared block below is the
+            # run's ONE battery pass and the run file records its rows.
             run.catalog_start = _catalog_block(args.locale, run.skill_id)
             _print_catalog_endcap("start", run.catalog_start)
-            row_dicts = smapi_ops.run_battery_rows(profile_fn, rows)
-            run.results = [_to_row_result(r, d, raws) for r, d in zip(rows, row_dicts, strict=True)]
-            run.status = STATUS_OK
         elif args.skip_deploy:
             print(f"skip-deploy: profiling the ALREADY-deployed model (sha {run.model_sha256[:12]}) "
                   "for the A/A noise control")
@@ -348,9 +346,9 @@ def cmd_run(args, *, lab_dir: Path | None = None,
         row_dicts = smapi_ops.run_battery_rows(profile_fn, rows)
         run.results = [_to_row_result(r, d, raws) for r, d in zip(rows, row_dicts, strict=True)]
         run.status = STATUS_OK
-        # JF-971: the --live canary's end block, after this run's LAST
-        # battery pass (the live branch above falls through here). Non-live
-        # runs carry no catalog blocks: the lab skill has no catalog wiring.
+        # JF-971: the --live canary's end block, after the battery (the live
+        # branch above falls through to this shared pass). Non-live runs
+        # carry no catalog blocks: the lab skill has no catalog wiring.
         if getattr(args, "live", False):
             run.catalog_end = _catalog_block(args.locale, run.skill_id)
             _print_catalog_endcap("end", run.catalog_end)
