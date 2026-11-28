@@ -12,6 +12,7 @@ using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Playback;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
 using Jellyfin.Plugin.AlexaSkill.Configuration;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
@@ -468,13 +469,24 @@ public class PlayMoodMusicIntentHandler : BaseHandler
             }
         }
 
-        if (foundItems.Count == 0)
+        // JF-980: the random pick below rides the JF-921-gated audio chokepoint,
+        // so the pool is filtered before the pick on BOTH draw arms (the genre
+        // pool and the artist-genre fallback pool feed the same draw; rationale
+        // on CopyPlayableAudioLaunchItems). An all-blocked pool counts as empty
+        // and rides the existing fallback chain, so exhaustion keeps the mood
+        // not-found wording the empty pool already uses.
+        List<BaseItem> playableItems = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(foundItems, Logger, "PlayMoodMusic");
+
+        if (playableItems.Count == 0)
         {
             Logger.LogDebug("PlayMoodMusic: no tracks found by genre, trying artist-genre fallback");
-            foundItems = await SearchByArtistGenreAsync(genres, jellyfinUser!, user, cancellationToken).ConfigureAwait(false);
+            playableItems = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(
+                await SearchByArtistGenreAsync(genres, jellyfinUser!, user, cancellationToken).ConfigureAwait(false),
+                Logger,
+                "PlayMoodMusic");
         }
 
-        if (foundItems.Count == 0)
+        if (playableItems.Count == 0)
         {
             SkillResponse? artistFallback = await CrossMedia.TryEntityFallbackAsync(
                 mood, jellyfinUser!, user, session, context, locale,
@@ -488,7 +500,7 @@ public class PlayMoodMusicIntentHandler : BaseHandler
             return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundMood", locale, mood));
         }
 
-        BaseItem selected = foundItems[Random.Shared.Next(foundItems.Count)];
+        BaseItem selected = playableItems[Random.Shared.Next(playableItems.Count)];
 
         string itemId = selected.Id.ToString();
 

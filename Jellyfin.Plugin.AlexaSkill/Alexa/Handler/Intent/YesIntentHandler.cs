@@ -576,6 +576,13 @@ public class YesIntentHandler : BaseHandler
             albumItems = new List<BaseItem> { album };
         }
 
+        // JF-980: the confirmed-set filter (rationale on
+        // CopyPlayableAudioLaunchItems): the head launch below rides the
+        // JF-921-gated chokepoint and the queue commits the whole set, so a
+        // blocked track is skipped here instead of refusing the confirmed ask;
+        // an all-blocked set falls to the existing NoSongsInAlbum Tell.
+        albumItems = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(albumItems, Logger, "YesAlbum");
+
         if (albumItems.Count == 0)
         {
             return ResponseBuilder.Tell(ResponseStrings.Get("NoSongsInAlbum", locale, album.Name));
@@ -619,21 +626,29 @@ public class YesIntentHandler : BaseHandler
         };
         ApplyLibraryFilter(artistQuery, user, _libraryManager);
 
-        IReadOnlyList<BaseItem> artistItems = _libraryManager.GetItemList(artistQuery);
+        // JF-980: the confirmed-set filter (rationale on
+        // CopyPlayableAudioLaunchItems): the head launch below rides the
+        // JF-921-gated chokepoint and the queue commits the whole catalog, so a
+        // blocked track is skipped here instead of refusing the confirmed ask;
+        // an all-blocked catalog falls to the existing NoSongsForArtist Tell.
+        List<BaseItem> playableItems = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(
+            _libraryManager.GetItemList(artistQuery),
+            Logger,
+            "YesArtist");
 
-        if (artistItems.Count == 0)
+        if (playableItems.Count == 0)
         {
             return ResponseBuilder.Tell(ResponseStrings.Get("NoSongsForArtist", locale, artist.Name));
         }
 
-        List<QueueItem> queueItems = artistItems.Select(i => new QueueItem { Id = i.Id }).ToList();
-        string itemId = artistItems[0].Id.ToString();
+        List<QueueItem> queueItems = playableItems.Select(i => new QueueItem { Id = i.Id }).ToList();
+        string itemId = playableItems[0].Id.ToString();
 
         // JF-699 item 5: launch build BEFORE the now-playing writes (the ordering
         // policy lives on EnsureStreamTokenDeliverable).
-        SkillResponse response = Launch.BuildAudioPlayerResponse(PlayBehavior.ReplaceAll, Launch.GetStreamUrl(itemId, user), itemId, artistItems[0], user, context, libraryManager: _libraryManager);
+        SkillResponse response = Launch.BuildAudioPlayerResponse(PlayBehavior.ReplaceAll, Launch.GetStreamUrl(itemId, user), itemId, playableItems[0], user, context, libraryManager: _libraryManager);
         session.NowPlayingQueue = queueItems;
-        session.FullNowPlayingItem = artistItems[0];
+        session.FullNowPlayingItem = playableItems[0];
         return response;
     }
 
@@ -680,6 +695,14 @@ public class YesIntentHandler : BaseHandler
             MediaTypes = new[] { MediaType.Audio },
             DtoOptions = new DtoOptions(true),
         });
+
+        // JF-980 (code-review round): the same confirmed-set filter the album and
+        // artist arms above received (rationale on CopyPlayableAudioLaunchItems):
+        // this arm is the same live list-head shape off the same mediaType switch,
+        // so a blocked track is skipped instead of refusing the confirmed ask and
+        // never reaches the committed queue; an all-blocked playlist falls to the
+        // existing PlaylistEmpty Tell.
+        playlistItems = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(playlistItems, Logger, "YesPlaylist");
 
         if (playlistItems.Count == 0)
         {

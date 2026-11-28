@@ -727,6 +727,56 @@ internal static class TestHelpers
     }
 
     /// <summary>
+    /// The ONE generic slotted-intent request builder (JF-980 hoist on the FOURTH
+    /// near-identical copy: ListHeadUnplayableSkipTests' CreateSlotsIntent and the
+    /// MusicPrimaryPathGate/ContentAccessEmptyKindsGate CreateIntent privates are
+    /// the same tuple shape; the KanaTagged/PlaylistEdit variants stay separate,
+    /// their locale and dialog deltas are real). The repoint-as-touched policy
+    /// applies: the older suite privates repoint here as they are touched, no bulk
+    /// migration (the CreateBlockedSong convention).
+    /// </summary>
+    /// <param name="intentName">The intent name.</param>
+    /// <param name="slots">The name/value slot pairs to seed.</param>
+    /// <returns>The intent request.</returns>
+    internal static IntentRequest CreateSlotsIntent(string intentName, params (string Name, string Value)[] slots)
+    {
+        var intent = new Intent { Name = intentName, Slots = new Dictionary<string, Slot>() };
+        foreach ((string name, string value) in slots)
+        {
+            intent.Slots[name] = new Slot { Name = name, Value = value };
+        }
+
+        return new IntentRequest { Intent = intent, Locale = "en-US", RequestId = "test-req" };
+    }
+
+    /// <summary>
+    /// The ONE bare AMAZON.YesIntent request (JF-980 hoist on the THIRD active
+    /// copy: YesIntentHandlerTests and ShowMoreIntentHandlerTests carry the same
+    /// private; the bare shape relies on GetLocale's en-US default, matching both).
+    /// </summary>
+    /// <returns>The yes-intent request.</returns>
+    internal static IntentRequest CreateYesIntentRequest()
+        => new() { Intent = new Intent { Name = "AMAZON.YesIntent" } };
+
+    /// <summary>
+    /// The ONE disambiguation session-attribute builder (JF-980 hoist on the THIRD
+    /// byte-identical copy: YesIntentHandlerTests and NoIntentHandlerTests carry
+    /// the same private), delegating to production's own single definition of the
+    /// wire shape (<see cref="DisambiguationHelper.BuildAttributes"/>, the JF-430
+    /// doctrine: a shape change there cannot leave the tests emitting a stale
+    /// payload).
+    /// </summary>
+    /// <param name="matches">The candidate matches to store.</param>
+    /// <param name="index">The cursor index of the match being presented.</param>
+    /// <param name="type">The media type being disambiguated.</param>
+    /// <returns>The session-attributes dictionary.</returns>
+    internal static Dictionary<string, object> CreateDisambiguationAttrs(
+        List<DisambiguationHelper.MatchInfo> matches,
+        int index,
+        string type)
+        => DisambiguationHelper.BuildAttributes(matches, index, type);
+
+    /// <summary>
     /// JF-562/JF-564: a context whose AudioPlayer carries the given stream token on a
     /// PLAYING device (the token-vs-ledger displacement shape the transport suites
     /// exercise; previously one private copy per suite). JF-315 batch 5: the player

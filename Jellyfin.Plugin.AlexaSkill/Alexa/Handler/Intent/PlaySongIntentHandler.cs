@@ -304,6 +304,14 @@ public class PlaySongIntentHandler : BaseHandler
             }
         }
 
+        // JF-980: the head launch below draws songs[0] through the JF-921-gated
+        // chokepoint, and a blocked candidate must not reach the disambiguation
+        // prompt either, so the final candidate set is filtered after all the
+        // derive/fallback arms above and BEFORE the zero-results branches; an
+        // all-blocked draw falls to the same not-found/cascade wording an empty
+        // draw already uses (rationale on CopyPlayableAudioLaunchItems).
+        songs = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(songs, Logger, "PlaySong");
+
         if (songs.Count == 0 && !string.IsNullOrWhiteSpace(musicianQuery) && artistsIds.Count > 0)
         {
             return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundSongByNameAndArtist", locale, songQuery, matchedArtistName!));

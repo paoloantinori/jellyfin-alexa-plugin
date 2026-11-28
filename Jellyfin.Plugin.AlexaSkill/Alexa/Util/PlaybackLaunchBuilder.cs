@@ -623,20 +623,16 @@ public sealed class PlaybackLaunchBuilder
     /// here either: null items are a routine launch shape (the raw static URL contract
     /// on <see cref="ResolveAudioLaunchSource"/>) and keep today's behavior. The
     /// Movie/Episode exemption from this verdict is applied at the CONSUMPTION sites
-    /// (the PlayRandom pick site, the JF-979 list-head skip sites, and the
+    /// (the PlayRandom pick site, the JF-979/JF-980 list-head skip sites, and the
     /// BuildAudioPlayerResponse chokepoint), never by widening this predicate: their
     /// audio launches are the live-verified JF-507 audio-only transcode and JF-587
     /// screenless degrade routes, which the zero-runtime .strm podcast shape rides
     /// (the same JF-950 constraint). The JF-921 review residual (the list-head
     /// handlers drawing their single items[0] candidate through the gated chokepoint
     /// with no skip-to-next-playable) is closed for the five handlers it named
-    /// since JF-979: PlayFavorites, PlayLastAdded, Recommend, PlayByGenre and
-    /// PlayByDecade filter their whole candidate set through
-    /// <see cref="CopyPlayableAudioLaunchItems"/> and launch the first playable
-    /// candidate. Same-shape sites beyond that five (PlayMoodMusic's mood-genre
-    /// pick, the YesIntent confirmed album and artist arms, PlaySong's songs head,
-    /// SearchMedia's audio arm) still refuse a blocked head through the
-    /// chokepoint.
+    /// since JF-979, and for the same-shape sites the JF-980 follow-up sweep
+    /// covered (the ONE enumerated site registry and the still-refusing shared
+    /// seams live on the <see cref="IsBlockedAudioLaunch"/> consumer list below).
     /// </summary>
     /// <param name="item">The item to classify.</param>
     /// <returns>True when the item can never play through the audio launch path.</returns>
@@ -659,10 +655,22 @@ public sealed class PlaybackLaunchBuilder
     /// site, the pre-commit guards on the queue-writing and re-issue paths
     /// (AddToQueue, PlayNext, the PlayIntent queue-head arm, the sleep-timer
     /// re-issue) so a blocked item is refused BEFORE any queue, now-playing or
-    /// ledger state is written, and at the JF-979 list-head skip sites
-    /// (PlayFavorites, PlayLastAdded, Recommend, PlayByGenre, PlayByDecade, via
-    /// <see cref="CopyPlayableAudioLaunchItems"/>) where a blocked candidate is
-    /// skipped in favor of the next playable one instead of refusing the ask.
+    /// ledger state is written, and at the JF-979/JF-980 list-head skip sites,
+    /// via <see cref="CopyPlayableAudioLaunchItems"/>, where a blocked candidate
+    /// is skipped in favor of the next playable one instead of refusing the ask.
+    /// THE ONE site registry (the canonical list; the doc comments on
+    /// <see cref="IsUnplayableByAudioLaunch"/> and
+    /// <see cref="CopyPlayableAudioLaunchItems"/> back-reference it): JF-979
+    /// covered PlayFavorites, PlayLastAdded, Recommend, PlayByGenre and
+    /// PlayByDecade; JF-980 covered PlayMoodMusic's mood-genre pick (both draw
+    /// arms), the YesIntent confirmed album, artist and playlist arms, PlaySong's
+    /// songs head, and SearchMedia's deduplicated result list. Known still-refusing
+    /// seams of the same shape (shared compositions whose head draws are coupled
+    /// to page/continuation or sort-state bookkeeping, so each needs its own
+    /// designed treatment, not a drop-in filter): the album play composition
+    /// (AlbumPlayService.BuildAlbumPlayResponseAsync, serving BOTH the direct
+    /// PlayAlbum ask and the live MusicAlbum confirm) and the shared artist-songs
+    /// launch (CrossMediaFallback.BuildArtistSongsResponseAsync).
     /// </summary>
     /// <param name="item">The item to classify (null keeps today's behavior).</param>
     /// <returns>True when the item must be refused an audio launch.</returns>
@@ -671,8 +679,10 @@ public sealed class PlaybackLaunchBuilder
             && IsUnplayableByAudioLaunch(item);
 
     /// <summary>
-    /// The shared skip-to-next-playable filter for the list-head handlers (JF-979):
-    /// a COPY of the candidate list with every <see cref="IsBlockedAudioLaunch"/>
+    /// The shared skip-to-next-playable filter for the list-head handlers (JF-979;
+    /// extended by the JF-980 same-class sweep: the covered sites are enumerated
+    /// on the <see cref="IsBlockedAudioLaunch"/> consumer registry): a COPY of the
+    /// candidate list with every <see cref="IsBlockedAudioLaunch"/>
     /// item removed, plus the guarded skip debug line (the treatment the JF-921
     /// PlayRandom pick site received). Those handlers launch their head through
     /// the JF-921-gated BuildAudioPlayerResponse chokepoint, so one blocked head
