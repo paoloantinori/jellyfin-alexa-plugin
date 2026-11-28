@@ -1,0 +1,55 @@
+---
+id: JF-978
+title: >-
+  nlu-lab --live runs record no build_etag: the JF-941 taint bracket and
+  compare's eTag gate are inert for live A/A pairs (--live --skip-deploy also
+  silently drops the JF-942 build-status guard)
+status: To Do
+assignee: []
+created_date: '2026-11-28 15:10'
+updated_date: '2026-11-28 15:11'
+labels:
+  - nlu-tooling
+  - bug
+dependencies: []
+references:
+  - scripts/nlu-lab/cli.py
+  - scripts/nlu-lab/tests/test_cli_run.py
+priority: low
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Deferred finding from JF-973's code-review high round (pre-existing, re-exposed by that touch of the live branch; explicitly out of JF-973's double-run scope).
+
+The gap: cmd_run's --live branch (scripts/nlu-lab/cli.py, the branch at ~line 283) never captures run.build_etag. Only the --skip-deploy branch (identity capture at start) and the deploy branch (post-wait capture) set it. Consequences:
+1. The JF-941 post-battery taint bracket (shared tail, ~line 352) is gated on run.build_etag and is therefore inert on every --live run: a concurrent redeploy of the LIVE skill mid-battery (plugin rebuild endpoint, catalog sync) mixes two models in one recorded run with no taint mark.
+2. cmd_compare's different-builds refusal (cli.py ~623-630) cannot fire for the documented live A/A procedure (two --live runs, nlu-debug-protocol): both run files carry build_etag=null, the sha check passes (both record the same model-file sha), so build drift between the two runs misreports as row instability or trainer noise.
+3. The if/elif ordering makes `--live --skip-deploy` silently drop the JF-942 build-status guard (the skip_deploy arm never runs when live wins the chain).
+
+Suggested fix shape: the live branch captures the eTag with the same read-only get_build_entry read the skip_deploy branch already makes (SmapiError tolerated as degraded identity, sha guard unaffected). NOTE THE TRADE for the maintainer to sign off: this adds one read-only get-skill-status call to every --live run, softening JF-944's documented "profile-nlu only" live shape, and changes the live-path tests that currently assert "baseline" not in the smapi call log.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 A --live run file records build_etag captured at run start (before the battery) via the same read-only smapi_ops.get_build_entry call the --skip-deploy branch makes; a read failure degrades silently (the sha guard still applies), matching the skip_deploy branch's identity-capture shape
+- [ ] #2 The JF-941 post-battery eTag bracket is active on --live runs: a mid-battery eTag change marks the run tainted
+- [ ] #3 compare's different-builds refusal can fire for a live A/A pair whose two runs probed different builds (currently impossible: both run files carry build_etag=null)
+- [ ] #4 The --live --skip-deploy flag combination has defined semantics: either refused with a clear message or documented as to which identity/guard reads apply
+- [ ] #5 Offline tests (monkeypatched smapi_ops) pin all of the above; the existing live-path tests that assert "baseline" not in the call log are updated for the added read-only build-entry read
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 dotnet build passes with 0 errors
+- [ ] #2 dotnet test passes
+- [ ] #3 No new compiler warnings introduced
+- [ ] #4 Session attributes use proper DTOs not raw ValueTuples for serialization
+- [ ] #5 HttpClient instances are not shared across calls that modify BaseAddress
+- [ ] #6 NLU test fixtures updated if interaction model changed
+- [ ] #7 E2E test added for new intent or handler logic
+- [ ] #8 Locale response strings added to all 17 locales
+- [ ] #9 /simplify passed (no blocking cleanups remaining)
+- [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
+<!-- DOD:END -->

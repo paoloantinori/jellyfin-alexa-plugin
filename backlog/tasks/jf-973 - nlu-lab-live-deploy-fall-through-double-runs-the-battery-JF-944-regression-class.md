@@ -3,10 +3,10 @@ id: JF-973
 title: >-
   nlu-lab --live deploy fall-through double-runs the battery (JF-944 regression
   class)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-25 17:59'
-updated_date: '2026-11-28 14:49'
+updated_date: '2026-11-28 15:22'
 labels:
   - nlu-tooling
   - bug
@@ -33,3 +33,15 @@ Deferred finding from the JF-971 code-review round (pre-existing, out of that ta
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Worker: general-purpose (opus) in /tmp/wt-jf973, branch jf-973-skip-redo, commits d33f9db7 + 5e0aacf2. The worker ran its own /simplify and /code-review rounds in-thread (documented in d33f9db7; its first code-review fork mis-targeted the main checkout's untracked claudedocs doc and was correctly excluded from gate evidence, the re-run on absolute worktree paths is the real round); the orchestrator re-ran code-review high on the final diff in the main session (5 findings, all applied) and re-ran the 182-test suite personally. Worktree /tmp/wt-jf973 pending removal.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Fixed the nlu-lab --live double-run at its root. Scope finding: the "JF-944 fall-through" named by the JF-971 comment was pure CONTROL FLOW, not a deploy fall-through: the live branch sat atop cmd_run's if/elif/else, ran its OWN battery pass, and fell through to the unconditional shared pass whose run.results assignment overwrote pass 1's rows; the live path performs NO sha check and NO deploy (read-only by design; both live only in the mutually exclusive else arm), so EVERY --live run double-billed SMAPI spend (the memory note's ~40 min full-battery runtime was the double pass; corrected to ~20 min). Fix: the live branch runs no private pass; the shared tail is the ONE pass; canary brackets preserved. Invariant: one battery pass per run, recorded rows are that pass's rows, run-file sha is the measured model's (recorded-run truthfulness). Tests: the single-pass cost pin (counting wrapper delegating to the real runner; verified RED pre-fix via stash dance), tightened ==2 profile counts that had masked the double run, the canary ORDER pin (bracket strictly encloses the single pass), the live_probe_isolation fixture (also fixing the ambient-snapshot dependence of the not_run test), and the --live+--skip-deploy mutual-exclusion guard refusing at entry. Side filings from the review round: JF-978 (the pre-existing live build_etag blind spot: live runs never identity-check the deployed model) and the corrected memory note. 182 nlu-lab tests passed. Landed as merge 499cba6d (worker commit d33f9db7 + review commit 5e0aacf2), pushed.
+<!-- SECTION:FINAL_SUMMARY:END -->

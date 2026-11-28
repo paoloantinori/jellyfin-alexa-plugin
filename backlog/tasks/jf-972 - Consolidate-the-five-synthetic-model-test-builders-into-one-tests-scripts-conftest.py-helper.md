@@ -3,9 +3,10 @@ id: JF-972
 title: >-
   Consolidate the five synthetic-model test builders into one
   tests/scripts/conftest.py helper
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-25 16:45'
+updated_date: '2026-11-28 15:22'
 labels:
   - nlu-tooling
   - cleanup
