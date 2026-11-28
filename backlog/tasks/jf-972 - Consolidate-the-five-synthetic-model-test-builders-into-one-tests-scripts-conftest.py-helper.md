@@ -3,10 +3,10 @@ id: JF-972
 title: >-
   Consolidate the five synthetic-model test builders into one
   tests/scripts/conftest.py helper
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-25 16:45'
-updated_date: '2026-11-28 15:22'
+updated_date: '2026-11-28 15:29'
 labels:
   - nlu-tooling
   - cleanup
@@ -33,3 +33,15 @@ Follow-up filed from the JF-970 /simplify round (reuse reviewer's finding 5, not
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Worker: general-purpose (sonnet) in /tmp/wt-jf972, branch jf-972-builder, commit 475c824a. Worktree /tmp/wt-jf972 pending removal.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Consolidated the five synthetic-model test builders into tests/scripts/conftest.py: build_synthetic_language_model(intents, types, invocation), write_synthetic_model(models_dir, locale, model), write_and_build_synthetic_model(models_dir, locale, model). Drift handled honestly, nothing silently unified: foundation/tokens' byte-identical write helpers merged (models_dir parameter name, the more general form); selection's invocation parameter kept (used at real call sites); carriers' tuple-shaped fused builder stays as a thin local wrapper preserving its call style and fixed x-x locale; subsumption's write+build merged. Per-file import-time aliases preserve each file's local helper names, so zero call sites changed. Verification: tests/scripts 515 passed before and after (re-run by the orchestrator), py_compile clean on all six touched files, zero network/SMAPI. Trivial-fix gate exemption invoked and justified (mechanical Python test-infra dedup, no C# source, no deploy); the orchestrator read the full diff line-by-line against the removed originals in lieu of agent review rounds. Landed as merge 2c4049eb, pushed. Follow-up candidates noted by the worker, deliberately NOT touched (quiet-batch rule): foundation _series_model and selection _model_raw.
+<!-- SECTION:FINAL_SUMMARY:END -->
