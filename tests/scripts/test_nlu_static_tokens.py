@@ -18,16 +18,10 @@ SCRIPTS_DIR = REPO / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from conftest import write_synthetic_model as _write_model  # noqa: E402
 from nlu_static import cli as nlu_cli  # noqa: E402
 from nlu_static import token_collisions as tc  # noqa: E402
 from validate_interaction_models import lint_token_collisions  # noqa: E402
-
-
-def _write_model(models_dir: Path, locale: str, model: dict) -> Path:
-    """Write one synthetic bare languageModel document for a locale."""
-    path = models_dir / f"model_{locale}.json"
-    path.write_text(json.dumps(model, ensure_ascii=False), encoding="utf-8")
-    return path
 
 
 def _intent(name: str, samples: list[str], slots: list[dict] | None = None) -> dict:

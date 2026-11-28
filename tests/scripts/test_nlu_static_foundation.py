@@ -21,6 +21,7 @@ SCRIPTS_DIR = REPO / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from conftest import write_synthetic_model as _write_model  # noqa: E402
 from nlu_static import cli as nlu_cli  # noqa: E402
 from nlu_static import producer_jellyfin  # noqa: E402
 from nlu_static.effective_model import (  # noqa: E402
@@ -40,13 +41,6 @@ from nlu_static.normalize import (  # noqa: E402
 
 COMMITTED_MODELS_DIR = DEFAULT_MODELS_DIR
 CS_PATH = REPO / "Jellyfin.Plugin.AlexaSkill" / "Alexa" / "Catalog" / "CatalogSlotTypes.cs"
-
-
-def _write_model(tmp_path: Path, locale: str, model: dict) -> Path:
-    """Write one synthetic bare languageModel document for a locale."""
-    path = tmp_path / f"model_{locale}.json"
-    path.write_text(json.dumps(model, ensure_ascii=False), encoding="utf-8")
-    return path
 
 
 def _series_model(types: dict[str, list[str]]) -> dict:
