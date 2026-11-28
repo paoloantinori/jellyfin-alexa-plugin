@@ -85,6 +85,17 @@ public class LibrarySyncService
     private int EffectiveMaxCatalogValues => MaxCatalogValuesForTest ?? MaxCatalogValues;
 
     /// <summary>
+    /// Test seam (null in production, the TypeLegEntryProbeForTest pattern):
+    /// invoked immediately before a locale leg's payload build in
+    /// SyncCatalogForLocaleAsync, i.e. only on legs the JF-947 input-key
+    /// consult did NOT serve, so pins can count builds per (type, locale)
+    /// and assert that a memo-hit locale leg skips the build while a
+    /// differing-input leg builds. Fires inside the JF-695 isolation try,
+    /// like the entry probe.
+    /// </summary>
+    internal Action<CatalogType, string>? PayloadBuildProbeForTest { get; set; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="LibrarySyncService"/> class.
     /// </summary>
     /// <param name="libraryManager">Jellyfin library manager.</param>
@@ -366,6 +377,14 @@ public class LibrarySyncService
             typeLegs = typeLegs.Where(leg => IsCatalogTypeSyncedForUser(leg.Type, user)).ToArray();
         }
 
+        // JF-947: the run-scoped memo (JF-513.3 item 2 + JF-717 + JF-947),
+        // minted BEFORE the sourcing loop so the same instance both receives
+        // each row's once-per-run item-tuples hash below and serves every
+        // locale leg's skip consults. The two layers, their keys and the
+        // decision-of-record contract are owned by CatalogSyncRunMemo; the
+        // consult and record sites live in SyncCatalogForLocaleAsync.
+        var runMemo = new CatalogSyncRunMemo();
+
         // JF-727: item sourcing derives from the same table, replacing the
         // hand block of three fetches, three count assignments, and a
         // three-way emptiness conjunction. Each row's items are fetched once
@@ -387,6 +406,17 @@ public class LibrarySyncService
             ref var leg = ref typeLegs[i];
             leg.Items = leg.FetchItems();
             leg.StoreCount(leg.Items.Count);
+
+            // JF-947: the row's item-tuples hash, minted HERE and only here:
+            // this sourcing loop is the one place a row's items materialize,
+            // and the locale legs below pass this same list instance into
+            // every build, so a hash minted now describes each leg's build
+            // input for the rest of the run. Recording inside the loop makes
+            // the once-per-type-per-run invariant structural (the legs never
+            // re-fetch, so they never re-hash). The song row's name rewrite
+            // happens inside its FetchItems, above, so the hash already sees
+            // the stripped titles the builds consume.
+            runMemo.RecordItemTuplesHash(leg.Type, ComputeItemTuplesHash(leg.Items));
 
             // JF-946: the song leg's honest cut signal. The cap bound the
             // DEDUPED distinct count (play-count ordered), so a cut means the
@@ -424,13 +454,13 @@ public class LibrarySyncService
         // JF-544: every SMAPI call in the leg reads the CURRENT token (see the
         // per-attempt re-read below); catalog version creation and the model PUT are
         // both safe to re-submit, which the one-shot 401 retry relies on.
-        // JF-513.3 (item 2) + JF-717: the run-scoped map below memoizes, per
-        // catalog payload ("{type}:{catalogId}:{payloadHash}"), the version
-        // this run minted for it, so each byte-identical payload (the
-        // synonym-prefix equivalence classes) uploads exactly once per run
-        // regardless of locale order. The full dedup/wiring contract lives at
-        // the skip check in SyncCatalogForLocaleAsync.
-        Dictionary<string, string> mintedVersionsByPayload = new(StringComparer.Ordinal);
+        // JF-513.3 (item 2) + JF-717 (+ JF-947's input-keyed layer): the
+        // run-scoped memo above memoizes, per catalog payload and per payload
+        // input key, the version this run minted for it, so each
+        // byte-identical payload (the synonym-prefix equivalence classes)
+        // uploads exactly once per run regardless of locale order. The full
+        // dedup/wiring contract lives at the skip checks in
+        // SyncCatalogForLocaleAsync.
 
         async Task<IReadOnlyList<CatalogType>> RunLegAsync(string locale)
         {
@@ -473,7 +503,7 @@ public class LibrarySyncService
                     return await SyncCatalogForLocaleAsync(
                         user, user.SmapiDeviceToken.AccessToken, vendorId, catalogType, items,
                         existingCatalogId, storeCatalogId, catalogName, catalogDescription,
-                        locale, mintedVersionsByPayload, cancellationToken).ConfigureAwait(false);
+                        locale, runMemo, cancellationToken).ConfigureAwait(false);
                 }
                 catch (CatalogPayloadInvariantException ex)
                 {
@@ -1529,10 +1559,12 @@ public class LibrarySyncService
     /// zero payload bytes when the type has no items this run. A payload byte-identical
     /// to one already uploaded this run skips the upload and returns the version that
     /// earlier leg minted (JF-717), so the caller wires the equivalence class's shared
-    /// (catalogId, version) pair into this locale's model. JF-951: the pair also
-    /// carries the payload's serialized byte length, the feed for the pre-flight
-    /// effective-size guard (always computed: the JF-717 skip path reports the same
-    /// bytes as the leg that minted the shared version).
+    /// (catalogId, version) pair into this locale's model; JF-947: a payload whose
+    /// INPUT key (the memo's pre-build consult) was already uploaded this run skips
+    /// the build, serialization and hash too, returning the recorded pair. JF-951:
+    /// the pair also carries the payload's serialized byte length, the feed for the
+    /// pre-flight effective-size guard (always computed: both skip paths report the
+    /// same bytes as the leg that minted the shared version).
     /// </summary>
     private async Task<(string? Version, long PayloadBytes)> SyncCatalogForLocaleAsync(
         Entities.User user,
@@ -1545,7 +1577,7 @@ public class LibrarySyncService
         string catalogName,
         string catalogDescription,
         string locale,
-        Dictionary<string, string> mintedVersionsByPayload,
+        CatalogSyncRunMemo runMemo,
         CancellationToken cancellationToken)
     {
         if (items.Count == 0)
@@ -1573,6 +1605,36 @@ public class LibrarySyncService
                 EffectiveMaxCatalogValues,
                 user.Id);
         }
+
+        // JF-947: consult the run memo BEFORE the build, keyed on the payload
+        // INPUTS (type, catalog id, locale prefix, the per-run item-tuples
+        // hash, plus the per-locale seed term and the song toggle the build
+        // reads; the full composition lives on CatalogSyncRunMemo). The build
+        // is a pure function of those inputs, so a hit proves the serialized
+        // bytes, the byte-keyed skip decision below and the byte length are
+        // identical to the earlier leg's, and this leg returns the recorded
+        // pair without building, serializing or hashing. The catalogId term
+        // here is the STORED id, still unresolved on an input class's
+        // minting leg (the catalog is created only after the build, so a
+        // payload-build freeze still creates and stores nothing, JF-695);
+        // recorded input keys always carry the resolved id, so this lookup
+        // cannot hit while the id is still empty.
+        string inputKey = runMemo.BuildInputKey(catalogType, existingCatalogId, locale, user);
+        if (runMemo.TryGetByInput(inputKey, out (string Version, long PayloadBytes) memoized))
+        {
+            _logger.LogInformation(
+                "Catalog {Type} payload for user {UserId} locale {Locale} is identical to a payload already uploaded this run; skipping the version upload and wiring the shared catalog version {Version} minted by the earlier locale leg (JF-717); the payload inputs matched the run memo, so the build, serialization and hash were skipped too (JF-947)",
+                catalogType,
+                user.Id,
+                locale,
+                memoized.Version);
+            return (memoized.Version, memoized.PayloadBytes);
+        }
+
+        // Test seam, null in production (see PayloadBuildProbeForTest): fires
+        // only on legs that actually reach the build, AFTER the input-key
+        // consult above.
+        PayloadBuildProbeForTest?.Invoke(catalogType, locale);
 
         // JF-954.8: the ONE final-payload build (the same-name-deduped item
         // tuples, the type's synonym generator, FromItems, the seed merge and
@@ -1652,7 +1714,7 @@ public class LibrarySyncService
         // upload per byte-identical payload per run.
         string payloadHash = Convert.ToHexString(SHA256.HashData(payloadUtf8));
         string payloadKey = $"{catalogType}:{catalogId}:{payloadHash}";
-        if (mintedVersionsByPayload.TryGetValue(payloadKey, out string? sharedVersion))
+        if (runMemo.TryGetByPayload(payloadKey, out string? sharedVersion))
         {
             _logger.LogInformation(
                 "Catalog {Type} payload for user {UserId} locale {Locale} is identical to a payload already uploaded this run; skipping the version upload and wiring the shared catalog version {Version} minted by the earlier locale leg (JF-717)",
@@ -1660,6 +1722,17 @@ public class LibrarySyncService
                 user.Id,
                 locale,
                 sharedVersion);
+            // JF-947: record THIS leg's input key against the shared version,
+            // rebuilt with the RESOLVED catalog id (the shape every recorded
+            // key carries; the pre-build consult's key differed from this one
+            // only on the minting leg, where the id was still empty). A
+            // byte-identical payload whose input key differs from the minting
+            // leg's (the no-generator locale cluster, where different
+            // prefixes produce identical empty synonym families) still built
+            // and hashed to get here; its input class's later legs must skip
+            // the build through the input layer instead of repeating this
+            // build-and-hash path.
+            runMemo.RecordInput(runMemo.BuildInputKey(catalogType, catalogId, locale, user), sharedVersion, payloadBytes);
             return (sharedVersion, payloadBytes);
         }
 
@@ -1681,8 +1754,12 @@ public class LibrarySyncService
             cancellationToken).ConfigureAwait(false);
 
         // Only a SUCCESSFUL upload records the minted version (JF-703 addendum;
-        // full rationale at the skip check above).
-        mintedVersionsByPayload[payloadKey] = catalogVersion;
+        // full rationale at the skip check above). JF-947: the input layer
+        // records under the same successful-upload discipline, and under the
+        // RESOLVED catalog id, so an input-key hit always implies the
+        // byte-keyed entry this upload just minted.
+        runMemo.RecordPayload(payloadKey, catalogVersion);
+        runMemo.RecordInput(runMemo.BuildInputKey(catalogType, catalogId, locale, user), catalogVersion, payloadBytes);
 
         return (catalogVersion, payloadBytes);
     }
@@ -1718,10 +1795,11 @@ public class LibrarySyncService
     {
         // Materialized once (JF-874 simplify finding): FromItems and the dedup
         // debug line below both enumerate this, twice per leg per locale.
-        var itemTuples = items
-            .Select(i => (i.Id, i.Name))
-            .Where(t => !string.IsNullOrWhiteSpace(t.Name))
-            .ToList();
+        // JF-947: the (Id, Name) shape is the shared CatalogItemTuples
+        // materialization, the same one the run memo's per-type tuples hash
+        // covers, so the hash cannot describe an input the build does not
+        // consume.
+        var itemTuples = CatalogItemTuples(items);
 
         // JF-946: the song leg's synonym policy lives on SongTitlePreparation;
         // every other type passes the raw generator, byte-identical to before.
@@ -1772,6 +1850,55 @@ public class LibrarySyncService
         var (droppedValues, droppedStaticCount) = payload.TruncateTo(EffectiveMaxCatalogValues, staticAppendedCount);
 
         return new FinalCatalogPayload(payload, droppedValues, droppedStaticCount);
+    }
+
+    /// <summary>
+    /// The ONE (Id, Name) tuple materialization over a type's sourced items
+    /// (JF-947): the final-payload build's FromItems input and the run
+    /// memo's per-type item-tuples hash (<see cref="ComputeItemTuplesHash"/>)
+    /// both enumerate this same shape, so the hash cannot drift from the
+    /// input the build actually consumes (a drifted filter here would cost
+    /// only missed memo hits, never a wrong one, but the single definition
+    /// keeps even that honest).
+    /// </summary>
+    /// <param name="items">The type's sourced items (the wiring-table row's Items).</param>
+    /// <returns>The (id, name) tuples with non-blank names, in source order.</returns>
+    private static List<(Guid Id, string Name)> CatalogItemTuples(IReadOnlyList<BaseItem> items) =>
+        items
+            .Select(i => (i.Id, i.Name))
+            .Where(t => !string.IsNullOrWhiteSpace(t.Name))
+            .ToList();
+
+    /// <summary>
+    /// JF-947: the per-type item-tuples hash feeding the run memo's input
+    /// key, computed ONCE per type per run by the JF-727 sourcing loop (the
+    /// single place a row's items materialize; the locale legs pass the same
+    /// list instance into every build, so the minted hash describes each
+    /// leg's build input for the rest of the run). Each tuple streams as an
+    /// unambiguous length-prefixed record (16 guid bytes, then a 4-byte
+    /// little-endian name length, then the UTF-8 name), so no separator
+    /// convention is needed and no two distinct tuple sequences share a
+    /// serialization. The per-run cost replaces the per-LEG serialize of the
+    /// same names the input-keyed memo exists to skip.
+    /// </summary>
+    /// <param name="items">The type's sourced items (the wiring-table row's Items).</param>
+    /// <returns>The uppercase hex SHA-256 of the tuple stream.</returns>
+    private static string ComputeItemTuplesHash(IReadOnlyList<BaseItem> items)
+    {
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Span<byte> guidBytes = stackalloc byte[16];
+        Span<byte> lengthBytes = stackalloc byte[4];
+        foreach ((Guid id, string name) in CatalogItemTuples(items))
+        {
+            id.TryWriteBytes(guidBytes);
+            hasher.AppendData(guidBytes);
+            byte[] nameBytes = System.Text.Encoding.UTF8.GetBytes(name);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(lengthBytes, nameBytes.Length);
+            hasher.AppendData(lengthBytes);
+            hasher.AppendData(nameBytes);
+        }
+
+        return Convert.ToHexString(hasher.GetHashAndReset());
     }
 
     /// <summary>

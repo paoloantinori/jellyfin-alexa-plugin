@@ -115,10 +115,7 @@ public static class CatalogSeedEnrichment
 
         // The per-locale generic-word arm (JF-823): the word rides THIS leg
         // only, through the same MergeSeeds path, so it stays idempotent.
-        string? genericWord = type == CatalogType.Audiobook
-            && GenericAudiobookWords.TryGetValue(locale, out string? word)
-                ? word
-                : null;
+        string? genericWord = type == CatalogType.Audiobook ? GenericAudiobookWord(locale) : null;
 
         if (seeds.Count == 0 && SeedCarryingTypes.Contains(type) && logger != null)
         {
@@ -153,6 +150,23 @@ public static class CatalogSeedEnrichment
                 payload.Values.Count - before);
         }
     }
+
+    /// <summary>
+    /// The audiobook leg's per-locale generic word (JF-823), resolved through
+    /// the ONE lookup both consumers share: the seed arm of
+    /// <see cref="MergeInto"/> (which appends the word to that locale's
+    /// payload only) and the catalog-sync run memo's input key (JF-947,
+    /// <see cref="CatalogSyncRunMemo.BuildInputKey"/>), which must key on
+    /// every term the build reads that can vary between two locale legs of
+    /// one run. This word is the ONLY such term keyed by the FULL locale
+    /// (every seed list is process-constant and the synonym generators
+    /// dispatch on the locale prefix); null for it-IT (its seed arm is the
+    /// 22-value title list) and for any locale outside the table.
+    /// </summary>
+    /// <param name="locale">The leg's full Alexa locale.</param>
+    /// <returns>The locale's generic audiobook word, or null when it has none.</returns>
+    internal static string? GenericAudiobookWord(string locale) =>
+        GenericAudiobookWords.TryGetValue(locale, out string? word) ? word : null;
 
     /// <summary>
     /// JF-946 review: the types that DESIGN-carry model seeds (and whose
