@@ -4,9 +4,10 @@ title: >-
   JF-980 followup: designed skip treatment for the coupled seams
   (AlbumPlayService album launch with continuation/re-page, CrossMediaFallback
   artist songs) + optional recovery-parity pass
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-28 20:57'
+updated_date: '2026-11-28 21:08'
 labels:
   - playback
   - hardening

@@ -1,0 +1,39 @@
+---
+id: JF-985
+title: >-
+  JF-981 followup: skip treatment for the remaining registry sites
+  (PlayArtistSongs inline head, the direct playlist flow heads + CachedTracks
+  continuation + shuffle derive, FetchPlaylistItems)
+status: To Do
+assignee: []
+created_date: '2026-11-28 22:20'
+labels:
+  - playback
+  - hardening
+  - tech-debt
+dependencies: []
+references:
+  - JF-981
+  - JF-927
+priority: low
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Filed from the JF-981 review round (F8, same-turn landing rule): the consumer walk discovered three more same-class sites that still refuse a blocked head, named in the IsBlockedAudioLaunch registry's residual list: (a) PlayArtistSongsIntentHandler's INLINE head (the verbatim twin of the now-treated CrossMediaFallback.BuildArtistSongsResponseAsync head; its TAIL is already covered by the shared FetchArtistSongs filtered loop, so only the head refuses); (b) the direct playlist flow: BuildPlaylistPlayResponseAsync's head page + its CachedTracks continuation seeding + BuildAlbumShufflePlayResponseAsync's shuffle derive (the JF-927 arms were verified to share no machinery with the album seam, which is why they missed this round); (c) QueueContinuationFetcher.FetchPlaylistItems (serves the cached playlist slices unfiltered). Treatment follows the JF-981 raw-space index discipline: counts/offsets stay raw, served lists are the filtered playable view, blocked rows keep their DB slot; the JF-927 playlist-shuffle invariants (dedup first-occurrence, first-match index resolution, the continuation lifecycle) must be re-read before touching the derive (CLAUDE.md Key Gotchas) and the all-playable path must stay byte-identical (no-op control).
+<!-- SECTION:DESCRIPTION:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 dotnet build passes with 0 errors
+- [ ] #2 dotnet test passes
+- [ ] #3 No new compiler warnings introduced
+- [ ] #4 Session attributes use proper DTOs not raw ValueTuples for serialization
+- [ ] #5 HttpClient instances are not shared across calls that modify BaseAddress
+- [ ] #6 NLU test fixtures updated if interaction model changed
+- [ ] #7 E2E test added for new intent or handler logic
+- [ ] #8 Locale response strings added to all 17 locales
+- [ ] #9 /simplify passed (no blocking cleanups remaining)
+- [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
+<!-- DOD:END -->
