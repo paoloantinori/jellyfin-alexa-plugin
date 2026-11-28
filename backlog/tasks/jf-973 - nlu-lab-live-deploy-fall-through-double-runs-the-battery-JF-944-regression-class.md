@@ -3,9 +3,10 @@ id: JF-973
 title: >-
   nlu-lab --live deploy fall-through double-runs the battery (JF-944 regression
   class)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-25 17:59'
+updated_date: '2026-11-28 14:49'
 labels:
   - nlu-tooling
   - bug

@@ -4,9 +4,10 @@ title: >-
   Catalog sync rebuilds byte-identical payloads per locale: memoize on payload
   inputs BEFORE the build (JF-946 review F4, ~8 redundant 10k-value
   build+serialize+hash passes per run)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-22 20:15'
+updated_date: '2026-11-28 14:48'
 labels:
   - catalog
   - efficiency
@@ -35,3 +36,15 @@ Efficiency review finding F4 from JF-946 (verified against Jellyfin v10.11.8/v12
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Worker: general-purpose (opus) in /tmp/wt-jf947, branch jf-947-memo, commit c961dff1. Orchestrator verification: CatalogSyncRunMemo.cs read in full; consult/record discipline read in the LibrarySyncService diff; test assertions skimmed and confirmed discriminating. The worker's deliberate departure from the literal task shape (keeping the byte-keyed layer as decision of record) is CORRECT and independently confirmed: a pure input-keyed memo would re-upload payloads that today skip.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Landed the JF-947 run-scoped catalog-payload memo as TWO layers with ONE decision owner (CatalogSyncRunMemo): the input-keyed layer ({type}:{catalogId}:{prefix}:{itemTuplesHash} + the audiobook per-locale generic word + the song synonyms toggle) skips the build/serialize/hash on legs whose payload inputs an earlier leg already uploaded, while the byte-keyed JF-717 layer STAYS the upload decision of record (byte-identical payloads span different locale prefixes, the no-generator cluster, which an input key can never see; upload decisions and SMAPI call order byte-identical to before). itemTuplesHash is minted once per type per run inside the JF-727 sourcing loop over the same list instance the legs consume. Design verified sound by the code-review round on all four focus items (build purity over keyed terms, stored-vs-resolved id discipline at three sites, once-per-run invariant, JF-717 log pins substring-safe). Review rounds: /simplify 4-angle (drift-gate comment at the build site, internal seam replacing the reflection pin, comment de-bulk; one reasoned skip on the empty fallback) and /code-review high (5 findings applied, headlined by two new structural pins: the PURITY pin BuildFinalCatalogPayload_IgnoresUnkeyedLocaleAndUserDimensions and the CROSS-CLASS pin making the byte-hit RecordInput site undeletable). Landed as merge + review commit 2380bc81, pushed; 6452/6452 both TFMs (6443 base + 8 new: 4 full-seam/memo pins from the worker + 2 review-round pins + the suite's own accounting).
+<!-- SECTION:FINAL_SUMMARY:END -->
