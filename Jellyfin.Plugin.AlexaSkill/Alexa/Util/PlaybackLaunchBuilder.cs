@@ -664,13 +664,36 @@ public sealed class PlaybackLaunchBuilder
     /// covered PlayFavorites, PlayLastAdded, Recommend, PlayByGenre and
     /// PlayByDecade; JF-980 covered PlayMoodMusic's mood-genre pick (both draw
     /// arms), the YesIntent confirmed album, artist and playlist arms, PlaySong's
-    /// songs head, and SearchMedia's deduplicated result list. Known still-refusing
-    /// seams of the same shape (shared compositions whose head draws are coupled
-    /// to page/continuation or sort-state bookkeeping, so each needs its own
-    /// designed treatment, not a drop-in filter): the album play composition
-    /// (AlbumPlayService.BuildAlbumPlayResponseAsync, serving BOTH the direct
-    /// PlayAlbum ask and the live MusicAlbum confirm) and the shared artist-songs
-    /// launch (CrossMediaFallback.BuildArtistSongsResponseAsync).
+    /// songs head, and SearchMedia's deduplicated result list; JF-981 closed the
+    /// two coupled seams with DESIGNED treatments (not drop-in filters, their
+    /// index contracts documented at each site): the album play composition
+    /// (AlbumPlayService.BuildAlbumPlayResponseAsync, serving the direct PlayAlbum
+    /// ask, the live MusicAlbum confirm, and the JF-345 cascade; the head filters
+    /// every page/re-page window while the continuation triple stays in raw
+    /// database space, the deep-resume rescan translates its filtered answer back
+    /// to a raw index) and the shared artist-songs launch
+    /// (CrossMediaFallback.BuildArtistSongsResponseAsync; the playable copy feeds
+    /// the sort/resume/shuffle/queue while the seed keeps the raw page offset),
+    /// plus their continuation tails (QueueContinuationFetcher.FetchAlbumTracks
+    /// and FetchArtistSongs: raw-count advance, playable batch, and a loop past
+    /// an all-blocked batch so a blocked row can never resurface through a later
+    /// continuation page). Known still-refusing sites of the same shape (found by
+    /// the JF-981 consumer walk, each its own designed treatment when taken):
+    /// PlayArtistSongsIntentHandler's inline head (the verbatim twin of the
+    /// CrossMediaFallback head; its TAIL is already covered by the shared
+    /// FetchArtistSongs fix), the direct playlist flow
+    /// (AlbumPlayService.BuildPlaylistPlayResponseAsync's head and its
+    /// CachedTracks continuation, plus BuildAlbumShufflePlayResponseAsync's
+    /// shuffle derive), and the playlist fetch arm
+    /// (QueueContinuationFetcher.FetchPlaylistItems) which serves those cached
+    /// slices unfiltered by design until that flow gets its treatment. The
+    /// AUDIOBOOK fetch arm (QueueContinuationFetcher.FetchAudiobookChapters) is
+    /// deliberately NEVER a filter candidate of this family: its queue rows must
+    /// mirror the concat endpoint's unpaged chapter enumeration and the
+    /// segment-derived AudiobookPositionTracker timeline (the
+    /// AudiobookPositionTracker.RecordScaledSegment coupling), so removing a
+    /// chapter from the queue
+    /// without the same removal from the concat would corrupt book resume.
     /// </summary>
     /// <param name="item">The item to classify (null keeps today's behavior).</param>
     /// <returns>True when the item must be refused an audio launch.</returns>
