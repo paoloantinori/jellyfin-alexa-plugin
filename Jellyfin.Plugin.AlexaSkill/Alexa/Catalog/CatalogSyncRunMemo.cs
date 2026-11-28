@@ -60,9 +60,11 @@ internal sealed class CatalogSyncRunMemo
     internal void RecordItemTuplesHash(CatalogType type, string hash) => _itemTuplesHashByType[type] = hash;
 
     /// <summary>
-    /// The recorded per-type item-tuples hash, or empty when the type sourced
-    /// no items this run (a zero-item leg returns before the memo consult,
-    /// so the empty fallback is never consulted as a real input).
+    /// The recorded per-type item-tuples hash, or empty when the type has no
+    /// sourcing row at all this run (the Song opt-out; a zero-item row still
+    /// records the real empty-stream hash). Legs return on zero items before
+    /// the memo consult and gated-out types run no legs, so the empty
+    /// fallback is never consulted as a real input.
     /// </summary>
     /// <param name="type">The catalog type.</param>
     /// <returns>The recorded hash, or the empty string.</returns>

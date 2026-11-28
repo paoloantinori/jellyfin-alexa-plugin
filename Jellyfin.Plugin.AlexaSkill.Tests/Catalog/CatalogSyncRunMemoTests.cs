@@ -2,7 +2,6 @@
 
 using System;
 using System.Linq;
-using System.Reflection;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Catalog;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
@@ -21,8 +20,8 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Catalog;
 /// the song synonym toggle is the one user-controlled build input, and the
 /// catalog id term separates the still-unresolved stored id of a minting
 /// leg from the resolved id every recorded key carries. The item-tuples
-/// hash pin (reflection over the private static, the
-/// ReadStoredPayloadContaining precedent) holds the discriminator the
+/// hash pin (the internal seam; the original reflection lookup was
+/// retired with it) holds the discriminator the
 /// soundness story rests on: name changes, id changes and ORDER changes
 /// all change the hash, while a blank name is filtered exactly as the
 /// build filters it (the shared CatalogItemTuples shape).
@@ -107,21 +106,16 @@ public class CatalogSyncRunMemoTests
     /// The per-type item-tuples hash discriminates name changes, id changes
     /// and ORDER changes (FromItems dedups first-occurrence, so item order
     /// is semantic), and filters blank names exactly like the build (the
-    /// shared CatalogItemTuples materialization both consume). Reflection
-    /// over the private static, the ReadStoredPayloadContaining precedent:
-    /// the method is an internal detail of the sourcing loop, but the
-    /// discriminator quality is the memo's soundness story.
+    /// shared CatalogItemTuples materialization both consume). Called
+    /// through the internal seam (compile-time bound; the method is an
+    /// internal detail of the sourcing loop, but the discriminator quality
+    /// is the memo's soundness story).
     /// </summary>
     [Fact]
     public void ComputeItemTuplesHash_DiscriminatesNameIdAndOrder_BlankNamesFiltered()
     {
-        var method = typeof(LibrarySyncService).GetMethod(
-            "ComputeItemTuplesHash",
-            BindingFlags.NonPublic | BindingFlags.Static);
-        Assert.True(method != null, "LibrarySyncService.ComputeItemTuplesHash must still exist (this pin's lookup target)");
-
         string HashOf(params BaseItem[] items) =>
-            (string)method!.Invoke(null, new object[] { items.ToList() })!;
+            LibrarySyncService.ComputeItemTuplesHash(items.ToList());
 
         var idA = Guid.NewGuid();
         var idB = Guid.NewGuid();

@@ -46,7 +46,7 @@ public class LibrarySyncServiceInputMemoTests : PluginTestBase, IDisposable
     private const string CatalogId = "amzn1.catalog.test.inputmemo-1";
     private const string Base = "https://api.amazonalexa.com";
 
-    private readonly Moq.Mock<MediaBrowser.Controller.Library.IUserDataManager> _userDataManagerMock = new();
+    private readonly Mock<IUserDataManager> _userDataManagerMock = new();
     private readonly Mock<ILibraryManager> _libraryManagerMock;
     private readonly FakeSmapiHandler _smapiHandler;
     private readonly ILoggerFactory _loggerFactory;
@@ -238,6 +238,96 @@ public class LibrarySyncServiceInputMemoTests : PluginTestBase, IDisposable
     }
 
     /// <summary>
+    /// CROSS-CLASS RECORD pin, the byte-hit RecordInput site: an Artist run
+    /// over hi-IN, en-US, en-GB (it-IT rides as the always-first default).
+    /// hi and en are both no-generator prefixes (empty artist synonym
+    /// families), so en-US's payload is BYTE-identical to hi-IN's while its
+    /// INPUT key differs (different prefix): en-US builds, byte-hits, skips
+    /// the upload, and records its input key; en-GB (same prefix as en-US)
+    /// is then served by the INPUT layer without building. Deleting the
+    /// byte-hit RecordInput call reverts exactly this cluster to a build
+    /// per leg with every other test green.
+    /// </summary>
+    [Fact]
+    public async Task SyncUserLibraryAsync_ByteIdenticalCrossClass_SecondClassMemberSkipsBuild()
+    {
+        SetupLibraryWithArtist();
+        var user = CreateUser();
+        var jellyfinUser = TestHelpers.CreateJellyfinUser();
+        Plugin.Instance!.Configuration.CatalogSyncLocales = "hi-IN,en-US,en-GB";
+
+        var result = await _service.SyncUserLibraryAsync(user, jellyfinUser, CancellationToken.None);
+
+        Assert.True(result.Success);
+
+        // it-IT (its own generator class) uploads once; the hi/en
+        // no-generator byte class uploads once (hi-IN mints, en-US and
+        // en-GB ride it).
+        Assert.Equal(2, _smapiHandler.VersionUploadsFor(CatalogId));
+
+        // hi-IN and en-US built (their input keys were unseen); en-GB was
+        // served by the input record en-US's BYTE-HIT leg minted.
+        Assert.Equal(
+            new[] { (CatalogType.Artist, "it-IT"), (CatalogType.Artist, "hi-IN"), (CatalogType.Artist, "en-US") },
+            _payloadBuilds);
+
+        // en-US skipped through the BYTE layer (its line has no JF-947
+        // tail), while en-GB skipped through the INPUT layer (the tail).
+        Assert.Contains(_logCapture, l => l.Level == LogLevel.Information
+            && l.Message.Contains("skipping the version upload and wiring the shared catalog version", StringComparison.Ordinal)
+            && l.Message.Contains("en-US", StringComparison.Ordinal)
+            && !l.Message.Contains("(JF-947)", StringComparison.Ordinal));
+        Assert.Contains(_logCapture, l => l.Level == LogLevel.Information
+            && l.Message.Contains("skipping the version upload and wiring the shared catalog version", StringComparison.Ordinal)
+            && l.Message.Contains("en-GB", StringComparison.Ordinal)
+            && l.Message.Contains("(JF-947)", StringComparison.Ordinal));
+
+        // All three cluster locales wire the byte class's shared version.
+        var (_, hiVersion) = GetCatalogPinning(_smapiHandler.ModelPutBodyFor("hi-IN")!, "JellyfinArtist");
+        var (_, usVersion) = GetCatalogPinning(_smapiHandler.ModelPutBodyFor("en-US")!, "JellyfinArtist");
+        var (gbCatalog, gbVersion) = GetCatalogPinning(_smapiHandler.ModelPutBodyFor("en-GB")!, "JellyfinArtist");
+        Assert.Equal("2", hiVersion);
+        Assert.Equal(hiVersion, usVersion);
+        Assert.Equal(CatalogId, gbCatalog);
+        Assert.Equal(hiVersion, gbVersion);
+    }
+
+    /// <summary>
+    /// PURITY pin, the input-key soundness invariant's structural half: the
+    /// build reads NO per-locale or per-user input outside the keyed terms
+    /// (the drift-gate comment at the build site names the rule; this pin
+    /// holds the two drift directions a comment cannot). Two builds over
+    /// the same items and the same "en" prefix, under different FULL
+    /// locales and users differing on unrelated knobs, must serialize
+    /// byte-identically: a generator that starts dispatching on the full
+    /// locale, or a new per-user build input, breaks this pin at the exact
+    /// seam where it would otherwise surface as a stale memo hit on a
+    /// device.
+    /// </summary>
+    [Fact]
+    public void BuildFinalCatalogPayload_IgnoresUnkeyedLocaleAndUserDimensions()
+    {
+        var items = new List<BaseItem>
+        {
+            new MusicArtist { Name = "Faith No More", Id = Guid.NewGuid() },
+            new MusicArtist { Name = "P!nk", Id = Guid.NewGuid() },
+        };
+        var userA = CreateUser();
+        var userB = CreateUser();
+        userB.FuzzyMatchBehavior = FuzzyMatchBehavior.AutoPlay;
+        userB.SearchResponseMode = SearchResponseMode.Fast;
+
+        string jsonA = System.Text.Json.JsonSerializer.Serialize(
+            _service.BuildFinalCatalogPayload(userA, CatalogType.Artist, items, "en-US").Payload,
+            CatalogManager.JsonOptions);
+        string jsonB = System.Text.Json.JsonSerializer.Serialize(
+            _service.BuildFinalCatalogPayload(userB, CatalogType.Artist, items, "en-GB").Payload,
+            CatalogManager.JsonOptions);
+
+        Assert.Equal(jsonA, jsonB);
+    }
+
+    /// <summary>
     /// Fake SMAPI backend, the EquivalenceClassTests fake's shape (per-file
     /// by policy, JF-725): per-catalog INCREMENTING versions, per-locale
     /// model PUT capture, a static model GET serving both catalog-backed
@@ -248,7 +338,7 @@ public class LibrarySyncServiceInputMemoTests : PluginTestBase, IDisposable
     private sealed class FakeSmapiHandler : HttpMessageHandler
     {
         internal HashSet<string> ServedStatusLocales { get; } = new(StringComparer.Ordinal)
-        { "it-IT", "es-MX", "es-US", "de-DE", "en-US", "en-GB" };
+        { "it-IT", "es-MX", "es-US", "de-DE", "en-US", "en-GB", "hi-IN" };
 
         private readonly Dictionary<string, int> _versionCounterByCatalog = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _modelPutBodiesByLocale = new(StringComparer.Ordinal);
