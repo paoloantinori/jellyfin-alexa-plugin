@@ -10,6 +10,8 @@ from pathlib import Path
 
 import yaml
 
+import pytest
+
 import _paths
 _paths.bootstrap()
 
@@ -583,11 +585,23 @@ def test_run_marks_tainted_when_etag_changes_mid_battery(tmp_path, monkeypatch, 
     assert "eTag E-1" in run.error
 
 
-def test_run_live_probes_real_skill_no_lab_guard(tmp_path, monkeypatch, capsys):
+@pytest.fixture
+def live_probe_isolation(monkeypatch):
+    """The isolation preamble every --live-path test that asserts EXACT probe
+    counts needs: zero pacing and a NOT-ARMED canary, regardless of the
+    maintainer's shell (an ambient NLU_CANARY_SNAPSHOT would add its
+    start/end probes to the profile log and turn the counts into
+    environment-dependent reds). Tests that ARM the canary keep their own
+    partial preamble instead."""
+    monkeypatch.setenv("SMAPI_DELAY", "0")
+    monkeypatch.delenv("NLU_CANARY", raising=False)
+    monkeypatch.delenv("NLU_CANARY_SNAPSHOT", raising=False)
+
+
+def test_run_live_probes_real_skill_no_lab_guard(tmp_path, monkeypatch, capsys, live_probe_isolation):
     """JF-944: --live profiles the real skill, skips the lab.json guard,
     and writes a normal run file with the live skill's ID."""
-    monkeypatch.setenv("SMAPI_DELAY", "0")
-    lab = _lab_dir(tmp_path)  # no lab.json created on purpose
+    lab = _lab_dir(tmp_path)  # seeds lab.json; the --live path ignores the lab guard entirely
     fx = _fixtures(tmp_path, [FX_ROW_A, FX_ROW_B])
     model_path = _model_file(tmp_path, _valid_model())
 
@@ -605,7 +619,7 @@ def test_run_live_probes_real_skill_no_lab_guard(tmp_path, monkeypatch, capsys):
     assert "live:" in out and "LIVE-001" in out
     kinds = [e[0] for e in log]
     assert "deploy" not in kinds and "wait" not in kinds and "baseline" not in kinds
-    assert kinds.count("profile") >= 2  # at least one per battery row
+    assert kinds.count("profile") == 2  # one per battery row, ONE pass (JF-973)
     run = _single_run(lab)
     assert run.skill_id == "amzn1.ask.skill.LIVE-001"
     assert run.model_source.startswith("live:")
@@ -648,7 +662,7 @@ def test_run_live_records_catalog_canary_blocks(tmp_path, monkeypatch, capsys):
             return _er_match()
         return _ok_response()
 
-    _happy_smapi(monkeypatch, profile=profile)
+    log = _happy_smapi(monkeypatch, profile=profile)
     args = cli.build_parser().parse_args(
         ["run", "--locale", "de-DE", "--model", str(model_path),
          "--label", "live-canary", "--live"])
@@ -662,13 +676,40 @@ def test_run_live_records_catalog_canary_blocks(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "catalog canary (start): ok" in out
     assert "catalog canary (end): ok" in out
+    # JF-973 ORDER pin: the canary bracket ENCLOSES the (single) battery
+    # pass -- the start probes fire strictly before every battery row and
+    # the end probes strictly after (the run file's recorded catalog state
+    # is the state the rows ran under, the JF-971 guarantee; a moved block
+    # would leave the suite green while breaking it).
+    profile_utts = [e[1] for e in log if e[0] == "profile"]
+    assert profile_utts[0] == "riproduci il brano rosanna"
+    assert profile_utts[-1] == "riproduci il brano rosanna"
+    assert profile_utts[1:-1] == [FX_ROW_A["utterance"], FX_ROW_B["utterance"]]
 
 
-def test_run_live_without_snapshot_records_explicit_not_run(tmp_path, monkeypatch, capsys):
+def test_run_refuses_live_with_skip_deploy(tmp_path, capsys):
+    """JF-973 code-review guard: --live silently dominated --skip-deploy
+    (independent store_true flags, live arm first in the dispatch), so a
+    stale --live left in a shell history would turn an intended A/A control
+    into live-skill probing billed against the real skill's quota; the
+    combination now refuses at entry, before any preflight work or run
+    file."""
+    lab = _lab_dir(tmp_path)
+    fx = _fixtures(tmp_path, [FX_ROW_A])
+    model_path = _model_file(tmp_path, _valid_model())
+    args = cli.build_parser().parse_args(
+        ["run", "--locale", "de-DE", "--model", str(model_path),
+         "--label", "both-flags", "--live", "--skip-deploy"])
+    rc = cli.cmd_run(args, lab_dir=lab, fixtures_dir=fx)
+    assert rc == 1
+    assert "mutually exclusive" in capsys.readouterr().err
+    # refused at entry: no run file was created
+    assert not (lab / "runs").exists()
+
+
+def test_run_live_without_snapshot_records_explicit_not_run(tmp_path, monkeypatch, capsys, live_probe_isolation):
     """JF-971 AC 4: no snapshot is an explicit not_run block on the run file,
     never a silent skip."""
-    monkeypatch.setenv("SMAPI_DELAY", "0")
-    monkeypatch.delenv("NLU_CANARY", raising=False)
     monkeypatch.delenv("NLU_CANARY_SNAPSHOT", raising=False)
     lab = tmp_path
     fx = _fixtures(tmp_path, [FX_ROW_A, FX_ROW_B])
@@ -685,6 +726,50 @@ def test_run_live_without_snapshot_records_explicit_not_run(tmp_path, monkeypatc
     assert run.catalog_start["status"] == "not_run"
     assert "NLU_CANARY_SNAPSHOT" in run.catalog_start["reason"]
     assert run.catalog_end["status"] == "not_run"
-    # the not_run path fired NO extra profile calls: battery rows only
+    # the not_run path fired NO extra profile calls: battery rows only, ONE pass
     kinds = [e[0] for e in log]
-    assert kinds.count("profile") >= 2
+    assert kinds.count("profile") == 2
+
+
+def test_run_live_battery_runs_once_and_records_that_pass(tmp_path, monkeypatch, live_probe_isolation):
+    """JF-973 single-pass cost pin: the --live branch's private battery pass
+    plus the shared tail pass (the JF-944 fall-through) double-billed live
+    profile-nlu spend while the shared pass's rows overwrote pass 1's. The
+    live branch now runs no pass of its own: exactly ONE run_battery_rows
+    call serves a --live run, and the run file records that pass's rows (the
+    recorded-run truthfulness the nlu-debug-protocol's run-file discipline
+    depends on)."""
+    lab = tmp_path
+    fx = _fixtures(tmp_path, [FX_ROW_A, FX_ROW_B])
+    model_path = _model_file(tmp_path, _valid_model())
+    monkeypatch.setattr(cli, "_discover_live_skill_id",
+                        lambda: "amzn1.ask.skill.LIVE-973")
+    _happy_smapi(monkeypatch)
+    passes: list[list[str]] = []
+    real_rows = smapi_ops.run_battery_rows
+
+    def _counting_rows(profile_fn, rows, delay=None):
+        passes.append([r.utterance for r in rows])
+        # delegate to the REAL runner (captured pre-patch) so the recorded
+        # rows go through the genuine parse of the mocked profile responses
+        return real_rows(profile_fn, rows, delay=0.0)
+    monkeypatch.setattr(smapi_ops, "run_battery_rows", _counting_rows)
+
+    args = cli.build_parser().parse_args(
+        ["run", "--locale", "de-DE", "--model", str(model_path),
+         "--label", "live-once", "--live"])
+    rc = cli.cmd_run(args, lab_dir=lab, fixtures_dir=fx)
+    assert rc == 0
+    # exactly ONE battery pass, over the full row set
+    assert passes == [[FX_ROW_A["utterance"], FX_ROW_B["utterance"]]]
+    run = _single_run(lab)
+    assert run.status == "ok"
+    # the recorded rows ARE the measured rows of that one pass
+    assert [r.utterance for r in run.results] == passes[0]
+    assert all(r.selected_intent == "PlaySongIntent" for r in run.results)
+    # the recorded sha hashes the LOCAL model payload with the invocation
+    # name forced to "live"; the DEPLOYED live-skill model is never
+    # identity-checked on this path (the JF-978 build_etag blind spot), so
+    # the sha attests the local artifact, not the deployed one
+    _, expected_sha, _ = models.prepare_payload(_valid_model(), "live")
+    assert run.model_sha256 == expected_sha
