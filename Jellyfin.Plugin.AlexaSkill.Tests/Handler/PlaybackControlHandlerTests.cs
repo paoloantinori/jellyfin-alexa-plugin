@@ -28,8 +28,8 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Handler;
 ///   (JF-482 experiment: audio still stops, only the session stays open)
 /// - No OutputSpeech on pause with the flag OFF (speech can make the device ignore
 ///   the Stop directive); with the flag ON the response deliberately speaks a
-///   minimal pause word and carries a reprompt (JF-488: the silent open session
-///   was closed by the platform with EXCEEDED_MAX_REPROMPTS)
+///   minimal pause word and NO reprompt (JF-872: the listen window opens on the
+///   open session alone, retiring the JF-488 spoken-reprompt shape)
 /// - AudioPlayer.Play responses must use ShouldEndSession=true
 /// </summary>
 [Collection("Plugin")]
@@ -453,6 +453,13 @@ public class PlaybackControlHandlerTests : PluginTestBase
     // XmlSerializer applies only the elements an on-disk config actually carries,
     // and the save path serializes every public property, so an explicit stored
     // value always exists once a user has saved config since the flag shipped.
+    // Deliberately NOT the JF-534 MigrateStaleCacheCapDefault doctrine (which
+    // migrates a stored old-default on the grounds that stored-old-default is
+    // indistinguishable from never-having-chosen): that doctrine covers BROKEN
+    // values, while PauseKeepsSession is a live preference axis where a stored
+    // true is indistinguishable from a deliberate opt-in, so migrating it would
+    // clobber real choices. The next default flip must pick its precedent by
+    // that discriminator, not by whichever comment it finds first.
 
     [Fact]
     public void PauseKeepsSession_XmlWithStoredTrue_SurvivesTheDefaultFlip()
@@ -490,17 +497,14 @@ public class PlaybackControlHandlerTests : PluginTestBase
     [Fact]
     public void PauseKeepsSession_XmlWithoutTheElement_DeserializesToTheNewDefaultFalse()
     {
-        // An XML lacking the element (a pre-flag-era file, or one stripped of it)
-        // leaves the field initializer in place: false since JF-989.
-        var serializer = new System.Xml.Serialization.XmlSerializer(typeof(PluginConfiguration));
-        using var fresh = new System.IO.MemoryStream();
-        serializer.Serialize(fresh, new PluginConfiguration());
-        var stripped = System.Text.RegularExpressions.Regex.Replace(
-            System.Text.Encoding.UTF8.GetString(fresh.ToArray()),
-            "<PauseKeepsSession>.*?</PauseKeepsSession>",
-            string.Empty);
+        // An XML lacking the element (a pre-flag-era file) leaves the field
+        // initializer in place: false since JF-989. The literal string is the
+        // point: absence of the element IS the behavior under test.
+        const string elementLessXml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
+            "<PluginConfiguration><MusicEnabled>true</MusicEnabled></PluginConfiguration>";
 
-        using var ms = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(stripped));
+        var serializer = new System.Xml.Serialization.XmlSerializer(typeof(PluginConfiguration));
+        using var ms = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(elementLessXml));
         var deserialized = (PluginConfiguration)serializer.Deserialize(ms)!;
 
         Assert.False(deserialized.PauseKeepsSession);

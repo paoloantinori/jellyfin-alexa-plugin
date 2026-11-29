@@ -4,10 +4,10 @@ title: >-
   Issue #48: PlaybackController tap responses are INVALID (pause tap discards
   the AudioPlayer.Stop directive); classify as event-shaped or force
   keepSessionOpen:false on tap legs
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-28 21:23'
-updated_date: '2026-11-29 08:17'
+updated_date: '2026-11-29 12:59'
 labels:
   - bug
   - playback
@@ -41,5 +41,11 @@ Filed from the issue #48 triage (2026-11-28, es-US reporter on 1.2.0.0 Jellyfin 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-2026-11-28 23:29 Rome reporter follow-up (comment 7246766277): the workaround (PauseKeepsSession off) CONFIRMED effective on hardware (reporter: "It effectively solves the pause."). The intermittent resume-tap failure recurred once then stopped, with "no error in the console; it just didn't play anything after successfully registering the request": consistent with the already-PLAYING Empty() arm hypothesis (after a FAILED pause tap the stream keeps playing, so the resume tap lands on the no-op branch: empty response, no directive, no error; once the pause tap works, resume works). The reporter enabled the now-playing announcement but cannot trigger it on a Dot; no further log available unless it recurs. Fold the Empty()-on-PlaybackController shape into the fix sweep: an empty response on that request class is at minimum a silent no-op (the tap does nothing), possibly invalid like its siblings.
+Worker: general-purpose (opus), commit a174ea4b on jf-983-tapfix (worktree /tmp/wt-jf983 pending removal). DoD gate required BOTH /simplify and code-review evidence in the ORCHESTRATOR transcript: both supplied post-merge. JF-988 filed (VideoApp-medium play tap). Sixth batched redeploy follows.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Implemented the PlaybackController tap contract per the LIVE Amazon docs (fetched 2026-11-29: the class bans outputSpeech/card/reprompt and non-AudioPlayer directives; shouldEndSession must not be false per the reporter's error), satisfying verbatim the BaseHandler deferred trigger. Three layers: IsEventRequest classifies PlaybackControllerRequest (failure paths + the interceptors ride the class; the circuit breaker keeps taps under the fast-fail with the short-circuit answer folded onto the ONE DegradeForEventRequest core so the pre-gate return path is compliant by construction); per-leg source fixes (the pause tap forces the silent flag-off shape with the card suppressed; the Play tap claim moved from the alphabetical-winner PlayIntentHandler to ResumeIntentHandler, Amazon's documented start-or-resume semantics, a pure deletion of the losing claim; Next/Previous taps pass tapOrigin for the JF-582 silent-empty rule); and the post-interceptor wire gate ApplyPlaybackControllerResponseContract (strip-before-SES ordering, empirically verified against the Alexa.NET assembly: VideoAppDirective is the sole IEndSessionDirective). The already-PLAYING Empty() arm verified compliant against the library source and pinned. Voice paths byte-identical (contrast-pinned). 16 new tests + the orchestrator's in-transcript simplify round (IsTapRequest hoist naming the tap concept; the RemoveAll reduction reverted as infeasible: Directives is IList) + the final code-review round (4 applied incl. the breaker fold the JF-708 roster enforced, 1 filed as JF-988, 1 retention-reason recorded; the CLAUDE.md reference reconciled: screen-tap native pause vs hardware-button PlaybackController are distinct surfaces). 6546/6546 both TFMs, two consecutive full runs. Landed as merge + review commits through f5b0336a, pushed. END-TO-END LIMITATION: unit/pipeline-verified only; on-device truth (pause tap stopping playback, play tap resuming) needs a device round.
+<!-- SECTION:FINAL_SUMMARY:END -->

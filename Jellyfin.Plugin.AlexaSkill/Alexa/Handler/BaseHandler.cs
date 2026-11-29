@@ -632,8 +632,9 @@ public abstract class BaseHandler
     /// platform close the silent open session (NEITHER speech NOR reprompt)
     /// with EXCEEDED_MAX_REPROMPTS ~8s after the response, with an error beep;
     /// the 2026-09-05 matrix re-ran clean with speech+reprompt; JF-872 keeps
-    /// the speech and drops only the reprompt, a shape the device round must
-    /// confirm (mic opens silently, "riprendi" in-window works). Only the PAUSE
+    /// the speech and drops only the reprompt, a shape the 2026-11-29 A/B device
+    /// round confirmed live (phase A spoke this exact pause shape and held the
+    /// window; in-window transport commands routed). Only the PAUSE
     /// path may pass true: stop and cancel responses always end the session
     /// (JF-299 covers them, JF-482 does not retest them), and neither play
     /// responses nor any other session-ending response goes through this
