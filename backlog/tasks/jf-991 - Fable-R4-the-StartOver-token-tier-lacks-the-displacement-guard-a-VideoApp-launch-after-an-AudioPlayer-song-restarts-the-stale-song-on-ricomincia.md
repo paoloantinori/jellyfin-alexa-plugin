@@ -3,9 +3,10 @@ id: JF-991
 title: >-
   Fable R4: the StartOver token tier lacks the displacement guard (a VideoApp
   launch after an AudioPlayer song restarts the stale song on 'ricomincia')
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29 17:01'
+updated_date: '2026-11-29 17:39'
 labels:
   - bug
   - playback
@@ -36,3 +37,15 @@ Filed from Fable's sibling review (reservation R4): the JF-986 fill-only AudioPl
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Worker: general-purpose (opus), commit 4138b49b on jf-991-displacement (worktree /tmp/wt-jf991 pending removal). Known log-only imprecision documented (the decline Information fires even when the token would have failed the kind gates anyway: triage-only).
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Landed the displacement guard on the StartOver token tier (Fable R4): TokenTierWasDisplaced declines the JF-986 fill when the device ledger names a VideoApp-family launch route (IsVideoAppRoute, the ONE JF-894 predicate) with an item id DIFFERING from the token's, mirroring ResolveCurrentPlayingItem's cheap data-in-hand guards reduced to the spec (no ledger-item resolve, no ClassifyLedgerItemKind: the decline falls through to the handler's own ladder, which resolves the ledger item or answers the honest not-found). The ledger read rides the ONE ReadLastPlayingSnapshot null contract via Launch.ReadLastPlayedSnapshot (RateItemIntentHandler's idiom; the orchestrator simplify round replaced the worker's inline null contract with it, keeping the JF-627 one-customer invariant intact). 3 new facts with RED PROOF (displaced-by-movie: the ladder resolves B not the stale song X; displaced-by-book: honest not-found; same-id Audio route: the token still fills, the undisplaced Flex pin). The route-only decline documented (a VideoApp-routed plain-Audio ledger entry declines too: correct direction, the resolver classifies that shape non-Audio as well). 6568/6568 both TFMs. Landed as merge + simplify commit through f5873cb0, pushed. Deploy batches with JF-990 when it lands.
+<!-- SECTION:FINAL_SUMMARY:END -->

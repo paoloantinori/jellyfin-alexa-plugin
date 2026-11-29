@@ -4,9 +4,10 @@ title: >-
   Fable R3: the VideoApp delegation branch skips the JF-984 pointer write, so
   VideoApp-routed queue launches now CARRY a stale pointer (resume offers name
   the old item)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29 17:00'
+updated_date: '2026-11-29 18:39'
 labels:
   - bug
   - playback
@@ -37,3 +38,15 @@ Filed from Fable's sibling review of the 2026-11-28/29 orchestrator run (reserva
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Worker: general-purpose (opus), commit 2624dbd0. The final summary carries chosen-gate-plus-rejections per the altitude round's ask. The deployed binary predates the final-round legacy fix by one commit: fold its redeploy into the next batch (JF-992 or the release).
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Landed the VideoApp-delegation carry gate (Fable R3): CopySurvivingStores skips carrying the current-item pointer triple when the outgoing queue's freshest launch fact is a VideoApp-route record, restoring the exact pre-JF-984 drop on the two regressed shapes (album seek-mode JF-625 delegation, book via ApplyBookPlaybackState) while the Audio-path carry and its JF-984 win stay untouched (negative-control pin). MECHANISM CHOICE with rejections recorded and K2 evidence verified in code: per-site clears lose on coverage; the RecordLastPlayed-fold destroys the JF-619 K2 queue-pointer fallback on non-queue movie launches. Fable's demanded end-to-end pins (dead song stopped, real delegation launch, SetQueue, bare open offers the LAUNCHED item) plus the book twin, manager-level drop pins incl. the shuffle arm, and the Audio carry control; 6 facts red-verified both ways. FINAL REVIEW ROUND (in-transcript fork): the null-pointer-stamp legacy shape (pre-JF-619 persisted queues) now skips too (a null pointer stamp counts as older; a null RECORD stamp keeps the carry), pinned by the legacy drop fact; the ReadLastPlayingSnapshot doc typo fixed. Three residuals documented in the gate comment (late displaced stop = pre-JF-984 parity; torn-triple un-locked read; the inferred no-pointer-writer invariant a future VideoApp-side writer must revisit); the movie-over-stopped-song shape's future home named (ResolveActualLastPlayed, the bare-open sibling of JF-991's fixed shape). GATES: worker simplify + code-review high (7 applied), orchestrator in-transcript simplify 4-angle + code-review fork (2 applied). 6574/6574 both TFMs. Landed through 2c316bea, pushed; deployed (DLL 5330d6dc..., config intact) with the pre-final-round binary (the legacy-shape fix is two lines in the gate condition: redeploy with the next batch).
+<!-- SECTION:FINAL_SUMMARY:END -->
