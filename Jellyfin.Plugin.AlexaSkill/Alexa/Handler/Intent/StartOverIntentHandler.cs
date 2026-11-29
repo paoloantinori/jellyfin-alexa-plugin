@@ -100,6 +100,48 @@ public class StartOverIntentHandler : BaseHandler
             return userError;
         }
 
+        // JF-986 (live round 2026-11-29): a StartOver arriving inside the open
+        // pause window finds session state STRUCTURALLY absent: the pause's
+        // AudioPlayer.Stop directive makes Amazon deliver PlaybackStopped, whose
+        // stop report (ProgressReporter.ReportStopOrderedAsync -> core
+        // SessionManager.RemoveNowPlayingItem) clears FullNowPlayingItem, while the
+        // context's AudioPlayer token survives the stop (the documented resume
+        // gotcha; the same source ResumeIntent's tier 1 trusts). The token
+        // therefore fills the CLEARED-session shape ahead of the server-wide
+        // progress fallback below, whose IsPlayed=false + position filters make a
+        // sub-MinResumeDuration paused song invisible (the stop report marks it
+        // Played), the live bug that restarted a stale in-progress audiobook
+        // instead of the song paused seconds earlier. The token deliberately does
+        // NOT override a PRESENT session item: on the JF-918 split-device
+        // household an intent's context token is the lagging echo of whatever the
+        // group is playing, while the session item is the launch-written current
+        // one. The device-scoped token also names the item whoever played it, so a
+        // multi-profile household restarts the device's item under this request's
+        // api key (the exposure ResumeIntent's token tier already ships). The
+        // token is parsed through the shared codec (JF-910 composite
+        // |launch:/|sleep: tokens), materialized through the library, and gated on
+        // the same kind ladder + content access the fallback query uses, so a
+        // deleted item, a foreign kind, or a content-disabled kind falls through
+        // to the fallback unchanged. This leg deliberately does NOT route through
+        // PlaybackLaunchBuilder.ResolveCurrentPlayingItem (the JF-626 "one
+        // resolver" for the currently-playing item): its
+        // displacement/DTO/ledger-tail arms would change the legs this handler
+        // must keep byte-identical, and it carries no kind-ladder/content-access
+        // gate. A second pure gated token-first consumer is the hoist trigger
+        // (the ItemKindLadder two-consumer precedent).
+        if (item == null && Alexa.Playback.StreamTokenCodec.TryGetItemId(context.AudioPlayer?.Token, out Guid tokenItemId))
+        {
+            BaseItem? tokenCandidate = _libraryManager.GetItemById(tokenItemId);
+            BaseItemKind? tokenKind = ItemKindLadder.TryKind(tokenCandidate);
+            if (tokenKind != null && FilterByContentAccess(new[] { tokenKind.Value }).Length > 0)
+            {
+                item = tokenCandidate!;
+                Logger.LogInformation(
+                    "StartOver: resolved item {ItemName} ({ItemId}) from the AudioPlayer token (playerActivity {Activity})",
+                    item.Name, item.Id, context.AudioPlayer?.PlayerActivity);
+            }
+        }
+
         // If nothing currently playing, try to find last played item with progress
         if (item == null)
         {

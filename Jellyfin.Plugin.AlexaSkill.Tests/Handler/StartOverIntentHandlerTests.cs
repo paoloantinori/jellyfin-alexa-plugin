@@ -380,6 +380,281 @@ public class StartOverIntentHandlerTests : PluginTestBase, IDisposable
             Times.Once);
     }
 
+    // ---- JF-986: the pause-shape item resolution (live round 2026-11-29: bare
+    // "ricomincia" inside the open pause window restarted a STALE audiobook from an
+    // earlier session instead of the song paused seconds earlier). ----
+
+    /// <summary>
+    /// JF-986 live regression: the pause's stop report clears
+    /// session.FullNowPlayingItem (core SessionManager.RemoveNowPlayingItem), while
+    /// the context's AudioPlayer token survives and names the just-paused song. The
+    /// token must win over the server-wide "last item with progress" query, whose
+    /// IsPlayed=false + position filters make a sub-MinResumeDuration paused song
+    /// invisible (the stop report marks it Played) so a stale in-progress audiobook
+    /// answered instead.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_PausedSongTokenInContext_RestartsThePausedSongNotTheStaleProgressItem()
+    {
+        var handler = CreateHandler();
+        var request = CreateStartOverRequest();
+
+        var pausedSong = new Audio
+        {
+            Name = "Not Too Late",
+            Id = Guid.NewGuid(),
+            Path = "/music/not-too-late.mp3"
+        };
+        var staleBook = new MediaBrowser.Controller.Entities.AudioBook
+        {
+            Name = "Una guerriera speciale",
+            Id = Guid.NewGuid(),
+            Path = "/audiobooks/guerriera.mp3"
+        };
+
+        var context = TestHelpers.CreateContextWithToken(pausedSong.Id.ToString(), playerActivity: "STOPPED");
+        var user = TestHelpers.CreateTestUser();
+
+        _fx.LibraryManager.Setup(x => x.GetItemById(pausedSong.Id)).Returns(pausedSong);
+
+        // The pre-fix fallback pick: the server-wide progress query hands back the
+        // stale audiobook (the exact live behavior this test pins against).
+        _fx.LibraryManager.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem> { staleBook });
+
+        _fx.UserDataManager.Setup(x => x.GetUserData(_jellyfinUser, pausedSong))
+            .Returns(new UserItemData
+            {
+                Key = "test",
+                PlaybackPositionTicks = TimeSpan.FromSeconds(18).Ticks,
+                Played = false
+            });
+
+        // The stale book's own progress: it must SURVIVE the restart (only the
+        // restarted item's position clears; a leg mix-up zeroing the book's 23m37s
+        // would silently destroy the user's place in it).
+        _fx.UserDataManager.Setup(x => x.GetUserData(_jellyfinUser, staleBook))
+            .Returns(new UserItemData
+            {
+                Key = "stale",
+                PlaybackPositionTicks = TimeSpan.FromMinutes(23).Ticks + TimeSpan.FromSeconds(37).Ticks,
+                Played = false
+            });
+
+        // The pause shape: FullNowPlayingItem cleared by the stop report.
+        var session = CreateEmptySession();
+
+        var response = await handler.HandleAsync(request, context, user, session, CancellationToken.None);
+
+        Assert.NotNull(response);
+        var directive = Assert.Single(response.Response.Directives.OfType<AudioPlayerPlayDirective>());
+        Assert.Contains($"/Audio/{pausedSong.Id}/stream?static=true", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.DoesNotContain(staleBook.Id.ToString(), directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Equal(0, directive.AudioItem.Stream.OffsetInMilliseconds);
+
+        // The token leg resolved the item: the server-wide progress query must never
+        // have run, the durable position clear targets the SONG, and the stale
+        // book's position is never touched.
+        _fx.LibraryManager.Verify(x => x.GetItemList(It.IsAny<InternalItemsQuery>()), Times.Never);
+        _fx.UserDataManager.Verify(
+            x => x.SaveUserData(
+                _jellyfinUser,
+                pausedSong,
+                It.Is<UserItemData>(d => d.PlaybackPositionTicks == 0),
+                UserDataSaveReason.PlaybackProgress,
+                CancellationToken.None),
+            Times.Once);
+        _fx.UserDataManager.Verify(
+            x => x.SaveUserData(
+                _jellyfinUser,
+                staleBook,
+                It.IsAny<UserItemData>(),
+                It.IsAny<UserDataSaveReason>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>
+    /// JF-986 precedence pin (code-review finding 1): a PRESENT session
+    /// now-playing item outranks a DISAGREEING AudioPlayer token. On the JF-918
+    /// split-device household an intent's context token is the lagging echo of
+    /// whatever the group is playing while the session item is the launch-written
+    /// current one, so the token leg only fills the CLEARED-session pause shape.
+    /// This is a contract pin (it also passes on the pre-JF-986 code): it exists
+    /// so a future token-first simplification cannot silently regress the split
+    /// household.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_SessionNowPlayingItem_OutranksADisagreeingAudioPlayerToken()
+    {
+        var handler = CreateHandler();
+        var request = CreateStartOverRequest();
+
+        var currentSong = new Audio
+        {
+            Name = "The Current Song",
+            Id = Guid.NewGuid(),
+            Path = "/music/current.mp3"
+        };
+        var laggingEchoSong = new Audio
+        {
+            Name = "The Lagging Echo",
+            Id = Guid.NewGuid(),
+            Path = "/music/lagging.mp3"
+        };
+
+        var context = TestHelpers.CreateContextWithToken(laggingEchoSong.Id.ToString(), playerActivity: "STOPPED");
+
+        _fx.LibraryManager.Setup(x => x.GetItemById(laggingEchoSong.Id)).Returns(laggingEchoSong);
+        _fx.LibraryManager.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem>());
+
+        _fx.UserDataManager.Setup(x => x.GetUserData(_jellyfinUser, currentSong))
+            .Returns(new UserItemData { Key = "test", PlaybackPositionTicks = TimeSpan.FromMinutes(1).Ticks, Played = false });
+
+        var user = TestHelpers.CreateTestUser();
+        var session = CreateSessionWithNowPlaying(currentSong);
+
+        var response = await handler.HandleAsync(request, context, user, session, CancellationToken.None);
+
+        Assert.NotNull(response);
+        var directive = Assert.Single(response.Response.Directives.OfType<AudioPlayerPlayDirective>());
+        Assert.Contains($"/Audio/{currentSong.Id}/stream?static=true", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.DoesNotContain(laggingEchoSong.Id.ToString(), directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// JF-986 fall-through gates (code-review finding 3): a token whose item does
+    /// not resolve (deleted from the library) or resolves to a kind outside the
+    /// kind ladder must NOT adopt the token; the server-wide progress fallback
+    /// still answers.
+    /// </summary>
+    [Theory]
+    [InlineData("deleted")]
+    [InlineData("foreign-kind")]
+    public async Task HandleAsync_TokenItemUnresolvableOrForeignKind_FallsBackToServerProgress(string shape)
+    {
+        var handler = CreateHandler();
+        var request = CreateStartOverRequest();
+
+        Guid tokenId = Guid.NewGuid();
+        BaseItem? tokenItem = shape == "deleted"
+            ? null
+            : new MediaBrowser.Controller.Entities.Audio.MusicAlbum
+            {
+                Name = "Not A Content Kind",
+                Id = tokenId,
+                Path = "/music/album"
+            };
+
+        var ledgerItem = new Audio
+        {
+            Name = "Ledger Song",
+            Id = Guid.NewGuid(),
+            Path = "/music/ledger.mp3"
+        };
+
+        var context = TestHelpers.CreateContextWithToken(tokenId.ToString(), playerActivity: "STOPPED");
+
+        _fx.LibraryManager.Setup(x => x.GetItemById(tokenId)).Returns(tokenItem);
+        _fx.LibraryManager.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem> { ledgerItem });
+
+        _fx.UserDataManager.Setup(x => x.GetUserData(It.IsAny<JellyfinUser>(), It.IsAny<BaseItem>()))
+            .Returns(new UserItemData { Key = "test", PlaybackPositionTicks = TimeSpan.FromMinutes(3).Ticks, Played = false });
+
+        var user = TestHelpers.CreateTestUser();
+        var session = CreateEmptySession();
+
+        var response = await handler.HandleAsync(request, context, user, session, CancellationToken.None);
+
+        Assert.NotNull(response);
+        var directive = Assert.Single(response.Response.Directives.OfType<AudioPlayerPlayDirective>());
+        Assert.Contains($"/Audio/{ledgerItem.Id}/stream?static=true", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// JF-986 fall-through gate (code-review finding 3): a token whose kind is
+    /// disabled by content-access config must not adopt the token; the fallback
+    /// still answers (its own FilterByContentAccess on the four-kind list drops
+    /// Audio too, so the honest NoMediaToRestart Tell is the expected answer when
+    /// only the token's kind existed).
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_TokenKindDisabledByConfig_FallsBackToServerProgress()
+    {
+        Plugin.Instance!.Configuration.MusicEnabled = false;
+        try
+        {
+            var handler = CreateHandler();
+            var request = CreateStartOverRequest();
+
+            var tokenSong = new Audio
+            {
+                Name = "Disabled Kind Song",
+                Id = Guid.NewGuid(),
+                Path = "/music/disabled.mp3"
+            };
+
+            var context = TestHelpers.CreateContextWithToken(tokenSong.Id.ToString(), playerActivity: "STOPPED");
+
+            _fx.LibraryManager.Setup(x => x.GetItemById(tokenSong.Id)).Returns(tokenSong);
+            _fx.LibraryManager.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>()))
+                .Returns(new List<BaseItem>());
+
+            var user = TestHelpers.CreateTestUser();
+            var session = CreateEmptySession();
+
+            var response = await handler.HandleAsync(request, context, user, session, CancellationToken.None);
+
+            // The token leg was gated off (content-disabled kind), so the fallback
+            // ran and found nothing: the honest NoMediaToRestart Tell, never a
+            // launch of the disabled-kind item.
+            Assert.NotNull(response.Response.OutputSpeech);
+            Assert.Contains("nothing to restart", TestHelpers.GetSpeechText(response), StringComparison.OrdinalIgnoreCase);
+            Assert.Empty(response.Response.Directives ?? new List<IDirective>());
+        }
+        finally
+        {
+            Plugin.Instance!.Configuration.MusicEnabled = true;
+        }
+    }
+
+    /// <summary>
+    /// JF-986 leg preservation: a STOPPED context WITHOUT a token (the VideoApp
+    /// device shape, JF-868) must not activate the token leg; the server-wide
+    /// progress fallback still answers, byte-identical to the pre-JF-986 behavior.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_StoppedContextWithoutToken_FallsBackToServerProgress()
+    {
+        var handler = CreateHandler();
+        var request = CreateStartOverRequest();
+        var context = TestHelpers.CreateContextWithToken(null, playerActivity: "STOPPED");
+
+        var user = TestHelpers.CreateTestUser();
+        var session = CreateEmptySession();
+
+        var audioItem = new Audio
+        {
+            Name = "Ledger Song",
+            Id = Guid.NewGuid(),
+            Path = "/music/ledger.mp3"
+        };
+
+        _fx.LibraryManager.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem> { audioItem });
+
+        _fx.UserDataManager.Setup(x => x.GetUserData(It.IsAny<JellyfinUser>(), It.IsAny<BaseItem>()))
+            .Returns(new UserItemData { Key = "test", PlaybackPositionTicks = TimeSpan.FromMinutes(3).Ticks, Played = false });
+
+        var response = await handler.HandleAsync(request, context, user, session, CancellationToken.None);
+
+        Assert.NotNull(response);
+        var directive = Assert.Single(response.Response.Directives.OfType<AudioPlayerPlayDirective>());
+        Assert.Contains($"/Audio/{audioItem.Id}/stream?static=true", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task HandleAsync_NothingPlaying_NoServerProgress_ReturnsNoMediaToRestart()
     {
