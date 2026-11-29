@@ -535,6 +535,22 @@
                 "changelog": "NEW: hardware button taps (pause/play/next/previous) on Echo devices now work correctly; previously a tap to pause was silently ignored because the response violated Amazon's playback button contract. NEW: requests like 'play <song>' no longer fail with an error sound when the device mishears the title: the skill now retries the combined phrase before giving up (fixes issue #51). NEW: songs under five minutes can now be restarted with 'start over' after a pause (previously an unrelated audiobook could start instead). NEW: live TV channels and other non-audio media are no longer offered to audio-only Echo devices where they could never play. CHANGED: after a voice pause, Alexa now closes the session immediately (no more ~8 second listening window and glowing ring); the previous behavior remains available as the 'Keep Session Open on Pause' option. FIXED: a false 'queue pointer' warning that could appear on every pause when an older queued item was still pending. The new silent pause is the default for fresh installs and for users who never saved a plugin setting; an existing choice is preserved.",
                 "targetAbi": "10.11.0.0",
                 "timestamp": "2026-11-29 16:01:02"
+            },
+            {
+                "version": "1.3.1.0",
+                "checksum": "placeholder",
+                "sourceUrl": "https://github.com/paoloantinori/jellyfin-alexa-plugin/releases/download/1.3.1.0/AlexaSkill_1.3.1.0.zip",
+                "changelog": "placeholder",
+                "targetAbi": "12.0.0.0",
+                "timestamp": "2026-11-29T20:30:00Z"
+            },
+            {
+                "version": "1.3.1.0",
+                "checksum": "placeholder",
+                "sourceUrl": "https://github.com/paoloantinori/jellyfin-alexa-plugin/releases/download/1.3.1.0/AlexaSkill_1.3.1.0.zip",
+                "changelog": "placeholder",
+                "targetAbi": "10.11.0.0",
+                "timestamp": "2026-11-29T20:30:00Z"
             }
         ]
     }
