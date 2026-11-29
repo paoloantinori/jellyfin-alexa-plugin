@@ -506,35 +506,45 @@ public class PlayArtistSongsIntentHandler : BaseHandler
 
         // Fetch the first page of artist songs for fast time-to-audio.
         // Remaining songs will be fetched on demand by PlaybackNearlyFinished.
+        // The ONE paged artist-songs fetch (the CrossMediaFallback twin's JF-981
+        // shape, landed here by JF-985): the head's page query as a local
+        // function so the all-blocked advance loop below re-runs the exact same
+        // shape at the advancing raw offsets.
         // JF-358: filter via IncludeItemTypes=Audio, NOT MediaTypes=Audio. On Jellyfin 10.11.11,
         // MediaTypes=Audio does not constrain an ArtistIds query (it returns the entire audio
         // library), which makes PopularitySort run over thousands of items and intermittently
         // NRE inside UserDataManager.GetUserData -> RetryAsync burns the 8s Alexa budget.
-        var artistSongsQuery = new InternalItemsQuery()
-        {
-            User = jellyfinUser,
-            Recursive = true,
-            IncludeItemTypes = new[] { BaseItemKind.Audio },
-            OrderBy = CrossMediaFallback.PopularitySort,
-            DtoOptions = new DtoOptions(true),
-            ArtistIds = new[] { artists[0].Id },
-            Limit = ProgressiveQueueConstants.GetInitialFetchSize()
-        };
-
-        // Reuse pre-resolved library filter. Both paths set topParentIds above.
-        if (topParentIds != null)
-        {
-            artistSongsQuery.TopParentIds = topParentIds;
-        }
-
         // Use GetItemList instead of GetItemsResult. Jellyfin's GetItemsResult evaluates
         // dbQuery.Count() after applying the ArtistIds cross-reference + PopularitySort
         // (which references User data), and EF Core's Count() translation NREs on this
         // combination. GetItemList skips the Count() step entirely.
-        IReadOnlyList<BaseItem> artistItems = await RetryAsync(
-            () => _libraryManager.GetItemList(artistSongsQuery),
-            "GetArtistSongs",
-            cancellationToken).ConfigureAwait(false);
+        async Task<IReadOnlyList<BaseItem>> FetchArtistPageAsync(int offset)
+        {
+            var artistSongsQuery = new InternalItemsQuery()
+            {
+                User = jellyfinUser,
+                Recursive = true,
+                IncludeItemTypes = new[] { BaseItemKind.Audio },
+                OrderBy = CrossMediaFallback.PopularitySort,
+                DtoOptions = new DtoOptions(true),
+                ArtistIds = new[] { artists[0].Id },
+                StartIndex = offset,
+                Limit = ProgressiveQueueConstants.GetInitialFetchSize()
+            };
+
+            // Reuse pre-resolved library filter. Both paths set topParentIds above.
+            if (topParentIds != null)
+            {
+                artistSongsQuery.TopParentIds = topParentIds;
+            }
+
+            return await RetryAsync(
+                () => _libraryManager.GetItemList(artistSongsQuery),
+                "GetArtistSongs",
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        IReadOnlyList<BaseItem> artistItems = await FetchArtistPageAsync(0).ConfigureAwait(false);
 
         Logger.LogDebug("PlayArtistSongs: Jellyfin returned {SongCount} songs for artist='{ArtistName}'", artistItems.Count, matchedArtistName);
 
@@ -543,9 +553,48 @@ public class PlayArtistSongsIntentHandler : BaseHandler
             return ResponseBuilder.Tell(ResponseStrings.Get("NoSongsForArtist", locale, matchedArtistName));
         }
 
+        // JF-985 (the registry residual closed): the verbatim twin of the treated
+        // CrossMediaFallback.BuildArtistSongsResponseAsync head, so this inline
+        // head stops being the one artist entry point that can launch a blocked
+        // row. The playable copy feeds the in-memory sort, the resume index, the
+        // shuffle arm, the queue, and the launch, while the continuation seed
+        // below keeps the RAW page count as its database offset and drives the
+        // maybe-more bar with the RAW count (the tail's PopularitySort batches
+        // continue the database sequence at that raw offset; the blocked rows
+        // the filter removed still occupy their slots in that ordering). An
+        // ALL-BLOCKED FIRST page is not the catalog's verdict: the head advances
+        // until a page carries a playable row or the raw source ends; only a
+        // catalog with no playable row anywhere answers the zero-results wording.
+        // ACCEPTED COST (the JF-981 decision the tail sites document, recorded
+        // here for the head walk too): the advance runs one page query per
+        // all-blocked page with NO iteration cap, so a long corrupted run delays
+        // the answer by that many queries (a cap would silently truncate
+        // playable rows, the worse failure). The CrossMediaFallback twin and
+        // the two fetcher tails share the same walk; a cap, if ever wanted,
+        // belongs in all four sites at once.
+        List<BaseItem> playableItems = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(artistItems, Logger, "PlayArtistSongs");
+        int rawConsumedRows = artistItems.Count;
+        while (playableItems.Count == 0
+            && artistItems.Count > 0
+            && QueueContinuationFetcher.MoreRawRowsRemain(rawConsumedRows, artistItems.Count, Util.SearchService.UnknownTotal))
+        {
+            Logger.LogDebug(
+                "PlayArtistSongs: page at offset {Offset} held only unplayable tracks (JF-981); advancing to the next page",
+                rawConsumedRows);
+            IReadOnlyList<BaseItem> nextPage = await FetchArtistPageAsync(rawConsumedRows).ConfigureAwait(false);
+            rawConsumedRows += nextPage.Count;
+            artistItems = nextPage;
+            playableItems = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(nextPage, Logger, "PlayArtistSongs");
+        }
+
+        if (playableItems.Count == 0)
+        {
+            return ResponseBuilder.Tell(ResponseStrings.Get("NoSongsForArtist", locale, matchedArtistName));
+        }
+
         // Single-pass sort + resume detection (avoids duplicate GetUserData calls)
         var (artistsItems, startIndex, _) = ResumeMath.SortAndFindResumeIndex(
-            artistItems, jellyfinUser!, _userDataManager, resumePosition: false);
+            playableItems, jellyfinUser!, _userDataManager, resumePosition: false);
 
         if (startIndex > 0)
         {
@@ -594,8 +643,13 @@ public class PlayArtistSongsIntentHandler : BaseHandler
         // Store continuation info so PlaybackNearlyFinished can fetch the rest.
         // Without TotalRecordCount, assume more items exist if we filled the page:
         // the ONE maybe-more bar shared with the album/book heads (JF-753), in its
-        // always-end-unknown form.
-        if (QueueContinuationFetcher.InitialPageHasMore(artistItems.Count))
+        // always-end-unknown form. JF-985: both reads below are deliberately RAW
+        // (rawConsumedRows and the last raw page, never the playable copy), the
+        // CrossMediaFallback twin's index contract: the seed's StartIndex is the
+        // database offset the tail's PopularitySort batches continue from, and
+        // the blocked rows the filter removed still occupy their slots in that
+        // ordering.
+        if (QueueContinuationFetcher.MoreRawRowsRemain(rawConsumedRows, artistItems.Count, Util.SearchService.UnknownTotal))
         {
             QueueContinuationStore.Set(
                 session.UserId,
@@ -604,7 +658,7 @@ public class PlayArtistSongsIntentHandler : BaseHandler
                 {
                     SourceType = "Artist",
                     ArtistId = artists[0].Id,
-                    StartIndex = artistItems.Count,
+                    StartIndex = rawConsumedRows,
                     TotalCount = Util.SearchService.UnknownTotal,
                     UserId = jellyfinUser!.Id,
                     SortOrder = CrossMediaFallback.PopularitySort,
