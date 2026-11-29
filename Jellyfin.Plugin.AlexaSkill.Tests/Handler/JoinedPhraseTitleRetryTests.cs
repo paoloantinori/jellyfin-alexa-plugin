@@ -103,7 +103,7 @@ public class JoinedPhraseTitleRetryTests : PluginTestBase
     private static void AssertPlayDirective(SkillResponse response)
         => Assert.NotNull(TestHelpers.GetPlayDirective(response));
 
-    private static void AssertTellSpeech(SkillResponse response)
+    private static void AssertNoPlay(SkillResponse response)
         => TestHelpers.AssertNoAudioPlayDirective(response);
 
     /// <summary>
@@ -176,7 +176,7 @@ public class JoinedPhraseTitleRetryTests : PluginTestBase
             CreatePlaySongRequest("up", "the bottom", "de-DE"),
             _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
 
-        AssertTellSpeech(response);
+        AssertNoPlay(response);
         Assert.Contains(ArtistMissTellMarker, SpeechOf(response));
         Assert.NotEmpty(received);
         Assert.Equal(new[] { "up", "bottom" }, received[0]);
@@ -198,7 +198,7 @@ public class JoinedPhraseTitleRetryTests : PluginTestBase
             CreatePlaySongRequest("musica", "the bottom", "de-DE"),
             _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
 
-        AssertTellSpeech(response);
+        AssertNoPlay(response);
         Assert.Contains(ArtistMissTellMarker, SpeechOf(response));
         Assert.Empty(received);
     }
@@ -257,7 +257,7 @@ public class JoinedPhraseTitleRetryTests : PluginTestBase
             CreateQueueRequest(IntentNames.AddToQueue, "up", "the bottom"),
             _fx.CreateContext(), _fx.CreateUser(), session, CancellationToken.None);
 
-        AssertTellSpeech(response);
+        AssertNoPlay(response);
         Assert.Contains(ArtistMissTellMarker, SpeechOf(response));
         Assert.Equal(new[] { "up", "bottom" }, received[0]);
     }
