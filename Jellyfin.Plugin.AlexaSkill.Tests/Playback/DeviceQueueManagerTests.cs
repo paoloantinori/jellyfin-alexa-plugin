@@ -2247,6 +2247,88 @@ public class DeviceQueueManagerTests : IDisposable
         Assert.Equal(stamp, after.CurrentItemWrittenAt);
     }
 
+    /// <summary>
+    /// JF-990: the queue-replacement skip. A VideoApp queue launch records its
+    /// last-played entry with a VideoApp-family route and never writes the pointer
+    /// (no AudioPlayer queue identity), so the reset that follows must DROP the dead
+    /// AudioPlayer stream's triple instead of carrying it; that is the pre-JF-984
+    /// shape the JF-984 carry accidentally destroyed. The resume truth-source then
+    /// falls to the launch's own last-played record.
+    /// </summary>
+    [Fact]
+    public void SetQueue_VideoAppLaunchRecord_DropsPointerTriple_JF990()
+    {
+        var deadSong = Guid.NewGuid();
+        var launched = Guid.NewGuid();
+        _manager.SetQueue("dev", new List<string> { deadSong.ToString() }, 0);
+        DeviceQueue queue = _manager.GetOrCreateQueue("dev");
+        queue.CurrentItemId = deadSong.ToString();
+        queue.CurrentPositionTicks = TimeSpan.FromSeconds(30).Ticks;
+        queue.CurrentItemWrittenAt = DateTime.UtcNow.AddMinutes(-1);
+
+        // The VideoApp queue launch: builder-recorded last-played entry, no pointer write.
+        _manager.RecordLastPlayed("dev", launched.ToString(), DeviceQueueManager.LaunchRoute.VideoAppAudiobook);
+
+        // The queue-building tail (the JF-687 ordering: SetQueue AFTER the builder).
+        _manager.SetQueue("dev", new List<string> { Guid.NewGuid().ToString() }, 0);
+
+        DeviceQueue after = _manager.GetOrCreateQueue("dev");
+        Assert.Null(after.CurrentItemId);
+        Assert.Equal(0, after.CurrentPositionTicks);
+        Assert.Null(after.CurrentItemWrittenAt);
+
+        (string? itemId, DeviceQueueManager.DeviceResumeSource source) = _manager.GetDeviceResumePointer("dev");
+        Assert.Equal(launched.ToString(), itemId);
+        Assert.Equal(DeviceQueueManager.DeviceResumeSource.LastPlayed, source);
+    }
+
+    /// <summary>
+    /// JF-990 shuffle-arm twin: CommitShuffledQueue routes through the same
+    /// ReplaceQueue/CopySurvivingStores tail, so a VideoApp-delegated shuffle launch
+    /// (the album/playlist shuffle arm on a native-controls-audio device) drops the
+    /// dead triple exactly like the ordered SetQueue tail.
+    /// </summary>
+    [Fact]
+    public void CommitShuffledQueue_VideoAppLaunchRecord_DropsPointerTriple_JF990()
+    {
+        var deadSong = Guid.NewGuid();
+        var launched = Guid.NewGuid();
+        _manager.SetQueue("dev", new List<string> { deadSong.ToString() }, 0);
+        DeviceQueue queue = _manager.GetOrCreateQueue("dev");
+        queue.CurrentItemId = deadSong.ToString();
+        queue.CurrentItemWrittenAt = DateTime.UtcNow.AddMinutes(-1);
+        _manager.RecordLastPlayed("dev", launched.ToString(), DeviceQueueManager.LaunchRoute.VideoApp);
+
+        PendingShuffledQueue pending = _manager.DeriveShuffledQueue(new List<string> { launched.ToString(), Guid.NewGuid().ToString() });
+        _manager.CommitShuffledQueue("dev", pending);
+
+        DeviceQueue after = _manager.GetOrCreateQueue("dev");
+        Assert.Null(after.CurrentItemId);
+        Assert.Null(after.CurrentItemWrittenAt);
+    }
+
+    /// <summary>
+    /// JF-990 negative control: an AUDIO-route launch record on the outgoing queue
+    /// keeps the JF-984 carry intact (the directive-time pointer the Audio chokepoint
+    /// wrote survives the reset), so the skip is a genuine route discrimination, not a
+    /// blanket drop.
+    /// </summary>
+    [Fact]
+    public void SetQueue_AudioLaunchRecord_StillCarriesPointerTriple_JF990()
+    {
+        var launched = Guid.NewGuid();
+        _manager.SetQueue("dev", new List<string> { launched.ToString() }, 0);
+        _manager.RecordLaunchCurrentItem("dev", launched.ToString(), TimeSpan.FromSeconds(42).Ticks);
+        _manager.RecordLastPlayed("dev", launched.ToString(), DeviceQueueManager.LaunchRoute.Audio);
+
+        _manager.SetQueue("dev", new List<string> { launched.ToString(), Guid.NewGuid().ToString() }, 0);
+
+        DeviceQueue after = _manager.GetOrCreateQueue("dev");
+        Assert.Equal(launched.ToString(), after.CurrentItemId);
+        Assert.Equal(TimeSpan.FromSeconds(42).Ticks, after.CurrentPositionTicks);
+        Assert.NotNull(after.CurrentItemWrittenAt);
+    }
+
     // JF-619: the ONE device resume truth-source. The scenario that motivated it:
     // an AudioPlayer stop writes the queue pointer (X), a later VideoApp play writes
     // the last-played record (M); both resume entry points must name the SAME item.
