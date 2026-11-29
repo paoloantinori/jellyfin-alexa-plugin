@@ -48,7 +48,11 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 /// alphabetical tie and its Enqueue/Empty arms made the tap an intermittent
 /// no-op). The already-PLAYING arm's Empty() (ShouldEndSession=true, no speech,
 /// no directives) complies with the tap response contract: audio already playing
-/// means the button has nothing to do.
+/// means the button has nothing to do. JF-988: the tap on a PAUSED VideoApp
+/// medium (the NativeControlsForBooks book resume, fallback 4's movie/episode
+/// launch) answers the same compliant Empty via TapVideoAppMediumNoOp: the tap
+/// class allows only AudioPlayer directives, so the launch would be rejected
+/// on the wire anyway and the tap cannot resume a screen-medium item.
 /// Fallback 4 is structurally safe: its video branch launches via the VideoApp path
 /// (never resolves an audio launch, never records a base) and its audio branch uses
 /// the raw static URL (audio items never transcode). The NativeControlsForBooks book
@@ -355,7 +359,7 @@ public class ResumeIntentHandler : BaseHandler
                     // the AudioPlayer audio-only launch instead of the screen-required
                     // refusal; movies/live TV keep the capability refusal inside the
                     // shared builder.
-                    return await Launch.BuildEpisodeLaunchResponseAsync(
+                    SkillResponse videoLaunch = await Launch.BuildEpisodeLaunchResponseAsync(
                         context,
                         request,
                         locale,
@@ -364,6 +368,11 @@ public class ResumeIntentHandler : BaseHandler
                         resumeUrl,
                         resumeTicks,
                         announce).ConfigureAwait(false);
+
+                    // JF-988: the play tap cannot resume a VideoApp medium; see
+                    // TapVideoAppMediumNoOp. The screenless degrade (an AudioPlayer
+                    // directive) passes through and keeps the audible audio resume.
+                    return TapVideoAppMediumNoOp(request, videoLaunch) ?? videoLaunch;
                 }
 
                 // Audio/AudioBook items use AudioPlayer response with offset
@@ -536,6 +545,41 @@ public class ResumeIntentHandler : BaseHandler
     }
 
     /// <summary>
+    /// JF-988: the recognized-platform-limit arm for a hardware Play tap on a
+    /// VideoApp medium. The JF-983 wire gate proved from the live Amazon docs that a
+    /// PlaybackController response may carry ONLY AudioPlayer directives, so a
+    /// VideoApp.Launch built for a play tap is rejected on the wire and there is NO
+    /// compliant directive that could resume the item: the tap cannot resume a
+    /// screen-medium item (a book under NativeControlsForBooks, a movie/episode), a
+    /// platform limit in the same family as the JF-564 video notes (VideoApp
+    /// playback has no pause directive and no voice resumption either). The honest
+    /// answer is the same compliant Empty the already-PLAYING arm returns
+    /// (ShouldEndSession=true, no speech, no directives): a Tell is BANNED on the
+    /// tap class, so there is nothing the button can say. The arm lives HERE, not in
+    /// the gate, because the handler knows the medium before the banned directive is
+    /// built; the gate stays a pure contract belt whose Warning keeps meaning
+    /// 'a fix fired here is a leg bug'. Applied AFTER the builders so the
+    /// screenless-device degrade (the builders' AudioPlayer flat-resume arm) passes
+    /// through untouched: that resume is a legal, audible tap response. With this arm
+    /// answering compliant Empty at the source, the gate never sees a VideoApp
+    /// directive from this handler and its Warning stays silent.
+    /// </summary>
+    /// <param name="request">The skill request, for the tap provenance check (null is not a tap).</param>
+    /// <param name="response">The response the arm built.</param>
+    /// <returns>The compliant Empty when this is a tap carrying a VideoApp.Launch; null to keep the built response.</returns>
+    private SkillResponse? TapVideoAppMediumNoOp(Request? request, SkillResponse response)
+    {
+        if (request is null || !BaseHandler.IsTapRequest(request) || !PlaybackLaunchBuilder.HasVideoAppLaunchDirective(response))
+        {
+            return null;
+        }
+
+        Logger.LogInformation(
+            "ResumeIntent: hardware Play tap on a VideoApp medium answers the documented compliant empty (PlaybackController responses allow only AudioPlayer directives, so the tap cannot resume a book/movie); recognized platform limit, not a leg bug");
+        return ResponseBuilder.Empty();
+    }
+
+    /// <summary>
     /// JF-563: the NativeControlsForBooks resume of an audiobook, shared by fallback-4
     /// (server-side progress) and the tail (a session-held book; a VideoApp launch never
     /// sets the AudioPlayer token, so a book resume usually arrives via
@@ -619,7 +663,11 @@ public class ResumeIntentHandler : BaseHandler
                 // item, for which the gated and ungated climbs are identical) and
                 // it keeps this site honest if that gate is ever relaxed for the
                 // remapped shape.
-                return Launch.BuildVideoAppAudioResponse(item.Id.ToString(), item, user, context: context, libraryManager: _libraryManager, bookChapterLaunch: true);
+                SkillResponse freshBookLaunch = Launch.BuildVideoAppAudioResponse(item.Id.ToString(), item, user, context: context, libraryManager: _libraryManager, bookChapterLaunch: true);
+
+                // JF-988: the play tap cannot resume a VideoApp medium; see
+                // TapVideoAppMediumNoOp.
+                return TapVideoAppMediumNoOp(request, freshBookLaunch) ?? freshBookLaunch;
             }
 
             // Chapter progress only: return null so the caller flat-resumes the
@@ -630,6 +678,15 @@ public class ResumeIntentHandler : BaseHandler
         long startTicks = trackedTicks;
 
         SkillResponse bookResponse = Launch.BuildAudiobookResumeResponse(item, startTicks, user, context, _libraryManager);
+
+        // JF-988: the play tap cannot resume a VideoApp medium; see
+        // TapVideoAppMediumNoOp. Fires BEFORE the announce block (a tap response may
+        // carry no speech at all); the screenless AudioPlayer degrade passes through.
+        SkillResponse? tapBookNoOp = TapVideoAppMediumNoOp(request, bookResponse);
+        if (tapBookNoOp != null)
+        {
+            return tapBookNoOp;
+        }
 
         // JF-861: the announce honors AnnouncePositionOnResume like its siblings.
         // JF-501: the announce rides the progressive vehicle on a VideoApp launch (a
