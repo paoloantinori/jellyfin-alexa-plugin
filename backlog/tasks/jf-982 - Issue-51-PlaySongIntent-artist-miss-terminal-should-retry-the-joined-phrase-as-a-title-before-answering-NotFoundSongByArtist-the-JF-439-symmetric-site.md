@@ -3,9 +3,10 @@ id: JF-982
 title: >-
   Issue #51: PlaySongIntent artist-miss terminal should retry the joined phrase
   as a title before answering NotFoundSongByArtist (the JF-439 symmetric site)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-28 21:18'
+updated_date: '2026-11-29 14:58'
 labels:
   - bug
   - nlu-tolerance
@@ -35,3 +36,15 @@ Filed from the issue #51 triage (2026-11-28, de-DE reporter on 1.2.0.0, code-con
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Worker: general-purpose (opus), commit e967f689 on jf-982-joinedphrase (worktree /tmp/wt-jf982 pending removal). Real-artist-miss-with-real-song recovery judged in-scope (the JF-439 symmetry: the user gets the song they named, announced through the normal flow).
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Landed the artist-miss joined-phrase title retry (issue #51, the JF-439 symmetric site). SEAM: inside the shared MultiValueErDisambiguation.TryArbitrateOrSearchAsync artists.Count==0 terminal, so all three song+musician sites (PlaySong, AddToQueue, PlayNext twins) inherit it by construction (the JF-715 one-definition home). JOIN: the song slot stripped of its carrier + the musician in the user's own words (never the ER canonical: the retry reconstructs what was SAID), one space, riding the existing stop-word stripping on both locale sides: verified de-DE 'up the bottom', en-US 'up by the bottom', and the von-variant all tokenize to the title words, pinned by token-aware mocks that return the hit ONLY for the right tokens (a green play proves the production join tokenized correctly). The retry reuses the no-musician leg's exact machinery (SearchWithPhoneticFallback + the JF-654 kana bar: no new thresholds); misses keep the NotFoundSongByArtist Tell byte-identically; generic-word slots skip honestly (joining a generic slot would manufacture a title the user never spoke); warming indexes degrade per the JF-440 contract. 8 new facts incl. miss-proves-the-retry-ran pins and the AddToQueue/PlayNext twins. Review rounds: worker gates + the orchestrator's in-transcript 4-angle simplify (clean efficiency/altitude with the cost claim and the seam decision verified in code; AssertNoPlay rename applied; mirror-local and fake-hoist skips reasoned). Documented residual: PlaySong's fragment-derived kana locals on the hit path (bounded cascade edge, degrades to the pre-fix not-found class, never a wrong play). 6557/6557 both TFMs. Landed as merge + simplify commit through 67e2822e, pushed.
+<!-- SECTION:FINAL_SUMMARY:END -->

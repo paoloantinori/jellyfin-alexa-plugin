@@ -4,9 +4,10 @@ title: >-
   Issue #50: the JF-447 stop-order guard's directive-time pointer premise is
   false (CurrentItemId is event-written only): every pause over a surviving
   queue misfires and self-perpetuates
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-28 21:24'
+updated_date: '2026-11-29 14:04'
 labels:
   - bug
   - playback
