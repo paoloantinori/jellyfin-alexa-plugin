@@ -4,9 +4,10 @@ title: >-
   StartOver after pausing a song restarted a STALE AUDIOBOOK instead of the
   just-paused item (live round 2026-11-29: hasNowPlaying=False + last-played
   read outranked by an old session's item)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29 09:15'
+updated_date: '2026-11-29 11:29'
 labels:
   - bug
   - playback
@@ -34,3 +35,15 @@ Filed live during the 2026-11-29 PauseKeepsSession A/B round (corr f93d365f paus
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Worker: general-purpose (opus), commit 615f1f68 on jf-986-startover (worktree removed). The DoD gate required the /simplify evidence in the ORCHESTRATOR transcript (worker gates don't count for the hook): the post-merge 4-angle round supplies it. Altitude round independently confirmed: no hoist due (ResumeIntent's token arm is offset-only, not a second pure gated consumer) and FindLastPlayedItemWithProgress stays untouched (its other three consumers' contracts are correct).
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Fixed the live-round StartOver bug. Root cause chain: (1) hasNowPlaying=False is STRUCTURAL (core SessionManager.OnPlaybackStopped nulls the session now-playing on the pause's stop report); (2) the stale pick was FindLastPlayedItemWithProgress's user-scoped query: core's UpdatePlayState marks a sub-MinResumeDuration (300s) paused song Played=true with position zeroed, so the IsPlayed=false filter excluded it and the in-progress audiobook won; (3) StartOver never read context.AudioPlayer.Token, the one thing that survives the pause. FIX: the fill-only token tier (StreamTokenCodec parse, GetItemById, ItemKindLadder + content-access gates, source-naming log) between the session tier and the fallback; fill-only because the JF-918 split-device doc shows the context token is the lagging group echo (the worker's code-review round surfaced this; accepted deviation from the dispatch's token-first order). 6 new facts incl. the red-proofed pause-shape regression and the JF-918 precedence pin. Gates: worker /simplify 4-angle + code-review high (5 findings landed) AND the orchestrator's own in-transcript /simplify 4-angle round post-merge (clean; the one convergent nit applied: unqualified StreamTokenCodec via the Playback using, 26/26 handler tests re-run green). 6530/6530 both TFMs (orchestrator re-run). Landed as merge 816f5b14 + the simplify commit, pushed. Device-round check pending the maintainer: pause a <5min song, bare 'ricomincia', expect the same song from 0 with the 'from the AudioPlayer token' log line.
+<!-- SECTION:FINAL_SUMMARY:END -->

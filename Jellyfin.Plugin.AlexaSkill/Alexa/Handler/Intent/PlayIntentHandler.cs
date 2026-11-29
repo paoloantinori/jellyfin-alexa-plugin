@@ -20,7 +20,11 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 /// is NOT claimed here; ResumeIntentHandler owns it (Amazon documents the command
 /// as "start or resume playback", the resume ladder's semantics). PlayIntent is
 /// declared in no interaction model (JF-451), so this class's intent leg has no
-/// voice path to preserve.
+/// voice path to preserve. RETENTION REASON (the JF-983 final review): the class
+/// is production-unreachable but eight test files reference it (the
+/// EveryRegisteredHandler probe family and the dispatch/session/warming rosters
+/// pin the registration table's shape with it present); deleting it is a
+/// coordinated cleanup of those rosters, not a rider on this change.
 /// </summary>
 public class PlayIntentHandler : BaseHandler
 {

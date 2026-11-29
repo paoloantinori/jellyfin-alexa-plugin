@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-29 10:13'
+updated_date: '2026-11-29 11:54'
 labels:
   - nlu
   - routing
@@ -33,3 +34,9 @@ Filed from the 2026-11-29 device round RVH evidence (Flex screenless, it-IT, RVH
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-29 12:53 window (two full rounds, RVH + minix logs cross-checked): the steal ALSO covers BARE in-session music asks. 'suona rosanna' spoken at +5.5s inside an OPEN skill session (the NoIntent response held it open with reprompt, same sessionId, expiry +11s: corr b5dc510e/284d8555) was still claimed by native PlayRadioIntent as turn /0, twice. Today's tally: 7/7 'suona X' phrases stolen (morning one-shots wake-worded, in-window bare, in-window wake-worded), zero requests to the skill; the bare transport word 'ricomincia' at +6s in the pause window DID route to the session as StartOverIntent (corr 5c31392c). Working model: on it-IT screenless devices the native radio builtin claims music-ask phrases regardless of session state; the open-session window's routing value is real for TRANSPORT words and yes/no but not for music asks. The RVH turn counter does NOT attribute session traffic (the /0 'no' demonstrably reached our endpoint session-scoped): plugin logs are ground truth for session attribution, RVH for transcription/claim.
+<!-- SECTION:NOTES:END -->

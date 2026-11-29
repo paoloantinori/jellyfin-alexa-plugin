@@ -719,6 +719,23 @@ public abstract class BaseHandler
         => request is AudioPlayerRequest or SessionEndedRequest or SystemExceptionRequest or PlaybackControllerRequest;
 
     /// <summary>
+    /// JF-983: whether the request is a HARDWARE TAP command (the
+    /// PlaybackController family). The split from <see cref="IsEventRequest"/> is
+    /// about which contract applies: IsEventRequest governs the FAILURE-path
+    /// degrade (taps ARE in it: a failing tap answers the keep-alive like any
+    /// event), while this predicate names tap PROVENANCE for success-path
+    /// shaping (the silent flag-off pause, tapOrigin, the wire gate): a tap's
+    /// success response must CARRY its AudioPlayer directives, not the bare
+    /// keep-alive. The named predicate exists so the consumption sites read as
+    /// the one concept they are (the JF-708 fold-four-inline-copies precedent);
+    /// the per-handler CanHandle casts need the specific PlaybackRequestType and
+    /// stay hand-written.
+    /// </summary>
+    /// <param name="request">The incoming skill request.</param>
+    /// <returns>True when the request is a hardware tap command.</returns>
+    public static bool IsTapRequest(Request request) => request is PlaybackControllerRequest;
+
+    /// <summary>
     /// JF-983 (issue #48): enforce the documented PlaybackController tap-command
     /// response contract on a SUCCESS-path response, in place. Amazon's
     /// PlaybackController Interface Reference: "When responding to any
@@ -766,7 +783,8 @@ public abstract class BaseHandler
         // Directives before the shouldEndSession fix: the ResponseBody getter lets
         // an IEndSessionDirective (e.g. VideoApp.Launch) override the stored value,
         // so the false->true fix must read the store with non-AudioPlayer
-        // directives already gone.
+        // directives already gone. Directives is IList<IDirective>, so the
+        // Remove-list form below is the minimal correct shape (no List.RemoveAll).
         IDirective[] bannedDirectives = response.Response.Directives?
             .Where(d => !d.Type?.StartsWith("AudioPlayer.", System.StringComparison.Ordinal) == true)
             .ToArray() ?? Array.Empty<IDirective>();

@@ -136,7 +136,7 @@ public class RequestPipeline
         // so a fix firing here is a leg bug, logged as a Warning for triage. The
         // JF-299 AudioPlayer EVENT rules are untouched: this gate never runs for
         // AudioPlayerRequest.
-        if (requestContext.SkillRequest is PlaybackControllerRequest && requestContext.Response != null)
+        if (BaseHandler.IsTapRequest(requestContext.SkillRequest) && requestContext.Response != null)
         {
             IReadOnlyList<string> fixes = BaseHandler.ApplyPlaybackControllerResponseContract(requestContext.Response);
             if (fixes.Count > 0)

@@ -184,7 +184,7 @@ public class PauseIntentHandler : BaseHandler
         // commands) is meaningless for a button. The voice path keeps the flag
         // byte-identical. The RequestPipeline contract gate is the belt for every
         // other leg (e.g. the VideoApp-medium stopped line above).
-        bool isTapCommand = request is PlaybackControllerRequest;
+        bool isTapCommand = BaseHandler.IsTapRequest(request);
         string locale = GetLocale(request);
         var response = BuildPauseResponse(_config.PauseKeepsSession && !isTapCommand, locale);
 

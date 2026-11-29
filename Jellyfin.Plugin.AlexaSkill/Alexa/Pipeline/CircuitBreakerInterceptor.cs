@@ -41,7 +41,12 @@ public class CircuitBreakerInterceptor : IRequestInterceptor
         // and outputSpeech on an AudioPlayer event response is an INVALID_RESPONSE
         // ("Response may not contain an outputSpeech"). An open circuit during a
         // PlaybackStopped/Failed event would compound the original failure with one.
-        if (context.SkillRequest is LaunchRequest || BaseHandler.IsEventRequest(context.SkillRequest))
+        // JF-983 final review: hardware TAPS are NOT exempted (they must still get the
+        // breaker's fast fail instead of burning the Alexa window on doomed retries),
+        // but the short-circuit answer must be tap-compliant (the keep-alive, never a
+        // Tell), because this return path bypasses the RequestPipeline wire gate.
+        if (context.SkillRequest is LaunchRequest
+            || (BaseHandler.IsEventRequest(context.SkillRequest) && !BaseHandler.IsTapRequest(context.SkillRequest)))
         {
             return Task.FromResult(true);
         }
@@ -50,9 +55,10 @@ public class CircuitBreakerInterceptor : IRequestInterceptor
 
         if (!_circuitBreaker.IsRequestAllowed(serverUrl))
         {
-            _logger.LogWarning("Circuit breaker OPEN for {ServerUrl} — short-circuiting {RequestType}", serverUrl, context.RequestType);
-            string locale = BaseHandler.GetLocalePublic(context.SkillRequest);
-            context.Response = ResponseBuilder.Tell(ResponseStrings.Get("ServerUnavailable", locale));
+            _logger.LogWarning("Circuit breaker OPEN for {ServerUrl}: short-circuiting {RequestType}", serverUrl, context.RequestType);
+            context.Response = BaseHandler.DegradeForEventRequest(
+                context.SkillRequest,
+                () => ResponseBuilder.Tell(ResponseStrings.Get("ServerUnavailable", BaseHandler.GetLocalePublic(context.SkillRequest))));
             return Task.FromResult(false);
         }
 

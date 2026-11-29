@@ -71,5 +71,5 @@ public class PreviousIntentHandler : BaseHandler
             // answers with the silent Empty instead of the voice-phrased "use the
             // touchscreen" Tell, which is also the banned-on-taps outputSpeech
             // shape (the RequestPipeline contract gate is the belt).
-            tapOrigin: request is PlaybackControllerRequest));
+            tapOrigin: BaseHandler.IsTapRequest(request)));
 }
