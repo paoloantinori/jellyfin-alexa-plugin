@@ -1118,29 +1118,21 @@ internal static class MultiValueErDisambiguation
             return null;
         }
 
-        // JF-992 (Fable R5): a SINGLE retry hit must pass the JF-508 short-query
-        // full-coverage gate. The join is a MANUFACTURED query (the title words
-        // plus an absent artist's name), and the phonetic stage's 50% coverage
-        // admission lets a candidate in on the ARTIST WORD ALONE (the pinned
-        // shape: song "karma" + musician "bodom" admitting "Bodom After
-        // Midnight"). The sites cannot catch it themselves: every site tail
-        // serves a single candidate DIRECTLY, and HandleFuzzyMiss's JF-508 gate
-        // only guards the multi-candidate disambiguation shape. Requiring the
-        // joined tokens to be fully covered (KeywordMatcher.HasFullKeywordCoverage,
-        // the ONE definition the sites' auto-accepts use) makes the retry STRICTER
-        // than the no-musician leg it mirrors (that leg still direct-serves a
-        // single 50%-coverage phonetic hit for a query the user actually spoke):
-        // the accepted cost is that a single accent-drifted phonetic recovery
-        // whose spelling differs beyond diacritics ("cup" vs "Koop", phonetic
-        // equality is NOT coverage per the JF-526 doctrine) now degrades to the
-        // artist-not-found Tell, while a multi-hit list still flows to the site's
-        // ask, where the JF-508 gate sees the adopted joined query (pinned at all
-        // three sites). 3+ token joins stay ungated, the short-query boundary
-        // every JF-508 site carries (pinned). Residual, tracked as JF-993: a
-        // multi-hit list whose non-covering survivor stands alone after PlaySong's
-        // JF-921 playable filter collapses the list is still served directly
-        // there, the pre-existing post-filter single-serve shape every PlaySong
-        // source shares.
+        // JF-992 (Fable R5): a SINGLE retry hit must pass the JF-508 full-coverage
+        // gate, because the join is a MANUFACTURED query and every site tail serves
+        // a single candidate directly (HandleFuzzyMiss's gate guards only the
+        // multi shape). The full rationale lives on the retry's doc comment; here
+        // only the accepted trade and the boundaries: the retry is now STRICTER
+        // than the no-musician leg (a single accent-drifted phonetic recovery
+        // differing beyond diacritics degrades to the Tell: phonetic equality is
+        // NOT coverage, JF-526; and unlike BaseHandler's JF-508 sites there is
+        // NO FuzzyMatchBehavior.AutoPlay exemption here, a documented doctrine
+        // divergence: an AutoPlay user gets the Tell on a single partial retry
+        // hit while their multi-hit list still auto-plays through the ask);
+        // multi-hit lists flow to the sites' ask (whose gate sees the adopted
+        // joined query, pinned at all three sites); 3+ token joins stay ungated
+        // (the JF-508 short-query boundary, pinned). Residual: JF-993 (the
+        // post-filter collapse single-serve at PlaySong).
         if (scored.Count == 1
             && !KeywordMatcher.HasFullKeywordCoverage(keywordTokens, scored[0].Item.Name, locale))
         {
