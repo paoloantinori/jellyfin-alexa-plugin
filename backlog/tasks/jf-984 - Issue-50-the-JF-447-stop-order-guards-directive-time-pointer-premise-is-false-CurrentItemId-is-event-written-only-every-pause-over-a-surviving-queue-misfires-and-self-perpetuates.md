@@ -4,10 +4,10 @@ title: >-
   Issue #50: the JF-447 stop-order guard's directive-time pointer premise is
   false (CurrentItemId is event-written only): every pause over a surviving
   queue misfires and self-perpetuates
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-28 21:24'
-updated_date: '2026-11-29 14:04'
+updated_date: '2026-11-29 15:22'
 labels:
   - bug
   - playback
@@ -37,3 +37,15 @@ Filed from the issue #50 triage (2026-11-28, de-DE reporter on 1.2.0.0, code-con
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Worker: general-purpose (opus), commit 2f60889c on jf-984-guardpremise (worktree /tmp/wt-jf984 pending removal). Orchestrator simplify 4-angle clean (zero findings to apply: the DoD evidence is this transcript's 4-agent round). One flaky net10 roster failure on the first post-fix full run did not reproduce on two consecutive green runs.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Landed direction (i): the JF-447 guard's premise made TRUE. RecordLaunchCurrentItem (the codec-canonicalized MoveTo + SetCurrentItemPointer pair, persisting only when MoveTo fails) lands beside RecordLastPlayed at the BuildAudioPlayerResponse ReplaceAll chokepoint (every play path: single plays, NextIntent via ServeAdjacentQueueItem, APL taps, resume confirms), and CopySurvivingStores carries the pointer triple across SetQueue/CommitShuffledQueue resets (the code-review's dominant catch, verified across all six SetQueue callers with an index naming the just-launched item; the JF-693 LastPlayed precedent). The guard's contradiction check now reads directive-time truth, breaking the self-perpetuating misfire; the true-race protections stay green (the pre-existing pin byte-identical plus two launch-seam displaced-stop proofs through the real builder). The issue-#50 shapes pinned (single-title-over-surviving-queue pause and NextIntent advance: no misfire, pointer/position/ItemPositions all land). Two reviewer-noted asymmetries accepted and documented as ACCEPTED RESIDUALS (SetQueue no longer implicitly clears; the voice-pause plugin-store staleness bounded to one window with the server report carrying the truth). JF-619 interaction clarified by the altitude round: the fix REINFORCES the tie rule (equal launch stamps) but does NOT subsume it (Audio-branch-only chokepoint; the device-round close condition remains the task's gate). Review gates: worker /simplify (2 reuse fixes) + 8-angle code-review high (7 findings dispositioned and re-verified in code by the reviewer); orchestrator in-transcript simplify 4-angle clean across all angles (efficiency: microseconds per play; reuse: no shared primitives exist for the three writer shapes; simplification: clean; altitude: right with the JF-619 reinforcement finding). Combined suite 6562/6562 both TFMs (orchestrator run post-merge). Landed as merge c239daab + backlog commit 0e640d5d, pushed; deploy verified (md5 6242c238..., config intact, users 1).
+<!-- SECTION:FINAL_SUMMARY:END -->

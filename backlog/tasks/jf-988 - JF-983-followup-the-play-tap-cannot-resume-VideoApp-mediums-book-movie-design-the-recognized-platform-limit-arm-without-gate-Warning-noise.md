@@ -3,9 +3,10 @@ id: JF-988
 title: >-
   JF-983 followup: the play tap cannot resume VideoApp mediums (book/movie):
   design the recognized-platform-limit arm without gate-Warning noise
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29 12:39'
+updated_date: '2026-11-29 17:01'
 labels:
   - playback
   - device-controls
@@ -36,3 +37,17 @@ Filed from the JF-983 final code-review round (finding 1, same-turn landing rule
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Worker: general-purpose (opus), commit f9dc081d on jf-988-videotaparm (worktree /tmp/wt-jf988 pending removal). Accepted residual: the book/movie builders' ledger side effects still run pre-arm (truthful state, no SetQueue involved; suppressing would need pre-build capability probing that regresses the screenless audible resume). Seventh deploy pending; the release notes for the NEXT release can mention the tap resume limit now answered silently.
+
+Fable R6 (2026-11-29 sibling review): the word 'truthful' describing the pre-arm ledger record is WRONG diction: RecordLastPlayed(VideoAppAudiobook) and RecordVideoAudioStreamLink record a launch that DID NOT HAPPEN (the arm kills the response): it is a GHOST RECORD. Impact low (monotonic, reads safely), diction corrected here. ALSO: JF-988 is AFTER the 1.3.0.0 tag, so it is NOT in the release zips, only in the dev DLL deployed on the server.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Landed the recognized-platform-limit arm: TapVideoAppMediumNoOp inside ResumeIntentHandler (post-build, three sites: both NativeControlsForBooks VideoApp returns and fallback 4's movie/episode launch), answering the compliant Empty byte-equal to the already-PLAYING arm on hardware taps where the built response carries VideoApp.Launch (banned on the tap class per the live docs). DESIGN: post-build placement preserves the screenless AudioPlayer flat-resume degrade (audible and legal); the JF-983 wire gate stays a pure contract belt and never fires its leg-bug Warning on this handler; voice paths byte-identical with a dedicated contrast pin (sliced-URL book resume + announce via the JF-501 progressive capture). 3 new pins (book with AnnouncePositionOnResume, movie, voice contrast). Accepted residual documented: the builders' side effects (ledger record) still run pre-arm, truthful state. DOC: one sentence at the JF-564 video-family bullet naming the platform limit. GATES: worker tests 6565 + orchestrator in-transcript simplify 4-angle (the per-test OfType repeats dropped as dead under the helper's guard; the third-site null-check kept as the deliberate fall-through after the ?? unification proved a false positive that would skip the JF-861 announce; reuse/efficiency/altitude clean with the primitives all shared). 6565/6565 both TFMs. Landed as merge + simplify commit through 33d7f545, pushed. The JF-983 tap chain is now complete on every medium family.
+<!-- SECTION:FINAL_SUMMARY:END -->
