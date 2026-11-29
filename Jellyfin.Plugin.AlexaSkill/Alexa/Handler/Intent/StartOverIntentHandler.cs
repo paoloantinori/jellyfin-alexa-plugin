@@ -132,25 +132,9 @@ public class StartOverIntentHandler : BaseHandler
         // (the ItemKindLadder two-consumer precedent).
         if (item == null && StreamTokenCodec.TryGetItemId(context.AudioPlayer?.Token, out Guid tokenItemId))
         {
-            // JF-991 (the displacement leg, mirrored minimally from
-            // PlaybackLaunchBuilder.ResolveCurrentPlayingItem's displacement arm):
-            // VideoApp launches (books/movies) never touch context.AudioPlayer.Token,
-            // so a past AudioPlayer song's token persists on a screen device across a
-            // later VideoApp launch. When the device ledger's recorded route is a
-            // VideoApp family route AND its item id DIFFERS from the token, the token
-            // is the lagging echo of a displaced stream, and filling it here would
-            // restart the stale song instead of the VideoApp medium the ladder below
-            // resolves. The resolver additionally gates the verdict on the ledger
-            // item's kind classification; this leg keeps only the cheap route+id
-            // guards and falls through to the EXISTING ladder (the server-wide
-            // progress query, which answers the ledger item or the honest
-            // not-found), so no DTO/ledger-tail arm is dragged in. The route
-            // predicate is the ONE family membership helper
-            // (DeviceQueueManager.IsVideoAppRoute, JF-894): a null route (the
-            // pre-JF-568 legacy shape, music only ever AudioPlayer) and the plain
-            // Audio route both keep the token filling, so the live-validated JF-986
-            // Flex shape (song paused, bare "ricomincia", same song from 0) is
-            // byte-identical, as is the ordinary Audio-routed queue-advance shape.
+            // JF-991: the displacement leg (the full rationale lives on
+            // TokenTierWasDisplaced): a VideoApp launch displacing the token's
+            // stream declines the fill and lets the ladder below resolve.
             if (TokenTierWasDisplaced(context, tokenItemId, out string? ledgerItemId, out DeviceQueueManager.LaunchRoute? ledgerRoute))
             {
                 Logger.LogInformation(
@@ -300,16 +284,21 @@ public class StartOverIntentHandler : BaseHandler
     /// <summary>
     /// The JF-991 displacement predicate for the token fill above: does the device
     /// ledger record a VideoApp-family launch whose item id DIFFERS from the
-    /// token's? Mirrors the cheap data-in-hand guards of
-    /// PlaybackLaunchBuilder.ResolveCurrentPlayingItem's displacement arm
-    /// (lastPlayedId present, non-empty token already implied by the caller,
-    /// id mismatch, route not Audio) WITHOUT the resolver's ledger-item resolve
-    /// and kind classification (this leg falls through to the ladder instead of
-    /// returning the ledger item, so no DTO/ledger-tail arms are dragged). The
-    /// ledger read rides the same null contract the resolver's
-    /// ReadLastPlayedSnapshot defines once (deviceId present, the caller's
-    /// queueManager falling back to Plugin.Instance's), inlined here because the
-    /// helper is PlaybackLaunchBuilder-internal.
+    /// token's? VideoApp launches (books/movies) never touch
+    /// context.AudioPlayer.Token, so a past AudioPlayer song's token persists on
+    /// a screen device across a later VideoApp launch; the token is then the
+    /// lagging echo of a displaced stream. Mirrors the cheap data-in-hand guards
+    /// of PlaybackLaunchBuilder.ResolveCurrentPlayingItem's displacement arm
+    /// (lastPlayedId present, id mismatch, route not Audio) WITHOUT the
+    /// resolver's ledger-item resolve and kind classification (this leg falls
+    /// through to the ladder instead of returning the ledger item, so no
+    /// DTO/ledger-tail arms are dragged). The ledger read rides the ONE
+    /// ReadLastPlayingSnapshot null contract via the Launch collaborator
+    /// (RateItemIntentHandler's idiom). The route predicate is the ONE family
+    /// membership helper (DeviceQueueManager.IsVideoAppRoute, JF-894): a null
+    /// route (the pre-JF-568 legacy shape) and the plain Audio route both keep
+    /// the token filling, so the live-validated JF-986 Flex shape is
+    /// byte-identical.
     /// </summary>
     /// <param name="context">The Alexa context (the device id keys the ledger).</param>
     /// <param name="tokenItemId">The item id the AudioPlayer token names.</param>
@@ -322,13 +311,7 @@ public class StartOverIntentHandler : BaseHandler
         out string? ledgerItemId,
         out DeviceQueueManager.LaunchRoute? ledgerRoute)
     {
-        ledgerItemId = null;
-        ledgerRoute = null;
-        string? deviceId = context.System?.Device?.DeviceID;
-        DeviceQueueManager? ledgerManager = deviceId != null
-            ? _queueManager ?? Plugin.Instance?.DeviceQueueManager
-            : null;
-        (ledgerItemId, ledgerRoute, _) = ledgerManager?.GetLastPlayedSnapshot(deviceId!) ?? (null, null, null);
+        (ledgerItemId, ledgerRoute, _) = Launch.ReadLastPlayedSnapshot(context, _queueManager);
         return ledgerItemId != null
             && Guid.TryParse(ledgerItemId, out Guid ledgerGuid)
             && ledgerGuid != tokenItemId
