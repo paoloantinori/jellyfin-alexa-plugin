@@ -2219,6 +2219,34 @@ public class DeviceQueueManagerTests : IDisposable
         Assert.Equal(DeviceQueueManager.LaunchRoute.VideoApp, _manager.GetLastPlayedSnapshot("dev").Route);
     }
 
+    /// <summary>
+    /// JF-984 (code-review finding 1): the current-item pointer triple survives a
+    /// SetQueue reset, mirroring the JF-693 last-played carry. Every queue-building
+    /// caller SetQueues AFTER the launch builder (the JF-687 ordering), so a reset
+    /// that dropped the triple would null the directive-time pointer the launch
+    /// just wrote and re-open the JF-447 exposure on exactly those paths.
+    /// </summary>
+    [Fact]
+    public void SetQueue_CarriesCurrentItemPointerAcrossReset_JF984()
+    {
+        var launched = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        _manager.SetQueue("dev", new List<string> { other.ToString(), launched.ToString() }, 0);
+        _manager.RecordLaunchCurrentItem("dev", launched.ToString(), TimeSpan.FromSeconds(42).Ticks);
+        DeviceQueue before = _manager.GetOrCreateQueue("dev");
+        Assert.NotNull(before.CurrentItemWrittenAt);
+        DateTime stamp = before.CurrentItemWrittenAt!.Value;
+
+        // The queue-building tail: the reset that follows the launch (a third
+        // member so the replacement is a genuinely different list instance).
+        _manager.SetQueue("dev", new List<string> { other.ToString(), launched.ToString(), Guid.NewGuid().ToString() }, 1);
+
+        DeviceQueue after = _manager.GetOrCreateQueue("dev");
+        Assert.Equal(launched.ToString(), after.CurrentItemId);
+        Assert.Equal(TimeSpan.FromSeconds(42).Ticks, after.CurrentPositionTicks);
+        Assert.Equal(stamp, after.CurrentItemWrittenAt);
+    }
+
     // JF-619: the ONE device resume truth-source. The scenario that motivated it:
     // an AudioPlayer stop writes the queue pointer (X), a later VideoApp play writes
     // the last-played record (M); both resume entry points must name the SAME item.

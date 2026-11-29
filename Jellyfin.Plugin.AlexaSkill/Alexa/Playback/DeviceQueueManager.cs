@@ -363,6 +363,68 @@ public sealed class DeviceQueueManager : IDisposable
     }
 
     /// <summary>
+    /// JF-984 (issue #50): the directive-time current-item write the JF-447 stop-order
+    /// guard always assumed. The guard reads <see cref="DeviceQueue.CurrentItemId"/> as
+    /// "the item the newest AudioPlayer.Play directive named, written strictly before
+    /// the old stream's stop can arrive", but no launch path ever wrote it: the
+    /// pointer's only production writers were the stop handler's own GUARDED write
+    /// (blocked exactly when the guard fires), the near-track-end recovery pointer, and
+    /// a test seam, so after a queue reset every real pause over a surviving queue
+    /// contradicted the stale pointer, the guard fired, and it blocked the only
+    /// mid-track write that could repair it (self-perpetuating; the reporter's
+    /// every-pause misfire). This is the launch-side writer, called at the
+    /// <c>PlaybackLaunchBuilder.BuildAudioPlayerResponse</c> chokepoint for every
+    /// ReplaceAll directive issued through it (the same place the last-played ledger
+    /// is recorded, so a launch cannot record one item and point at another for any
+    /// codec-parseable id; an unparseable id records the ledger only, the pre-JF-984
+    /// shape, which no production caller passes; the sleep-timer re-issues build
+    /// their directives outside the chokepoint and replay the SAME item, so they
+    /// neither need this write nor get it). It moves the queue index
+    /// first when the item is queued (the MoveTo + pointer pair the stop handler and
+    /// ShuffleOff already use, keeping CurrentIndex from desyncing from
+    /// CurrentItemId for the index readers: Advance, LaunchRequest, FollowMe); a
+    /// non-queued item keeps the stop handler's shape (MoveTo silently fails, the
+    /// pointer still names the played item). The position is the stream's item-absolute
+    /// START (launch base + rate-scaled directive offset: 0 for a fresh play, the
+    /// resume point for a resume/atempo relaunch), so crash-resume and follow-me never
+    /// read the previous item's position under the new item's name. HONEST BOUNDS
+    /// (the GetLastPlayedSnapshot idiom): the lookup, move, and pointer assignment
+    /// are un-locked, so a concurrent ReplaceQueue can strand this write on an
+    /// orphaned queue object - the same caveat the stop handler's identical pair has
+    /// always carried; the queue-building callers' SetQueue carries the pointer triple
+    /// (CopySurvivingStores), so the post-launch reset does not lose it.
+    /// </summary>
+    /// <param name="deviceId">The Alexa device ID.</param>
+    /// <param name="itemId">The launched item ID in any GUID form (canonicalized to the dashed production pointer shape).</param>
+    /// <param name="positionTicks">The item-absolute position the launched stream starts at.</param>
+    public void RecordLaunchCurrentItem(string deviceId, string itemId, long positionTicks)
+    {
+        // Canonicalize through the shared codec (the stop handler stores the CLEAN
+        // parsed id; a composite-suffixed launch id here would park a pointer no
+        // reader compares equal and would never satisfy MoveTo's dashed membership).
+        if (!StreamTokenCodec.TryGetItemId(itemId, out Guid parsed))
+        {
+            return;
+        }
+
+        string cleanItemId = parsed.ToString();
+        DeviceQueue queue = GetOrCreateQueue(deviceId);
+        if (!MoveTo(deviceId, cleanItemId))
+        {
+            // Non-queued single plays: MoveTo neither moved nor scheduled, so this
+            // write's own mutation carries the persist duty (a successful MoveTo
+            // already scheduled one; the debounce serializes the post-pointer state).
+            SchedulePersistInternal(deviceId);
+        }
+
+        queue.SetCurrentItemPointer(cleanItemId, positionTicks);
+
+        _logger.LogDebug(
+            "Recorded launch current item for device {DeviceId}: item={ItemId}, startTicks={Ticks}",
+            deviceId, cleanItemId, positionTicks);
+    }
+
+    /// <summary>
     /// Gets the last-played item ID for a device without creating a queue entry.
     /// Read-side counterpart to <see cref="RecordLastPlayed"/>. Returns null if the
     /// device has no recorded play.
@@ -719,7 +781,9 @@ public sealed class DeviceQueueManager : IDisposable
 
     /// <summary>
     /// JF-619: the ONE device resume truth-source. The queue pointer
-    /// (<see cref="DeviceQueue.CurrentItemId"/>, written by AudioPlayer stop events) and
+    /// (<see cref="DeviceQueue.CurrentItemId"/>, written by AudioPlayer stop events and,
+    /// since JF-984, at the ReplaceAll launch chokepoint by
+    /// <see cref="RecordLaunchCurrentItem"/>) and
     /// the last-played record (<see cref="DeviceQueue.LastPlayedItemId"/>, written at
     /// launch time by <c>RecordLastPlayed</c>, video-inclusive) used to be read by
     /// DIFFERENT entry points (bare ResumeIntent vs the LaunchRequest offer), so one
@@ -1911,6 +1975,21 @@ public sealed class DeviceQueueManager : IDisposable
         // stop-event pointer on the displaced-stop shape.
         queue.LastPlayedWrittenAt = oldQueue?.LastPlayedWrittenAt;
 
+        // JF-984 (code-review finding 1): the CURRENT-ITEM POINTER triple survives
+        // too, by the same launch-fact argument as the last-played record. The
+        // directive-time RecordLaunchCurrentItem write lands inside the launch
+        // builder, and the JF-687 ordering has every queue-building caller SetQueue
+        // AFTER that builder, so a reset that dropped the triple would null the
+        // pointer the directive just advanced on these very paths - re-opening the
+        // JF-447 exposure (the displaced old stream's stop finds no pointer to
+        // contradict) that the write exists to close. The stamp rides with the id
+        // (the JF-693 tie-rule argument verbatim); the position rides with the pair
+        // because ResumeIntent/FollowMe read (CurrentItemId, CurrentPositionTicks)
+        // as one signal.
+        queue.CurrentItemId = oldQueue?.CurrentItemId;
+        queue.CurrentPositionTicks = oldQueue?.CurrentPositionTicks ?? 0;
+        queue.CurrentItemWrittenAt = oldQueue?.CurrentItemWrittenAt;
+
     }
 
     /// <summary>
@@ -2051,7 +2130,9 @@ public sealed class DeviceQueueManager : IDisposable
     /// point is at or before it); the playback-position pointers
     /// (<see cref="DeviceQueue.CurrentItemId"/> and
     /// <see cref="DeviceQueue.CurrentPositionTicks"/>) are owned by the playback
-    /// event writers and are deliberately untouched.
+    /// event writers and the directive-time launch writer
+    /// (<see cref="RecordLaunchCurrentItem"/>, JF-984) and are deliberately
+    /// untouched here.
     /// SHUFFLE COHERENCE: on a shuffled queue the insert lands in the physical
     /// (shuffled) <see cref="DeviceQueue.ItemIds"/> order, which is what plays;
     /// when a pre-shuffle snapshot exists the item is also appended to

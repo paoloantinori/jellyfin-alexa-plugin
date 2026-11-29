@@ -67,7 +67,8 @@ public sealed class DeviceQueue
     /// persisted before JF-619: the resolver treats unknown stamps as the legacy
     /// tie (the audio-biased queue pointer wins), so old files behave unchanged.
     /// Written exclusively through <see cref="SetCurrentItemPointer"/> (the stop and
-    /// nearly-finished event handlers, RecordNowPlaying), never by hand.
+    /// nearly-finished event handlers, RecordNowPlaying, and the launch-time
+    /// RecordLaunchCurrentItem writer since JF-984), never by hand.
     /// </summary>
     public DateTime? CurrentItemWrittenAt { get; set; }
 
