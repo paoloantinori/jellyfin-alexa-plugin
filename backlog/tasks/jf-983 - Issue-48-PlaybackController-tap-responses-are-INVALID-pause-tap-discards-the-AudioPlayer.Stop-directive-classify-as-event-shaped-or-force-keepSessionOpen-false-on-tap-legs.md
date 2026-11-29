@@ -7,6 +7,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-28 21:23'
+updated_date: '2026-11-29 08:17'
 labels:
   - bug
   - playback
@@ -36,3 +37,9 @@ Filed from the issue #48 triage (2026-11-28, es-US reporter on 1.2.0.0 Jellyfin 
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-28 23:29 Rome reporter follow-up (comment 7246766277): the workaround (PauseKeepsSession off) CONFIRMED effective on hardware (reporter: "It effectively solves the pause."). The intermittent resume-tap failure recurred once then stopped, with "no error in the console; it just didn't play anything after successfully registering the request": consistent with the already-PLAYING Empty() arm hypothesis (after a FAILED pause tap the stream keeps playing, so the resume tap lands on the no-op branch: empty response, no directive, no error; once the pause tap works, resume works). The reporter enabled the now-playing announcement but cannot trigger it on a Dot; no further log available unless it recurs. Fold the Empty()-on-PlaybackController shape into the fix sweep: an empty response on that request class is at minimum a silent no-op (the tap does nothing), possibly invalid like its siblings.
+<!-- SECTION:NOTES:END -->

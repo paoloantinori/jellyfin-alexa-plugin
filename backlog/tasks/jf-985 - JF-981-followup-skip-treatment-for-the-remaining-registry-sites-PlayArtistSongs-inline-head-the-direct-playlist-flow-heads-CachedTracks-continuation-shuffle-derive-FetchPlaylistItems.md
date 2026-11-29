@@ -4,9 +4,10 @@ title: >-
   JF-981 followup: skip treatment for the remaining registry sites
   (PlayArtistSongs inline head, the direct playlist flow heads + CachedTracks
   continuation + shuffle derive, FetchPlaylistItems)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-28 22:20'
+updated_date: '2026-11-29 07:13'
 labels:
   - playback
   - hardening

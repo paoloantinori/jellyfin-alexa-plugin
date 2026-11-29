@@ -4,10 +4,10 @@ title: >-
   JF-980 followup: designed skip treatment for the coupled seams
   (AlbumPlayService album launch with continuation/re-page, CrossMediaFallback
   artist songs) + optional recovery-parity pass
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-28 20:57'
-updated_date: '2026-11-28 21:08'
+updated_date: '2026-11-29 08:17'
 labels:
   - playback
   - hardening
@@ -39,3 +39,15 @@ Filed from the JF-980 round (same-turn landing rule): two same-shape seams still
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Worker: general-purpose (opus) in /tmp/wt-jf981, branch jf-981-coupledseams, commit 9cff5acf (worktree removed after merge). The design-first mandate paid: the raw-space discipline is the task's real deliverable and survived review. Third batched redeploy verified 2026-11-28 late evening.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Landed the coupled-seam skip treatment under the raw-space index discipline: every COUNT/OFFSET/TOTAL reaching the QueueContinuationStore or a DB query stays in RAW database space; every LIST reaching a queue, launch, resume decision, or runtime-prefix walk is the filtered playable view (CopyPlayableAudioLaunchItems). Blocked rows keep their DB slot, so no offset ever shifts and no continuation page re-serves or skips a row (the filter-at-source alternative was rejected with the reason: the store's StartIndex is consumed as a DB offset, and filtered-space offsets would address wrong rows without unpaged head fetches that would kill the JF-797 progressive fast start). Album seam: head filter with page-by-page advance on all-blocked first pages (the code-review round's F1/F2 head-asymmetry fix), deep-resume re-page through the PlayableRowsWithRawIndexes bridge keeping RAW indices on both legs (UserData + seek-mode tracker), continuation triple in raw space via the new MoreRawRowsRemain. Artist seam: playable copy feeds sort/shuffle/queue/launch, raw StartIndex/SortOrder seed. Continuation tails loop past all-blocked batches (bounded by the empty-raw-batch exit; two accepted costs documented at the site: uncapped per-batch queries beat silent truncation, and the terminal batch rides the literally-true zero-page WARN). Playlist/audiobook arms deliberately untouched (registry-recorded exclusions). 15 new coupling facts (no-resurface, no-shift with exact queue ids, deep-resume raw-index with blocked rows before and inside the window, blocked-progress never lands, all-playable no-op byte-identical). Recovery-parity pass NOT done, reason tracked (no shared seam; skipped legs re-derive titles the primary arm already matched). Review gates run in-worker; orchestrator verified the two accepted costs at the code and re-ran the 6511/6511 suite. Landed as merge + doc commit 16a4646f (worker commit 9cff5acf), pushed. JF-985 filed same-turn (PlayArtistSongs inline head, direct playlist flow heads + CachedTracks + shuffle derive, FetchPlaylistItems).
+<!-- SECTION:FINAL_SUMMARY:END -->
