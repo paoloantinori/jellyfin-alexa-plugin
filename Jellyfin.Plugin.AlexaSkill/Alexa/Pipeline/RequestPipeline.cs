@@ -125,6 +125,29 @@ public class RequestPipeline
             }
         }
 
+        // JF-983 (issue #48): the final wire gate for hardware tap commands. A
+        // PlaybackController response may carry ONLY AudioPlayer directives and no
+        // outputSpeech/card/reprompt (Amazon's PlaybackController Interface
+        // Reference), and Amazon rejects the WHOLE response for a violation,
+        // discarding its directives: the reporter's pause tap sent
+        // AudioPlayer.Stop and did nothing because the JF-482 open-session speech
+        // rode along. Runs after the interceptor loop so interceptor-added
+        // mutations are covered too; the tap legs fix their shape at the source,
+        // so a fix firing here is a leg bug, logged as a Warning for triage. The
+        // JF-299 AudioPlayer EVENT rules are untouched: this gate never runs for
+        // AudioPlayerRequest.
+        if (requestContext.SkillRequest is PlaybackControllerRequest && requestContext.Response != null)
+        {
+            IReadOnlyList<string> fixes = BaseHandler.ApplyPlaybackControllerResponseContract(requestContext.Response);
+            if (fixes.Count > 0)
+            {
+                _logger.LogWarning(
+                    "PlaybackController tap response sanitized to the documented contract corr={CorrelationId}: {Fixes} (the handler leg should produce this shape at the source)",
+                    requestContext.CorrelationId,
+                    string.Join("; ", fixes));
+            }
+        }
+
         return requestContext.Response ?? ResponseBuilder.Empty();
     }
 }

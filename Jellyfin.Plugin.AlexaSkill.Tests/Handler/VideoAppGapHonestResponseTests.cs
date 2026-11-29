@@ -169,6 +169,115 @@ public class VideoAppGapHonestResponseTests : PluginTestBase, IDisposable
         TestHelpers.AssertNoAudioPlayDirective(response);
     }
 
+    // === JF-983 (issue #48): the hardware Next/Previous TAP legs ===
+    // A PlaybackController tap is tap-origin (the JF-582 rule the APL screen taps
+    // already follow): the VideoApp-medium refusal answers with the SILENT Empty
+    // instead of the voice-phrased "use the touchscreen" Tell, which on the tap
+    // class is also the banned outputSpeech shape (Amazon's PlaybackController
+    // contract; the RequestPipeline contract gate is the belt). The Empty shape
+    // itself (ShouldEndSession=true, no speech, no directives) is compliant.
+
+    private static PlaybackControllerRequest CreateNextTap()
+        => new() { Type = "PlaybackController.NextCommandIssued", Locale = "en-US" };
+
+    private static PlaybackControllerRequest CreatePreviousTap()
+        => new() { Type = "PlaybackController.PreviousCommandIssued", Locale = "en-US" };
+
+    [Fact]
+    public async Task NextTap_DuringVideo_AnswersSilentEmpty_NotVoiceTell()
+    {
+        var song1 = Song("Stale Track One");
+        var movie = Movie("Current Movie");
+
+        string deviceId = "jf983-next-tap-video";
+        DeviceQueueManager ledger = CreateLedger(deviceId, movie, song1);
+        var handler = CreateNextHandler(ledger);
+
+        var response = await handler.HandleAsync(
+            CreateNextTap(),
+            TestHelpers.CreateContextWithToken(song1.Id.ToString(), deviceId),
+            TestHelpers.CreateTestUser(),
+            CreateSession(song1),
+            CancellationToken.None);
+
+        // No outputSpeech (the contract), no play directive (the JF-564 stale-queue
+        // guard), session ended (never false).
+        Assert.Null(response.Response.OutputSpeech);
+        Assert.True(response.Response.ShouldEndSession);
+        Assert.Empty(response.Response.Directives);
+    }
+
+    [Fact]
+    public async Task PreviousTap_DuringVideo_AnswersSilentEmpty_NotVoiceTell()
+    {
+        var song1 = Song("Stale Track One");
+        var movie = Movie("Current Movie");
+
+        string deviceId = "jf983-prev-tap-video";
+        DeviceQueueManager ledger = CreateLedger(deviceId, movie, song1);
+        var handler = CreatePreviousHandler(ledger);
+
+        var response = await handler.HandleAsync(
+            CreatePreviousTap(),
+            TestHelpers.CreateContextWithToken(song1.Id.ToString(), deviceId),
+            TestHelpers.CreateTestUser(),
+            CreateSession(song1),
+            CancellationToken.None);
+
+        Assert.Null(response.Response.OutputSpeech);
+        Assert.True(response.Response.ShouldEndSession);
+        Assert.Empty(response.Response.Directives);
+    }
+
+    [Fact]
+    public async Task NextTap_EmptyQueue_AnswersCompliantEmpty()
+    {
+        // The empty-queue arm (no now-playing item, nothing queued): the silent
+        // Empty, compliant on the tap class. An empty device ledger classifies
+        // Unknown, keeping the music semantics.
+        var handler = CreateNextHandler(TestHelpers.CreateDeviceQueueManager("jf983-next-tap-empty"));
+
+        var response = await handler.HandleAsync(
+            CreateNextTap(),
+            TestHelpers.CreateTestContext("jf983-next-tap-empty"),
+            TestHelpers.CreateTestUser(),
+            CreateSession(),
+            CancellationToken.None);
+
+        Assert.Null(response.Response.OutputSpeech);
+        Assert.True(response.Response.ShouldEndSession);
+        Assert.Empty(response.Response.Directives);
+    }
+
+    [Fact]
+    public async Task NextTap_WithQueue_ServesAudioPlayerPlay()
+    {
+        // The working leg: a music queue with an adjacent item answers the tap with
+        // the AudioPlayer.Play directive (the one directive family the tap contract
+        // allows), session ended, silent. No ledger entry: an empty last-played
+        // ledger classifies Unknown, keeping the music semantics.
+        var song1 = Song("Tap Track One");
+        var song2 = Song("Tap Track Two");
+
+        string deviceId = "jf983-next-tap-queue";
+        DeviceQueueManager queueManager = TestHelpers.CreateDeviceQueueManager(deviceId);
+        _fx.LibraryManager.Setup(x => x.GetItemById(song1.Id)).Returns(song1);
+        _fx.LibraryManager.Setup(x => x.GetItemById(song2.Id)).Returns(song2);
+        var handler = CreateNextHandler(queueManager);
+
+        var response = await handler.HandleAsync(
+            CreateNextTap(),
+            TestHelpers.CreateContextWithToken(song1.Id.ToString(), deviceId),
+            TestHelpers.CreateTestUser(),
+            CreateSession(song1, song2),
+            CancellationToken.None);
+
+        var directive = Assert.Single(response.Response.Directives.OfType<AudioPlayerPlayDirective>());
+        Assert.Equal(song2.Id.ToString(), directive.AudioItem.Stream.Token);
+        Assert.True(response.Response.ShouldEndSession);
+        Assert.Null(response.Response.OutputSpeech);
+    }
+
     [Fact]
     public async Task Next_DuringVideo_ItalianLocale_UsesItalianString()
     {

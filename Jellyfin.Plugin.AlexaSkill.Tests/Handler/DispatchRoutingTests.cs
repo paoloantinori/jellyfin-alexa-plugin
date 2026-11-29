@@ -324,12 +324,16 @@ public class DispatchRoutingTests : PluginTestBase
             ModelIntents.Select(m => m.IntentName),
             StringComparer.Ordinal);
 
-        // The one documented exception: PlayIntent's handler stays reachable via the
-        // hardware PlaybackController Play button, but the intent NAME is declared in
-        // no model (JF-451). SetReminderIntent is declared in all 17 models since
-        // JF-451; AMAZON.RepeatIntent returned in JF-562 (restart-current-track
-        // semantics, replacing the JF-451-deleted now-playing variant) and is
-        // declared in all 17 models again.
+        // The one documented exception: PlayIntent's intent NAME is declared in no
+        // model (JF-451), and since JF-983 the handler no longer claims the
+        // hardware Play button either (ResumeIntentHandler owns the tap), so the
+        // handler is production-unreachable; it is kept as the JF-451-era intent
+        // leg and still fires for the constructed intent probe in
+        // EveryRegisteredHandler_FiresForAtLeastOneProbeRequest. SetReminderIntent
+        // is declared in all 17 models since JF-451; AMAZON.RepeatIntent returned
+        // in JF-562 (restart-current-track semantics, replacing the
+        // JF-451-deleted now-playing variant) and is declared in all 17 models
+        // again.
         var notInModelAllowlist = new HashSet<string>(
             new[] { "PlayIntent" }, StringComparer.Ordinal);
 
@@ -432,22 +436,29 @@ public class DispatchRoutingTests : PluginTestBase
         Assert.False(decision.ForceRouted);
     }
 
-    // The one documented CanHandle tie: the hardware PlaybackController Play button is
-    // claimed by BOTH PlayIntentHandler and ResumeIntentHandler. Alphabetical
-    // registration order makes PlayIntentHandler win; renaming either class flips the
-    // winner, which this test forces into conscious review.
+    // The former CanHandle tie, resolved by JF-983 (issue #48): the hardware
+    // PlaybackController Play button used to be claimed by BOTH PlayIntentHandler
+    // and ResumeIntentHandler, with alphabetical registration making
+    // PlayIntentHandler win; its Enqueue-the-current-item / Empty arms made the
+    // tap an intermittent silent no-op after a pause. Amazon documents
+    // PlayCommandIssued as "sent when the user uses (play) to start or resume
+    // playback", which is the resume ladder ResumeIntentHandler owns, so
+    // PlayIntentHandler's tap claim was REMOVED and ResumeIntentHandler is the
+    // sole claimer. This pin holds the new ownership; re-adding a second claimer
+    // reintroduces an alphabetical coin flip, which this test forces into
+    // conscious review.
     [Fact]
-    public void HardwarePlayButton_RoutesToPlayIntentHandler_DespiteResumeTie()
+    public void HardwarePlayButton_RoutesToResumeIntentHandler_SoleClaimer()
     {
         using var harness = new DispatchHarness();
         PlaybackControllerRequest request = TestHelpers.CreatePlayCommand();
 
         List<BaseHandler> claimers = harness.Handlers.Where(h => h.CanHandle(request)).ToList();
-        Assert.Contains(claimers, h => h is PlayIntentHandler);
-        Assert.Contains(claimers, h => h is ResumeIntentHandler);
+        Assert.Single(claimers);
+        Assert.IsType<ResumeIntentHandler>(claimers[0]);
 
         RoutingDecision decision = harness.Select(DispatchHarness.CreateSkillRequest(request));
-        Assert.IsType<PlayIntentHandler>(decision.Handler);
+        Assert.IsType<ResumeIntentHandler>(decision.Handler);
         Assert.False(decision.ForceRouted);
     }
 
@@ -587,7 +598,7 @@ public class DispatchRoutingTests : PluginTestBase
             probes.Add(new AudioPlayerRequest { Type = audioType });
         }
 
-        // PlaybackController hardware Play button (the tie case).
+        // PlaybackController hardware Play button (the JF-983 sole-claimer case).
         probes.Add(TestHelpers.CreatePlayCommand());
 
         // ProactiveSubscriptionChanged → ProactiveSubscriptionChangedHandler.

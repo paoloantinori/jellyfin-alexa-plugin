@@ -65,5 +65,11 @@ public class PreviousIntentHandler : BaseHandler
             user,
             GetLocale(request),
             ProgressReporter.AdjacentQueueDirection.Previous,
-            "PreviousIntent"));
+            "PreviousIntent",
+            // JF-983 (issue #48): a hardware PREVIOUS tap is tap-origin (the
+            // JF-582 rule for the APL screen taps): the VideoApp-medium refusal
+            // answers with the silent Empty instead of the voice-phrased "use the
+            // touchscreen" Tell, which is also the banned-on-taps outputSpeech
+            // shape (the RequestPipeline contract gate is the belt).
+            tapOrigin: request is PlaybackControllerRequest));
 }

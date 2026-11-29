@@ -16,6 +16,11 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 
 /// <summary>
 /// Handler for PlayIntent intents and play directive.
+/// JF-983 (issue #48): the hardware Play tap (PlaybackController.PlayCommandIssued)
+/// is NOT claimed here; ResumeIntentHandler owns it (Amazon documents the command
+/// as "start or resume playback", the resume ladder's semantics). PlayIntent is
+/// declared in no interaction model (JF-451), so this class's intent leg has no
+/// voice path to preserve.
 /// </summary>
 public class PlayIntentHandler : BaseHandler
 {
@@ -36,10 +41,17 @@ public class PlayIntentHandler : BaseHandler
     /// <inheritdoc/>
     public override bool CanHandle(Request request)
     {
+        // JF-983 (issue #48): the hardware Play TAP is NO LONGER claimed here.
+        // Amazon documents PlayCommandIssued as "sent when the user uses (play) to
+        // start or resume playback", which is the resume ladder
+        // ResumeIntentHandler owns (context token, session, device queue, server
+        // progress, with positions); this handler's arms (Enqueue the now-playing
+        // item from offset 0, or Empty when the session is cleared) are both wrong
+        // for a button and made the reporter's play tap an intermittent silent
+        // no-op. ResumeIntentHandler is the sole claimer now; its intent leg
+        // (AMAZON.ResumeIntent, voice) is unchanged.
         IntentRequest? intentRequest = request as IntentRequest;
-        PlaybackControllerRequest? playbackControllerRequest = request as PlaybackControllerRequest;
-        return (intentRequest != null && string.Equals(intentRequest.Intent.Name, IntentNames.Play, System.StringComparison.Ordinal)) ||
-            (playbackControllerRequest != null && playbackControllerRequest.PlaybackRequestType is PlaybackControllerRequestType.Play);
+        return intentRequest != null && string.Equals(intentRequest.Intent.Name, IntentNames.Play, System.StringComparison.Ordinal);
     }
 
     /// <summary>

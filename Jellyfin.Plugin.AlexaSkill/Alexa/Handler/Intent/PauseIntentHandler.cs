@@ -24,6 +24,11 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 /// speaks a minimal pause word plus a reprompt, JF-488: the silent open session
 /// was closed by the platform with EXCEEDED_MAX_REPROMPTS). Alexa routes
 /// resume to AMAZON.ResumeIntent automatically when audio was recently stopped.
+/// JF-983 (issue #48): the hardware pause TAP always gets the flag-off shape
+/// (silent, session ended): Amazon's PlaybackController contract rejects
+/// outputSpeech and shouldEndSession=false on that request class and discards the
+/// whole response including the AudioPlayer.Stop directive, and the JF-482
+/// open-session rationale is follow-up VOICE commands, meaningless for a button.
 /// JF-564: during a VideoApp-family medium (video, live TV, a NativeControlsForBooks
 /// audiobook) pause and CANCEL cannot be honored as a PAUSE at all (there is no
 /// VideoApp.Stop and no pause directive), so instead of the silent no-op stop those
@@ -171,14 +176,25 @@ public class PauseIntentHandler : BaseHandler
         // rationale (minimal speech + reprompt shape) is owned by the
         // BuildPauseResponse doc in BaseHandler. Audio stops in both modes; the
         // optional position card below is unaffected by the flag.
+        // JF-983 (issue #48): the hardware PAUSE TAP gets the flag-off shape at the
+        // source. Amazon's PlaybackController contract rejects outputSpeech AND
+        // shouldEndSession=false on that request class, discarding the whole
+        // response including the AudioPlayer.Stop directive, so a flag-on tap did
+        // nothing; the JF-482 open-session rationale (bare follow-up VOICE
+        // commands) is meaningless for a button. The voice path keeps the flag
+        // byte-identical. The RequestPipeline contract gate is the belt for every
+        // other leg (e.g. the VideoApp-medium stopped line above).
+        bool isTapCommand = request is PlaybackControllerRequest;
         string locale = GetLocale(request);
-        var response = BuildPauseResponse(_config.PauseKeepsSession, locale);
+        var response = BuildPauseResponse(_config.PauseKeepsSession && !isTapCommand, locale);
 
         bool seekEnabled = Plugin.Instance?.Configuration?.SeekEnabled == true;
         bool announcePosition = Plugin.Instance?.Configuration?.PauseAnnouncePosition == true;
         bool hasNowPlaying = session?.FullNowPlayingItem != null;
 
-        if (seekEnabled && announcePosition && hasNowPlaying)
+        // The position card is another banned standard property on the tap class,
+        // so it is voice-only too (JF-983).
+        if (!isTapCommand && seekEnabled && announcePosition && hasNowPlaying)
         {
             string positionText = ResumeMath.BuildPositionDisplay(session!, locale);
             if (!string.IsNullOrEmpty(positionText))

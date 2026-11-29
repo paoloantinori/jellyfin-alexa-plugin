@@ -739,6 +739,80 @@ public class PauseResumeStateTests : PluginTestBase, IDisposable
         Assert.False(handler.CanHandle(request!));
     }
 
+    // ---- JF-983 (issue #48): the hardware Play tap runs the resume ladder ----
+    // The tap is ResumeIntentHandler's to serve (Amazon documents
+    // PlayCommandIssued as "start or resume playback"; PlayIntentHandler formerly
+    // won the alphabetical tie and its Enqueue/Empty arms made the tap an
+    // intermittent silent no-op after a pause). These pins hold the tap legs of
+    // the ladder: the compliant no-op when audio already plays, and the
+    // cleared-session device-queue fallback (the reporter's failure shape).
+
+    [Fact]
+    public async Task PlayTap_AlreadyPlaying_CompliantNoOp()
+    {
+        // The former suspect arm (ResumeIntentHandler's ResponseBuilder.Empty on
+        // an already-PLAYING context): on the tap class this is the CORRECT
+        // behavior (audio is playing, the button has nothing to do) and the shape
+        // is compliant (ShouldEndSession=true, no speech, no card, no directives).
+        var handler = new ResumeIntentHandler(
+            _fx.SessionManager.Object, _fx.Config, _fx.LoggerFactory,
+            _fx.LibraryManager.Object, _fx.UserManager.Object, _fx.UserDataManager.Object,
+            _queueManager);
+
+        var context = CreateContext(audioPlayerToken: TestItemId, audioPlayerOffset: 10000);
+        context.AudioPlayer!.PlayerActivity = "PLAYING";
+
+        var response = await handler.HandleAsync(
+            TestHelpers.CreatePlayCommand(),
+            context,
+            TestHelpers.CreateTestUser(),
+            CreateSessionWithNowPlaying(TestItemId),
+            CancellationToken.None);
+
+        Assert.Null(response.Response.OutputSpeech);
+        Assert.Null(response.Response.Card);
+        Assert.Null(response.Response.Reprompt);
+        Assert.NotEqual(false, response.Response.ShouldEndSession);
+        Assert.Empty(response.Response.Directives);
+    }
+
+    [Fact]
+    public async Task PlayTap_ClearedSession_ResumesFromDeviceQueue()
+    {
+        // The reporter's intermittent failure shape: audio was stopped (a working
+        // pause), so the context token AND the session now-playing item are gone.
+        // Pre-JF-983 the tap routed to PlayIntentHandler, whose Empty arm did
+        // nothing; the resume ladder's device-queue fallback serves the stopped
+        // item at its recorded position.
+        var queue = _queueManager.GetOrCreateQueue(DeviceId);
+        queue.CurrentItemId = TestItemId;
+        queue.CurrentPositionTicks = TimeSpan.FromMilliseconds(14763).Ticks;
+        SeedTestItemInLibrary();
+
+        var handler = new ResumeIntentHandler(
+            _fx.SessionManager.Object, _fx.Config, _fx.LoggerFactory,
+            _fx.LibraryManager.Object, _fx.UserManager.Object, _fx.UserDataManager.Object,
+            _queueManager);
+
+        var context = CreateContext();
+        var session = TestHelpers.CreateTestSession(_fx.SessionManager.Object, _fx.LoggerFactory);
+        session.PlayState = new PlayerStateInfo();
+
+        var response = await handler.HandleAsync(
+            TestHelpers.CreatePlayCommand(),
+            context,
+            TestHelpers.CreateTestUser(),
+            session,
+            CancellationToken.None);
+
+        var directive = Assert.Single(response.Response.Directives.OfType<AudioPlayerPlayDirective>());
+        Assert.Equal(TestItemId, directive.AudioItem.Stream.Token);
+        Assert.Equal(14763, directive.AudioItem.Stream.OffsetInMilliseconds);
+        // The tap-class contract: session ended (never false), no speech.
+        Assert.True(response.Response.ShouldEndSession);
+        Assert.Null(response.Response.OutputSpeech);
+    }
+
     // ---- DeviceQueue persistence ----
 
     [Fact]

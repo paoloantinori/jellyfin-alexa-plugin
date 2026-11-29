@@ -22,13 +22,13 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Exceptions;
 /// unreachable on event requests today (the warming gates and index choke points
 /// sit on intent paths), but the next event-path index call would otherwise
 /// reproduce exactly the latent invalid Tell the token refusal already guards
-/// against. DELIBERATE CLASSIFICATION (the JF-699 gate-marker note, restated where
-/// the one decision now lives): the event test
-/// (<see cref="Handler.BaseHandler.IsEventRequest"/>) does NOT classify
-/// PlaybackController CommandIssued taps, so a refused tap-routed launch answers a
-/// speech Tell on that request class, the same response shape the happy path
-/// already produces there (no recorded incident); revisit only if Amazon documents
-/// the no-outputSpeech rule for it.
+/// against. CLASSIFICATION CLOSED (JF-983, issue #48): the event test
+/// (<see cref="Handler.BaseHandler.IsEventRequest"/>) now DOES classify
+/// PlaybackController CommandIssued taps (Amazon's PlaybackController Interface
+/// Reference documents the no-outputSpeech/no-card/no-reprompt rule for the whole
+/// class, and the reporter's hardware error text added the shouldEndSession
+/// clause), so a refused tap-routed launch answers the speechless keep-alive like
+/// every other event class.
 /// </summary>
 public abstract class SkillRefusalException : Exception
 {
