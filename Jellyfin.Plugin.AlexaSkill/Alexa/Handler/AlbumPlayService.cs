@@ -1430,7 +1430,9 @@ public sealed class AlbumPlayService
             // with the JF-699 SetQueue-after-build reorder on the ordered arm; the
             // builder's OWN mid-build writes (last-played ledger, launch scope,
             // and the JF-984 current-item pointer triple) are carried by
-            // CopySurvivingStores. A lock belongs on
+            // CopySurvivingStores (the pointer triple excepted when the launch
+            // delegated to VideoApp, whose reset drops it by design: that launch
+            // writes no pointer, JF-990). A lock belongs on
             // DeviceQueueManager.ReplaceQueue (extracted in this same change) if
             // the shape ever bites live. The launch-scope side of this same window
             // is covered by the JF-723 guard in TrimLaunchBaseIfNeeded (the fresh

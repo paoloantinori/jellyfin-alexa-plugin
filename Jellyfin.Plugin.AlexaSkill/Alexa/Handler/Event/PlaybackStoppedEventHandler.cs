@@ -160,7 +160,9 @@ public class PlaybackStoppedEventHandler : BaseHandler
         // chokepoint (every ReplaceAll directive issued THROUGH that chokepoint
         // advances the pointer, single plays and skips included, and the
         // queue-building callers' post-launch SetQueue carries the pointer across
-        // the reset; the sleep-timer re-issues build their directives outside it but
+        // the reset (the VideoApp-routed queue launches excepted: their resets drop
+        // the triple, because a VideoApp launch writes no pointer, JF-990); the
+        // sleep-timer re-issues build their directives outside it but
         // replay the SAME item, so they neither trip this guard nor repair a stale
         // pointer). A pointer naming the stopped item itself (the ordinary
         // post-launch pause) never fires, and a single play of a non-queued item

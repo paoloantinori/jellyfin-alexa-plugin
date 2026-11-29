@@ -392,7 +392,9 @@ public sealed class DeviceQueueManager : IDisposable
     /// are un-locked, so a concurrent ReplaceQueue can strand this write on an
     /// orphaned queue object - the same caveat the stop handler's identical pair has
     /// always carried; the queue-building callers' SetQueue carries the pointer triple
-    /// (CopySurvivingStores), so the post-launch reset does not lose it.
+    /// (CopySurvivingStores), so the post-launch reset does not lose it (EXCEPT the
+    /// VideoApp-routed queue launches, whose resets drop the triple by design: those
+    /// launches write no pointer, JF-990 in CopySurvivingStores).
     /// </summary>
     /// <param name="deviceId">The Alexa device ID.</param>
     /// <param name="itemId">The launched item ID in any GUID form (canonicalized to the dashed production pointer shape).</param>
@@ -1985,11 +1987,65 @@ public sealed class DeviceQueueManager : IDisposable
         // contradict) that the write exists to close. The stamp rides with the id
         // (the JF-693 tie-rule argument verbatim); the position rides with the pair
         // because ResumeIntent/FollowMe read (CurrentItemId, CurrentPositionTicks)
-        // as one signal.
-        queue.CurrentItemId = oldQueue?.CurrentItemId;
-        queue.CurrentPositionTicks = oldQueue?.CurrentPositionTicks ?? 0;
-        queue.CurrentItemWrittenAt = oldQueue?.CurrentItemWrittenAt;
+        // as one signal. (The JF-990 skip below is the VideoApp-launch exception:
+        // those resets DROP the triple, because no directive-time write ever
+        // advanced it.)
+        //
+        // JF-990: the carry SKIPS the triple when the outgoing queue's freshest
+        // launch fact is a VideoApp-route record. The VideoApp queue launches (the
+        // native-controls delegation/album concat, the book resume and fresh launch
+        // through ApplyBookPlaybackState) run their builder BEFORE SetQueue, and the
+        // builder records its last-played entry with a VideoApp-family route while
+        // NEVER writing the pointer: a VideoApp launch has no AudioPlayer queue
+        // identity to advance (the concat stream emits no AudioPlayer events, so no
+        // stop or nearly-finished would ever reposition a written pointer; the
+        // launched medium is not an AudioPlayer queue member MoveTo could advance),
+        // and a position-0 write would park a pointer ResumeIntent/FollowMe read as
+        // the resume signal forever. Carrying the old queue's triple here therefore
+        // resurrects the DEAD AudioPlayer stream's pointer under the new queue; the
+        // pre-JF-984 reset dropped it, and this skip restores exactly that
+        // shape: the resume readers (GetDeviceResumePointer, and
+        // LaunchRequestHandler.ResolveActualLastPlayed's stale-token check, which
+        // matches the token against the raw CurrentItemId too) fall to the
+        // last-played record the same launch wrote, so the bare open offers the
+        // just-launched album/book instead of reading the dead stream as current.
+        // The stamp comparison bounds the skip to the launch record being the
+        // NEWEST fact on the outgoing queue (the filed shape: X stopped, then the
+        // VideoApp launch): a pointer written AFTER the record (a displaced stop
+        // landing between the builder and this reset) still carries, the JF-984
+        // behavior, and its residual is pre-existing arbitration, not this bug.
+        // RESIDUALS, stated honestly: (1) a displaced AudioPlayer stop landing
+        // AFTER this reset writes the dead song's pointer onto the NEW queue with a
+        // fresh stamp (the stop classifies REAL: a VideoApp launch writes no
+        // AudioPlayer START, so nothing displaces it, and the null pointer offers
+        // no contradiction); that shape is pre-JF-984 parity, not a regression,
+        // and it is the stop handler's classification to fix if ever. (2) The
+        // predicate reads route, record stamp, and pointer stamp as three un-locked
+        // property reads, so a concurrent RecordLastPlayed sequence can tear
+        // against it; the same honest-bounds caveat RecordLaunchCurrentItem and
+        // GetLastPlayedSnapshot document, and equally narrow in practice (one
+        // device, one in-flight launch). (3) The skip INFERS the "VideoApp launches
+        // write no pointer" invariant at reset time; a future directive-time
+        // pointer writer inside the VideoApp builders must revisit (or invert) this
+        // gate, because a same-clock-tick launch record and pointer write satisfy
+        // the >= comparison and the reset would drop the fresh pointer.
+        // Non-queue-building VideoApp launches (movies/episodes via the response
+        // interceptor, live-TV channels, a bare chapter resume) never reset the
+        // queue, so their pointer survives untouched, deliberately: that
+        // pointer is the JF-619 K2 fallback (an unusable VideoApp winner retries
+        // the queue-pointer loser).
+        bool outgoingLaunchWasVideoApp = false;
+        if (oldQueue is { LastPlayedWrittenAt: { } lastAt, CurrentItemWrittenAt: { } pointerAt })
+        {
+            outgoingLaunchWasVideoApp = IsVideoAppRoute(ParseRoute(oldQueue.LastPlayedLaunchRoute)) && lastAt >= pointerAt;
+        }
 
+        if (!outgoingLaunchWasVideoApp)
+        {
+            queue.CurrentItemId = oldQueue?.CurrentItemId;
+            queue.CurrentPositionTicks = oldQueue?.CurrentPositionTicks ?? 0;
+            queue.CurrentItemWrittenAt = oldQueue?.CurrentItemWrittenAt;
+        }
     }
 
     /// <summary>
