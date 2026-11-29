@@ -630,9 +630,11 @@ public sealed class PlaybackLaunchBuilder
     /// (the same JF-950 constraint). The JF-921 review residual (the list-head
     /// handlers drawing their single items[0] candidate through the gated chokepoint
     /// with no skip-to-next-playable) is closed for the five handlers it named
-    /// since JF-979, and for the same-shape sites the JF-980 follow-up sweep
-    /// covered (the ONE enumerated site registry and the still-refusing shared
-    /// seams live on the <see cref="IsBlockedAudioLaunch"/> consumer list below).
+    /// since JF-979, for the same-shape sites the JF-980 follow-up sweep
+    /// covered, and for the coupled seams and registry residuals the
+    /// JF-981/JF-985 rounds designed treatments for (the ONE enumerated site
+    /// registry lives on the <see cref="IsBlockedAudioLaunch"/> consumer list
+    /// below).
     /// </summary>
     /// <param name="item">The item to classify.</param>
     /// <returns>True when the item can never play through the audio launch path.</returns>
@@ -677,16 +679,27 @@ public sealed class PlaybackLaunchBuilder
     /// plus their continuation tails (QueueContinuationFetcher.FetchAlbumTracks
     /// and FetchArtistSongs: raw-count advance, playable batch, and a loop past
     /// an all-blocked batch so a blocked row can never resurface through a later
-    /// continuation page). Known still-refusing sites of the same shape (found by
-    /// the JF-981 consumer walk, each its own designed treatment when taken):
-    /// PlayArtistSongsIntentHandler's inline head (the verbatim twin of the
-    /// CrossMediaFallback head; its TAIL is already covered by the shared
-    /// FetchArtistSongs fix), the direct playlist flow
-    /// (AlbumPlayService.BuildPlaylistPlayResponseAsync's head and its
-    /// CachedTracks continuation, plus BuildAlbumShufflePlayResponseAsync's
-    /// shuffle derive), and the playlist fetch arm
-    /// (QueueContinuationFetcher.FetchPlaylistItems) which serves those cached
-    /// slices unfiltered by design until that flow gets its treatment. The
+    /// continuation page). JF-985 closed the three residuals the JF-981
+    /// consumer walk filed, each with the same index discipline as the seams it
+    /// extends: PlayArtistSongsIntentHandler's inline head (the verbatim twin
+    /// treatment of the CrossMediaFallback head: playable copy into the
+    /// sort/resume/shuffle/queue/launch, RAW page count as the seed offset, and
+    /// the advance past an all-blocked first page; its tail was already covered
+    /// by the shared FetchArtistSongs fix); the direct playlist flow
+    /// (AlbumPlayService.BuildPlaylistPlayResponseAsync AND
+    /// BuildAlbumShufflePlayResponseAsync: the playable copy feeds the ordered
+    /// window, both shuffle derives (filter BEFORE the derive, so the committed
+    /// shuffled queue and its FirstItemId can never hold a blocked id; removing
+    /// never-playable rows is not a window, the JF-927 never-window rule targets
+    /// Take(window) truncation), the session mirrors, and the CachedTracks seed,
+    /// so the cached continuation's slot space is the FILTERED list by
+    /// construction: the cache is a private in-memory list with no external
+    /// database offset to stay aligned with, which is why this flow filters at
+    /// the SEED where the DB arms keep raw slots); and the playlist fetch arm
+    /// (QueueContinuationFetcher.FetchPlaylistItems: the cached leg serves the
+    /// pre-filtered cache by the mint contract above, while the no-cache
+    /// fallback leg applies the FetchAlbumTracks slice discipline: raw advance,
+    /// playable batch, loop past an all-blocked slice). The
     /// AUDIOBOOK fetch arm (QueueContinuationFetcher.FetchAudiobookChapters) is
     /// deliberately NEVER a filter candidate of this family: its queue rows must
     /// mirror the concat endpoint's unpaged chapter enumeration and the

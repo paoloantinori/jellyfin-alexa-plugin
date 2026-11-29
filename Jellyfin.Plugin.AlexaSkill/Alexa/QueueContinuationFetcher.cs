@@ -153,22 +153,15 @@ internal static class QueueContinuationFetcher
             : page.TotalRecordCount > page.Items.Count;
 
     /// <summary>
-    /// The always-end-unknown form of
-    /// <see cref="InitialPageHasMore(QueryResult{BaseItem})"/> (the artist heads:
-    /// GetItemList has no count, so the full-page check IS the decision), so all
-    /// four heads share the ONE maybe-more bar instead of hand-kept comparisons.
-    /// </summary>
-    /// <param name="fetchedCount">The number of items the first page served.</param>
-    /// <returns>True when a full initial page leaves more to fetch.</returns>
-    internal static bool InitialPageHasMore(int fetchedCount)
-        => fetchedCount >= ProgressiveQueueConstants.GetInitialFetchSize();
-
-    /// <summary>
-    /// The known-total two-int form of <see cref="InitialPageHasMore(int)"/> for
+    /// The known-total two-int form of
+    /// <see cref="InitialPageHasMore(QueryResult{BaseItem})"/> for
     /// heads that hold the fetched page and its REAL total separately (the
     /// playlist head): the maybe-more bar stays the ONE named decision instead
     /// of a fifth hand-kept comparison in the minting file (the JF-753
-    /// gate-marker's finding).
+    /// gate-marker's finding). The artist heads' always-end-unknown single-count
+    /// form was folded into <see cref="MoreRawRowsRemain"/> by JF-985 (both
+    /// heads now walk past all-blocked first pages, so their maybe-more bar is
+    /// the offset-aware form; the former overload had no caller left).
     /// </summary>
     /// <param name="fetchedCount">The number of items the first page served.</param>
     /// <param name="totalCount">The real total the server reported.</param>
@@ -196,7 +189,8 @@ internal static class QueueContinuationFetcher
 
     /// <summary>
     /// JF-981: the ONE stop-or-continue decision of the continuation tails'
-    /// all-blocked-batch loops (FetchAlbumTracks/FetchArtistSongs, the
+    /// all-blocked-batch loops (FetchAlbumTracks/FetchArtistSongs, joined by
+    /// JF-985's FetchPlaylistItems fallback loop; the
     /// AdvanceOrMarkExhausted doctrine's second half: the advance idiom owns HOW
     /// the offset moves, this owns WHEN the fetch stops). Serve the playable
     /// batch; stop on an EMPTY RAW page (the pre-existing anomaly path: the
@@ -318,7 +312,7 @@ internal static class QueueContinuationFetcher
         {
             "Album" => (FetchAlbumTracks(continuation, libraryManager, jellyfinUser, pluginUser, logger), $"album {continuation.ParentId}"),
             "Artist" => (FetchArtistSongs(continuation, libraryManager, jellyfinUser, pluginUser, logger), $"artist {continuation.ArtistId}"),
-            "Playlist" => (FetchPlaylistItems(continuation, libraryManager, jellyfinUser), $"playlist {continuation.PlaylistId ?? continuation.ParentId}"),
+            "Playlist" => (FetchPlaylistItems(continuation, libraryManager, jellyfinUser, logger), $"playlist {continuation.PlaylistId ?? continuation.ParentId}"),
             "Audiobook" => (FetchAudiobookChapters(continuation, libraryManager, jellyfinUser, pluginUser, logger), $"book {continuation.ParentId}"),
             _ => (Array.Empty<BaseItem>(), null)
         };
@@ -1029,7 +1023,8 @@ internal static class QueueContinuationFetcher
     private static IReadOnlyList<BaseItem> FetchPlaylistItems(
         QueueContinuation continuation,
         ILibraryManager libraryManager,
-        Jellyfin.Database.Implementations.Entities.User? jellyfinUser)
+        Jellyfin.Database.Implementations.Entities.User? jellyfinUser,
+        ILogger logger)
     {
         // Cached path (issue #10 efficiency): the handler already resolved the full audio
         // track list at first-play. Slice it here instead of re-resolving every linked child
@@ -1037,15 +1032,30 @@ internal static class QueueContinuationFetcher
         // per batch). Order is stable because both the handler and this slice operate on
         // the same cached list. The slice itself is the ONE cached-pages idiom
         // (SliceCachedTracks), shared with the audiobook arm's JF-790 shape.
+        // JF-985: the ONLY production mint (AlbumPlayService's ordered playlist arm)
+        // seeds this cache with the PLAYABLE copy, so every slice served here is
+        // playable by the mint-site contract: the seed-side filter decision (the
+        // cache is a private list with no external database offset to stay aligned
+        // with, so filtering it cannot desynchronize an offset, which is why this
+        // arm filters at the seed where the DB arms keep raw slots). The shared
+        // slice helper stays untouched because the audiobook arm's cached shape
+        // (the registry's deliberate exclusion) routes through it unfiltered.
         if (continuation.CachedTracks is { Count: > 0 } cached)
         {
             return SliceCachedTracks(continuation, cached);
         }
 
         // Fallback (no cache): resolve on demand. Only reached for a Playlist continuation
-        // created without CachedTracks. Playlist members are linked children, NOT
-        // ParentId-owned rows — querying ILibraryManager with ParentId=playlist.Id always
-        // returns 0 (issue #10) — so resolve via PlaylistTrackResolver.
+        // created without CachedTracks (no production mint site creates one; the
+        // defensive shape stays honest). Playlist members are linked children, NOT
+        // ParentId-owned rows: querying ILibraryManager with ParentId=playlist.Id always
+        // returns 0 (issue #10), so resolve via PlaylistTrackResolver.
+        // JF-985: the FetchAlbumTracks twin's slice discipline over the resolved
+        // list. The RAW slice advances the offset (the resolved list is this
+        // leg's slot space), the playable copy is served, and an ALL-BLOCKED
+        // slice loops to the next rather than ending the playlist early (an
+        // EMPTY RAW slice returns through the dispatcher's zero-page WARN and the
+        // caller's removal, the anomaly bound, exactly as at the DB arms).
         if (continuation.PlaylistId == null)
         {
             return Array.Empty<BaseItem>();
@@ -1059,12 +1069,23 @@ internal static class QueueContinuationFetcher
 
         IReadOnlyList<BaseItem> allTracks = PlaylistTrackResolver.GetAudioTracks(playlistEntity, jellyfinUser);
 
-        var fallback = allTracks
-            .Skip(continuation.StartIndex)
-            .Take(continuation.BatchSize)
-            .ToList();
+        while (true)
+        {
+            var fallback = allTracks
+                .Skip(continuation.StartIndex)
+                .Take(continuation.BatchSize)
+                .ToList();
 
-        AdvanceOrMarkExhausted(continuation, fallback.Count);
-        return fallback;
+            // The ONE advance-or-mark idiom (see AdvanceOrMarkExhausted); the RAW
+            // slice count, per the JF-981 index contract.
+            AdvanceOrMarkExhausted(continuation, fallback.Count);
+
+            List<BaseItem> playableBatch = Util.PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(
+                fallback, logger, logLabel: "PlaylistContinuation");
+            if (BatchEndsTheFetch(playableBatch.Count, fallback.Count, continuation))
+            {
+                return playableBatch;
+            }
+        }
     }
 }

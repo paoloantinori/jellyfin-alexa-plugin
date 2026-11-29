@@ -1307,8 +1307,25 @@ public sealed class AlbumPlayService
             return ResponseBuilder.Tell(ResponseStrings.Get("PlaylistEmpty", locale));
         }
 
-        int totalCount = allTracks.Count;
-        List<BaseItem> playlistItems = allTracks.Take(ProgressiveQueueConstants.GetInitialFetchSize()).ToList();
+        // JF-985 (the registry residual closed): the playable copy owns every list
+        // this flow builds toward a queue, a launch, or a derive: the ordered
+        // window, BOTH shuffle derives' snapshot source, the session mirror, and
+        // the CachedTracks seed. Unlike the DB-offset arms (whose blocked rows
+        // keep their database slots because the tail re-queries the SAME external
+        // sequence at the stored offset), this flow's continuation pages a
+        // PRIVATE in-memory list the mint itself owns: filtering the seed makes
+        // the cache's slot space the filtered list BY CONSTRUCTION, so the
+        // ordered arm's window edge (the filtered window count) and the slice
+        // offsets can never disagree with the cached rows they index. A playlist
+        // with no playable row anywhere answers the existing empty wording.
+        List<BaseItem> playableTracks = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(allTracks, _logger, "PlayPlaylist");
+        if (playableTracks.Count == 0)
+        {
+            return ResponseBuilder.Tell(ResponseStrings.Get("PlaylistEmpty", locale));
+        }
+
+        int totalCount = playableTracks.Count;
+        List<BaseItem> playlistItems = playableTracks.Take(ProgressiveQueueConstants.GetInitialFetchSize()).ToList();
 
         List<QueueItem> queueItems = new List<QueueItem>();
         for (int i = 0; i < playlistItems.Count; i++)
@@ -1354,8 +1371,17 @@ public sealed class AlbumPlayService
             // continuation family's own "already queued" semantics (the
             // AppendUnseen/IdSet doctrine) and the pre-fix effective behavior
             // for beyond-window copies, which the continuation path deduped.
+            // JF-985: the FULL list here is the full PLAYABLE list (filter
+            // BEFORE the derive, never after): removing the never-playable rows
+            // is not a window (the never-window rule targets Take(window)
+            // truncation, and every playable row still derives), while a
+            // post-derive filter would leave the snapshot's FirstItemId and the
+            // committed order holding a blocked id. The dedup's first-occurrence
+            // semantics are unchanged (it runs over the same sequence minus
+            // the removed rows, so the surviving first occurrence of every
+            // playable id is the same row as before).
             var seenIds = new HashSet<Guid>();
-            List<string> fullIdList = allTracks
+            List<string> fullIdList = playableTracks
                 .Where(t => seenIds.Add(t.Id))
                 .Select(t => t.Id.ToString())
                 .ToList();
@@ -1382,9 +1408,10 @@ public sealed class AlbumPlayService
         // The ordered arm seeds the window items; the shuffle arm seeds metadata
         // for the FULL list, so the mirror below preserves PlaylistItemId on
         // every entry (the mirror's fresh-item branch would otherwise mint bare
-        // items for every track beyond the window; review finding 3).
+        // items for every track beyond the window; review finding 3). JF-985:
+        // the full list is the playable copy (the queue never holds a blocked id).
         session.NowPlayingQueue = pendingShuffle != null
-            ? allTracks.Select(t => new QueueItem { Id = t.Id, PlaylistItemId = playlist.Id.ToString() }).ToList()
+            ? playableTracks.Select(t => new QueueItem { Id = t.Id, PlaylistItemId = playlist.Id.ToString() }).ToList()
             : queueItems;
         session.FullNowPlayingItem = firstItem;
 
@@ -1444,7 +1471,11 @@ public sealed class AlbumPlayService
                     UserId = jellyfinUser!.Id,
                     // Cache the resolved tracks so continuation batches slice this list
                     // instead of re-resolving every linked child on each PlaybackNearlyFinished.
-                    CachedTracks = allTracks,
+                    // JF-985: the cache is the PLAYABLE copy, so every cached slice a
+                    // continuation serves is playable by construction (the seed-side
+                    // filter decision documented at the head; the fetcher's cached leg
+                    // treats this list as pre-filtered by contract).
+                    CachedTracks = playableTracks,
                     // JF-674: bind the entry to THIS queue page: the ordered
                     // capture validates against the ordered install.
                     MintedQueueItemIds = QueueContinuation.QueueIdsOf(queueItems)
@@ -1614,14 +1645,30 @@ public sealed class AlbumPlayService
             return ResponseBuilder.Tell(ResponseStrings.Get("NoSongsInAlbum", locale, album.Name));
         }
 
+        // JF-985 (the registry residual closed): the playable copy, the playlist
+        // arm's own treatment applied to this sibling: the derive, the first-item
+        // lookup, and the session mirror all consume it, so a blocked row neither
+        // shuffles into the committed queue nor becomes the launched first item.
+        // A catalog with no playable row anywhere answers the existing
+        // no-songs wording.
+        List<BaseItem> playableTracks = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(allTracks, _logger, "ShuffleAlbum");
+        if (playableTracks.Count == 0)
+        {
+            return ResponseBuilder.Tell(ResponseStrings.Get("NoSongsInAlbum", locale, album.Name));
+        }
+
         // The playlist arm's derive-commit tail. JF-927 (issue #44): the shuffle
         // snapshot derives from the FULL track list (an album always fits the
         // unpaged fetch, so there is no window to escape, but the shape stays the
         // playlist arm's), DEDUPED first-occurrence: the queue advance resolves the
         // current item by FIRST-match index (SessionQueue.IndexOfQueueItem), so a
-        // duplicate id would cycle the inter-duplicate segment forever.
+        // duplicate id would cycle the inter-duplicate segment forever. JF-985:
+        // the FULL list is the full PLAYABLE list, filter BEFORE the derive (the
+        // playlist arm's reasoning: a post-derive filter would leave the
+        // snapshot's committed order and FirstItemId holding a blocked id, and
+        // removing never-playable rows is not a window).
         var seenIds = new HashSet<Guid>();
-        List<string> fullIdList = allTracks
+        List<string> fullIdList = playableTracks
             .Where(t => seenIds.Add(t.Id))
             .Select(t => t.Id.ToString())
             .ToList();
@@ -1631,13 +1678,13 @@ public sealed class AlbumPlayService
         // and a successful one stores exactly the order the launch built from.
         string deviceId = context.System.Device.DeviceID;
         Playback.PendingShuffledQueue? pendingShuffle = queueManager?.DeriveShuffledQueue(fullIdList, rng);
-        // The first shuffled item is already materialized in allTracks (the
+        // The first shuffled item is already materialized in the playable list (the
         // derive-commit tail's in-hand lookup, JF-974 simplify round): no
         // GetItemById round trip for an item this method holds.
-        Guid firstShuffledId = pendingShuffle != null ? Guid.Parse(pendingShuffle.FirstItemId) : allTracks[0].Id;
+        Guid firstShuffledId = pendingShuffle != null ? Guid.Parse(pendingShuffle.FirstItemId) : playableTracks[0].Id;
         BaseItem? firstItem = pendingShuffle != null
-            ? allTracks.FirstOrDefault(t => t.Id == firstShuffledId)
-            : allTracks[0];
+            ? playableTracks.FirstOrDefault(t => t.Id == firstShuffledId)
+            : playableTracks[0];
 
         if (firstItem == null)
         {
@@ -1648,7 +1695,7 @@ public sealed class AlbumPlayService
 
         _logger.LogDebug(
             "ShuffleAlbum: returning AudioPlayer, itemId={ItemId}, album='{AlbumName}', queueSize={QueueSize}",
-            item_id, album.Name, pendingShuffle != null ? fullIdList.Count : allTracks.Count);
+            item_id, album.Name, pendingShuffle != null ? fullIdList.Count : playableTracks.Count);
         // JF-974 HARD CONSTRAINT: no collectionParentId/collectionStartTicks (the
         // JF-625 seek-mode concat is a source-order timeline; a shuffled album is
         // not), so the launch is always the per-item stream shape. KNOWN
@@ -1666,8 +1713,9 @@ public sealed class AlbumPlayService
         // the new device queue ("the playable queue never shrinks"), so the
         // pre-seed REPLACES the session queue with the album's own tracks and
         // leaves the mirror nothing stale to append. Without it, the previous
-        // play session's queue survives behind the shuffled album.
-        session.NowPlayingQueue = allTracks.Select(t => new QueueItem { Id = t.Id }).ToList();
+        // play session's queue survives behind the shuffled album. JF-985: the
+        // playable copy (the queue never holds a blocked id).
+        session.NowPlayingQueue = playableTracks.Select(t => new QueueItem { Id = t.Id }).ToList();
         session.FullNowPlayingItem = firstItem;
 
         if (pendingShuffle != null)

@@ -1698,6 +1698,27 @@ internal static class TestHelpers
     }
 
     /// <summary>
+    /// The ONE AlbumPlayService composition local (the JF-985 hoist on the
+    /// fourth identical private construction, the CreateSong convention: the
+    /// no-op progressive launch callback, the search/crossMedia collaborators,
+    /// the 6s budget, and the FuzzyMissNotFound delegate; the announce-vehicle
+    /// suite's capturing variant stays its own). The pre-existing per-suite
+    /// privates repoint here as they are touched, no bulk migration.
+    /// </summary>
+    internal static AlbumPlayService CreateAlbumPlayService(
+        PluginConfiguration config,
+        ILoggerFactory loggerFactory)
+    {
+        ILogger logger = loggerFactory.CreateLogger<AlbumPlayService>();
+        var launch = new PlaybackLaunchBuilder(config, logger, (_, _, _) => Task.FromResult(false));
+        var search = new SearchService(config, logger, requestTimeoutMs: 6000);
+        var crossMedia = new CrossMediaFallback(config, logger, launch, requestTimeoutMs: 6000);
+        return new AlbumPlayService(
+            config, logger, launch, search, crossMedia, requestTimeoutMs: 6000,
+            FuzzyMissNotFound);
+    }
+
+    /// <summary>
     /// JF-974: the ONE album fixture owner (the SetupPlaylist hoist precedent:
     /// the second copy was the hoist point). A real <see cref="MusicAlbum"/>
     /// with N direct-child <see cref="Audio"/> tracks (ParentId set): GetItemById
@@ -1705,20 +1726,34 @@ internal static class TestHelpers
     /// kind and the Audio kind (the unpaged track fetch and the JF-338 AlbumIds
     /// retry share the Audio matcher), and GetUserById answers the test user.
     /// duplicateFirstTrack appends a DUPLICATE of track 0 to the Audio rows (the
-    /// JF-927 first-occurrence dedupe pin's shape). Was 2 private copies
-    /// (AlbumPlayServiceAlbumShuffleTests and ShufflePlayIntentHandlerTests):
-    /// the second copy was the hoist point.
+    /// JF-927 first-occurrence dedupe pin's shape). blockedIndexes swaps those
+    /// rows for the zero-runtime blocked fixture (the JF-985 residual suite's
+    /// shape; ParentId kept so the direct-child contract survives the swap).
+    /// Was 2 private copies (AlbumPlayServiceAlbumShuffleTests and
+    /// ShufflePlayIntentHandlerTests): the second copy was the hoist point.
     /// </summary>
     internal static (MusicAlbum Album, List<Audio> Tracks) SetupAlbum(
         Mock<ILibraryManager> libraryManagerMock,
         Mock<IUserManager> userManagerMock,
         string name = "thriller",
         int trackCount = 5,
-        bool duplicateFirstTrack = false)
+        bool duplicateFirstTrack = false,
+        int[]? blockedIndexes = null)
     {
+        blockedIndexes ??= Array.Empty<int>();
         var album = new MusicAlbum { Name = name, Id = Guid.NewGuid(), Tags = Array.Empty<string>() };
         var tracks = Enumerable.Range(0, trackCount)
-            .Select(i => new Audio { Id = Guid.NewGuid(), Name = $"{name} track {i}", ParentId = album.Id, Tags = Array.Empty<string>() })
+            .Select(i =>
+            {
+                if (blockedIndexes.Contains(i))
+                {
+                    Audio blocked = CreateBlockedSong($"{name} track {i}");
+                    blocked.ParentId = album.Id;
+                    return blocked;
+                }
+
+                return new Audio { Id = Guid.NewGuid(), Name = $"{name} track {i}", ParentId = album.Id, Tags = Array.Empty<string>() };
+            })
             .ToList();
 
         var byId = tracks.ToDictionary(t => t.Id, t => (BaseItem)t);
@@ -1750,18 +1785,24 @@ internal static class TestHelpers
     /// and the caller's own first-track lookup share it; the playlist itself is
     /// in the map for handlers that re-resolve the matched item), and the 12.x
     /// batched linked-child ref (GetItemList) is served for any list query
-    /// (10.11 never asks it; the flow's own queries go to GetItemsResult). Was 2
-    /// private copies (AlbumPlayServicePlaylistShuffleTests and the JF-808
-    /// handler pins): the second copy was the hoist point.
+    /// (10.11 never asks it; the flow's own queries go to GetItemsResult).
+    /// blockedIndexes swaps those rows for the zero-runtime blocked fixture (the
+    /// JF-985 residual suite's shape). Was 2 private copies
+    /// (AlbumPlayServicePlaylistShuffleTests and the JF-808 handler pins): the
+    /// second copy was the hoist point.
     /// </summary>
     internal static (Playlist Playlist, List<Audio> Tracks) SetupPlaylist(
         Mock<ILibraryManager> libraryManagerMock,
         Mock<IUserManager> userManagerMock,
         string name = "road trip songs",
-        int trackCount = 5)
+        int trackCount = 5,
+        int[]? blockedIndexes = null)
     {
+        blockedIndexes ??= Array.Empty<int>();
         var tracks = Enumerable.Range(0, trackCount)
-            .Select(i => new Audio { Id = Guid.NewGuid(), Name = $"Track {i}", Tags = Array.Empty<string>() })
+            .Select(i => blockedIndexes.Contains(i)
+                ? CreateBlockedSong($"Track {i}")
+                : new Audio { Id = Guid.NewGuid(), Name = $"Track {i}", Tags = Array.Empty<string>() })
             .ToList();
 
         var playlist = new Playlist { Name = name, Id = Guid.NewGuid(), Tags = Array.Empty<string>() };
