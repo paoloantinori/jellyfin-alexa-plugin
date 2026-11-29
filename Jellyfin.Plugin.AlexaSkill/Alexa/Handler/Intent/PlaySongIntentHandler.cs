@@ -342,7 +342,45 @@ public class PlaySongIntentHandler : BaseHandler
         // derive/fallback arms above and BEFORE the zero-results branches; an
         // all-blocked draw falls to the same not-found/cascade wording an empty
         // draw already uses (rationale on CopyPlayableAudioLaunchItems).
+        int preFilterCount = songs.Count;
         songs = PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(songs, Logger, "PlaySong");
+
+        // JF-993: the filter sits BEFORE the Count branches by design, so a
+        // MULTI-candidate list that collapses to exactly ONE playable survivor
+        // falls out of the multi shape's reach: HandleFuzzyMiss's JF-508 gate
+        // (and its ask) only runs on Count > 1, while the single-candidate tail
+        // below serves unconditionally, so the survivor auto-plays with no bar
+        // at all (the wrong-play class JF-992 closed at the composite for
+        // Count == 1 stayed reachable at Count == 2-then-collapse, for every
+        // PlaySong source). The collapse survivor therefore clears the SAME
+        // JF-508 acceptance the multi shape uses (KeywordMatcher
+        // .HasFullKeywordCoverage, the ONE definition; the query is the
+        // effective songQuery the spoken ask used, the adopted join for retry
+        // hits and the raw slot otherwise), with the multi shape's
+        // FuzzyMatchBehavior.AutoPlay exemption HONORED (the site's own
+        // multi-shape gate exempts AutoPlay users, and a blocked co-candidate
+        // must not flip an AutoPlay user's outcome from play to refusal; the
+        // JF-992 composite's no-exemption divergence is the
+        // manufactured-single-hit doctrine and stays in the composite). A TRUE
+        // single (the list was never multi) is deliberately NOT gated: the
+        // single-hit phonetic recovery is the protected JF-384 accent-drift
+        // class, the doctrine JF-992 pinned as "stricter than the no-musician
+        // leg" for manufactured joins only. On refusal the survivor is dropped
+        // and the existing zero-results branches answer (the JF-980 all-blocked
+        // precedent: the same not-found/cascade wording an empty draw uses).
+        if (songs.Count == 1
+            && preFilterCount > 1
+            && user.FuzzyMatchBehavior != FuzzyMatchBehavior.AutoPlay
+            && !Util.KeywordMatcher.HasFullKeywordCoverage(
+                Util.KeywordMatcher.Tokenize(songQuery, locale),
+                Util.KeywordMatcher.ScoringName(songs[0].Name),
+                locale))
+        {
+            Logger.LogDebug(
+                "PlaySong: JF-921 collapse left one partial-coverage survivor '{SongName}' for query='{Query}'; refusing the ungated serve (JF-993)",
+                songs[0].Name, songQuery);
+            songs = new List<BaseItem>();
+        }
 
         if (songs.Count == 0 && !string.IsNullOrWhiteSpace(musicianQuery) && artistsIds.Count > 0)
         {
