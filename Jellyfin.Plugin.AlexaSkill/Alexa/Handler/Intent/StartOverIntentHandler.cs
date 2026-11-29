@@ -9,6 +9,7 @@ using Alexa.NET.Response;
 using Alexa.NET.Response.Directive;
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Playback;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
 using Jellyfin.Plugin.AlexaSkill.Configuration;
 using MediaBrowser.Controller.Dto;
@@ -129,7 +130,7 @@ public class StartOverIntentHandler : BaseHandler
         // must keep byte-identical, and it carries no kind-ladder/content-access
         // gate. A second pure gated token-first consumer is the hoist trigger
         // (the ItemKindLadder two-consumer precedent).
-        if (item == null && Alexa.Playback.StreamTokenCodec.TryGetItemId(context.AudioPlayer?.Token, out Guid tokenItemId))
+        if (item == null && StreamTokenCodec.TryGetItemId(context.AudioPlayer?.Token, out Guid tokenItemId))
         {
             BaseItem? tokenCandidate = _libraryManager.GetItemById(tokenItemId);
             BaseItemKind? tokenKind = ItemKindLadder.TryKind(tokenCandidate);
