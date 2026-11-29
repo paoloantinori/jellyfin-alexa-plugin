@@ -188,21 +188,26 @@ public class PlaySongIntentHandler : BaseHandler
 
         List<Guid> artistsIds = new List<Guid>();
         string? matchedArtistName = null;
+        List<BaseItem>? gateJoinedSongs = null;
         if (!string.IsNullOrWhiteSpace(musicianQuery))
         {
             // JF-715: the gate-consume composite shared by the three song+musician
             // sites (PlaySong + the AddToQueue/PlayNext twins; full contract on
             // TryArbitrateOrSearchAsync). Site-specific tail kept HERE: the
             // generic-word artist-play bypass below, which consumes the same
-            // resolved artist.
-            var (gateTerminal, gateArtistIds, gateArtistName) = await MultiValueErDisambiguation.TryArbitrateOrSearchAsync(
+            // resolved artist. JF-982: the site's song index wires the composite's
+            // artist-miss joined-phrase title retry (the song+musician twin of
+            // the n-gram fallback the no-musician leg below already runs).
+            var (gateTerminal, gateArtistIds, gateArtistName, joinedSongs, joinedQuery) = await MultiValueErDisambiguation.TryArbitrateOrSearchAsync(
                 intentRequest, user, _artistIndex, _libraryManager, Logger, locale,
                 rawSongQuery,
                 canonicalMusician ?? musicianQuery,
                 musicianQuery,
                 "GetArtists",
                 cancellationToken,
-                context: context).ConfigureAwait(false);
+                context: context,
+                songNgramIndex: _songNgramIndex,
+                phoneticSongSearchEnabled: _config.PhoneticSongSearchEnabled).ConfigureAwait(false);
             if (gateTerminal != null)
             {
                 return gateTerminal;
@@ -210,6 +215,22 @@ public class PlaySongIntentHandler : BaseHandler
 
             artistsIds = gateArtistIds;
             matchedArtistName = gateArtistName;
+            if (joinedSongs != null)
+            {
+                // JF-982: the artist miss recovered the title through the joined-
+                // phrase retry; the composite's romanized join becomes the
+                // effective title ask so the fuzzy scoring, miss wording, and
+                // cascade below cohere with what actually matched. The locals
+                // captured on the song fragment (kanaOrigin,
+                // preRomanizedSongQuery) keep their values: every reader sits on
+                // a leg this path skips (the fallback block, the decline context)
+                // except the cascade edge an all-blocked retry hit list reaches,
+                // where a Latin fragment plus a kana musician leaves the kana bar
+                // disarmed; that ultra-rare edge degrades to the pre-JF-982
+                // not-found behavior class, never a wrong play.
+                gateJoinedSongs = joinedSongs;
+                songQuery = joinedQuery!;
+            }
         }
 
         // When the song query is a generic word like "musica"/"music" and we have
@@ -230,7 +251,17 @@ public class PlaySongIntentHandler : BaseHandler
                 artistsIds[0], matchedArtistName!, jellyfinUser!, user, session, context, locale, cancellationToken).ConfigureAwait(false);
         }
 
-        IReadOnlyList<BaseItem> songs = await Search.SearchWithAsrFallbackAsync(songQuery,
+        // JF-982: a joined-phrase retry hit IS the search result (the composite
+        // already ran the no-musician leg's index chain on the joined phrase);
+        // the artist-scoped SearchTerm query below stays the no-retry shape.
+        IReadOnlyList<BaseItem> songs;
+        if (gateJoinedSongs != null)
+        {
+            songs = gateJoinedSongs;
+        }
+        else
+        {
+            songs = await Search.SearchWithAsrFallbackAsync(songQuery,
             searchTerm =>
             {
                 var q = new InternalItemsQuery()
@@ -245,6 +276,7 @@ public class PlaySongIntentHandler : BaseHandler
                 ApplyLibraryFilter(q, user, _libraryManager);
                 return RetryAsync(() => _libraryManager.GetItemList(q), "GetSongs", cancellationToken);
             }).ConfigureAwait(false);
+        }
         Logger.LogDebug("PlaySong: Jellyfin returned {SongCount} songs for query='{SongQuery}'", songs.Count, songQuery);
 
         // NOTE: PlaySong does NOT use SearchItemsFuzzyAsync - the Audio catalog is too large

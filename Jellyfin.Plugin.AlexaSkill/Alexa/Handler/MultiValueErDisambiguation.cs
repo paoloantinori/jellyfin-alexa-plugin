@@ -864,12 +864,23 @@ internal static class MultiValueErDisambiguation
     /// found nothing); a null Terminal always comes with at least one artist id
     /// in <see cref="ArtistIds"/> and the representative match's display name in
     /// <see cref="MatchedArtistName"/> (the collapse survivor, or the search's
-    /// full result list whose first entry is the representative).
+    /// full result list whose first entry is the representative). JF-982 adds the
+    /// ONE exception to that pairing: when the artist search found NOTHING and the
+    /// joined-phrase title retry recovered the ask (the ASR split an English
+    /// title onto the carrier, issue #51: song="up", musician="the bottom"), a
+    /// null Terminal comes with EMPTY <see cref="ArtistIds"/>, a null
+    /// <see cref="MatchedArtistName"/>, the retry's hits in
+    /// <see cref="JoinedPhraseSongs"/>, and the romanized joined phrase in
+    /// <see cref="JoinedPhraseQuery"/>. The caller then serves the songs through
+    /// its own normal flow and adopts the joined phrase as the effective title
+    /// ask (scoring and miss wording stay coherent with what actually matched).
     /// </summary>
     internal readonly record struct SongMusicianGateResult(
         SkillResponse? Terminal,
         List<Guid> ArtistIds,
-        string? MatchedArtistName);
+        string? MatchedArtistName,
+        List<BaseItem>? JoinedPhraseSongs = null,
+        string? JoinedPhraseQuery = null);
 
     /// <summary>
     /// JF-715: the gate-consume composite the three song+musician sites share
@@ -882,9 +893,14 @@ internal static class MultiValueErDisambiguation
     /// and otherwise run the fall-through artist search SEEDED WITH THE GATE'S
     /// POOL (the JF-715 SearchAsync threading: the zero-resolve leg's scoped
     /// pool is consumed instead of re-materialized), speaking the artist
-    /// not-found when the search finds nothing. The handler keeps only its
-    /// adopt-vs-not-found tail (PlaySong's generic-word artist-play bypass, the
-    /// twins' queue operations).
+    /// not-found when the search finds nothing. JF-982 (issue #51): that
+    /// not-found terminal first runs ONE joined-phrase title retry (see
+    /// <see cref="TryJoinedPhraseTitleRetry"/>, the JF-439 symmetric site), so
+    /// an ASR slot split that put TITLE words in the musician slot is recovered
+    /// before the Tell; a retry miss keeps the Tell byte-identically. The
+    /// handler keeps only its adopt-vs-not-found tail (PlaySong's generic-word
+    /// artist-play bypass, the twins' queue operations) plus serving the
+    /// retry's songs through its own normal flow.
     /// <para>
     /// The composite pins the index ONCE at entry and hands the pinned view to
     /// both the gate and the search, so the gate's pool and the chain's phonetic
@@ -900,9 +916,18 @@ internal static class MultiValueErDisambiguation
     /// <param name="locale">The request locale.</param>
     /// <param name="rawSongSlot">The RAW song slot value (the constraint probe normalizes it here).</param>
     /// <param name="searchMusician">The artist search query (the ER canonical when the slot resolved, the raw value otherwise; the JF-659 contract stays at the caller's slot read).</param>
-    /// <param name="musicianSpeechValue">The musician value in the user's own words (the not-found speech; PlaySong passes its article-stripped local, the twins the raw slot).</param>
+    /// <param name="musicianSpeechValue">The musician value in the user's own words (the not-found speech; PlaySong passes its article-stripped local, the twins the raw slot). JF-982: this is also the value the joined-phrase title retry joins onto the song slot, because the retry reconstructs what the USER SAID, not what Amazon's catalog canonicalized.</param>
     /// <param name="retryLabel">The site's retry label for the fall-back database channel (the one axis the three sites differed on; the retry budget is the shared Alexa request budget every handler's RetryAsync passes).</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
+    /// <param name="context">The request context (the ask's strings).</param>
+    /// <param name="songNgramIndex">JF-982: the site's song n-gram index, wiring the
+    /// artist-miss joined-phrase title retry. Null (or a retry that misses) keeps
+    /// today's artist-not-found Tell byte-identically, so any caller that does not
+    /// wire it is unaffected.</param>
+    /// <param name="phoneticSongSearchEnabled">JF-982: the site's
+    /// PhoneticSongSearchEnabled flag, so the retry's phonetic stage honors the
+    /// same config the no-musician leg's does (defaults to the config default,
+    /// true; the three sites pass their config value explicitly).</param>
     /// <returns>The gate outcome (see <see cref="SongMusicianGateResult"/>).</returns>
     internal static async Task<SongMusicianGateResult> TryArbitrateOrSearchAsync(
         IntentRequest request,
@@ -916,7 +941,9 @@ internal static class MultiValueErDisambiguation
         string musicianSpeechValue,
         string retryLabel,
         CancellationToken cancellationToken,
-        Context? context = null)
+        Context? context = null,
+        ISongNgramIndex? songNgramIndex = null,
+        bool phoneticSongSearchEnabled = true)
     {
         // The structural one-publish guarantee (simplify round): pin here, not
         // at the callers, so a caller that passes the live index cannot split
@@ -954,6 +981,26 @@ internal static class MultiValueErDisambiguation
         if (artists.Count == 0)
         {
             logger.LogDebug("MultiValueEr: artist search returned no result for '{Musician}'", searchMusician);
+
+            // JF-982 (issue #51): the artist-miss joined-phrase title retry, the
+            // symmetric site of JF-439. When the ASR splits an English title onto
+            // the locale's carrier (de-DE: "up from the bottom" arriving as
+            // song="up", musician="the bottom"), the musician slot carries TITLE
+            // words, not an artist: joining the two slots reconstructs the spoken
+            // title (the tokenizer strips the carrier-class words on both locale
+            // sides) and the song-index chain the no-musician leg already uses
+            // finds the real track. A miss keeps today's Tell byte-identically
+            // (NO fall-through to the song-only cascade: the smaller change, and
+            // the miss wording stays the artist-not-found the user heard before).
+            if (TryJoinedPhraseTitleRetry(
+                    rawSongSlot, musicianSpeechValue, locale, user, libraryManager,
+                    songNgramIndex, phoneticSongSearchEnabled, logger)
+                is { } joined)
+            {
+                return new SongMusicianGateResult(
+                    null, new List<Guid>(), null, joined.Songs, joined.Query);
+            }
+
             return new SongMusicianGateResult(
                 ResponseBuilder.Tell(ResponseStrings.Get("NotFoundSongByArtist", locale, musicianSpeechValue)),
                 new List<Guid>(),
@@ -967,6 +1014,110 @@ internal static class MultiValueErDisambiguation
         }
 
         return new SongMusicianGateResult(null, artistIds, artists[0].Name);
+    }
+
+    /// <summary>
+    /// JF-982 (issue #51): the artist-miss joined-phrase title retry, run at the
+    /// song composite's artist-not-found terminal BEFORE the Tell is answered.
+    /// When the musician slot carries TITLE words (the ASR split an English title
+    /// onto the locale's carrier: de-DE "up from the bottom" arriving as song="up",
+    /// musician="the bottom"), the join of the two RAW slot values reconstructs
+    /// the spoken title, and the retry consults the SAME song-index chain the
+    /// no-musician leg uses (<see cref="SongIndexSearch.SearchWithPhoneticFallback"/>,
+    /// the JF-440 one-definition chain: exact n-gram stage, then the phonetic
+    /// stage behind the site's flag) with the SAME acceptance (the chain's own
+    /// coverage gates plus the shared JF-654 kana bar; no new thresholds).
+    /// <para>
+    /// Join form: <c>StripSongCarrierPhrase(rawSongSlot) + " " +
+    /// musicianSpeechValue</c>, then the no-musician leg's normalization chain
+    /// (kana-origin capture pre-romanization, romanize, tokenize). No carrier
+    /// word is inserted: stop-word stripping carries the join on both locale
+    /// sides, verified for the live shape (KeywordMatcher.StopWords: "the" and
+    /// "from"/"by" ride the ALWAYS-stripped English set of JF-384, so the de-DE
+    /// join "up the bottom" and the en-US join "up by the bottom" both tokenize
+    /// to {up, bottom}; a "von" left inside the musician value strips under the
+    /// de set). The ER canonical is deliberately NOT joined: the retry
+    /// reconstructs what the user SAID.
+    /// </para>
+    /// <para>
+    /// Skip legs, all degrading to the existing Tell: no wired song index; a
+    /// generic-word song constraint (<see cref="IsGenericSongConstraint"/>: the
+    /// slot carries no title, so joining it would manufacture a title the user
+    /// never spoke); a warming song index (caught per the JF-440 opportunistic-
+    /// fallback contract: PlaySong's musician path gates only the artist index by
+    /// design, so the retry must not surface a warming Tell there); an empty or
+    /// stop-words-only join; no index hit.
+    /// </para>
+    /// </summary>
+    /// <param name="rawSongSlot">The RAW song slot value (carrier-stripped here, the composite's own strip).</param>
+    /// <param name="musicianSpeechValue">The musician value in the user's own words.</param>
+    /// <param name="locale">The request locale (the tokenizer's stop-word set).</param>
+    /// <param name="user">The plugin user (library scope resolution).</param>
+    /// <param name="libraryManager">The library manager (scope resolution).</param>
+    /// <param name="songNgramIndex">The site's song n-gram index; null disables the retry.</param>
+    /// <param name="phoneticSongSearchEnabled">The site's PhoneticSongSearchEnabled flag.</param>
+    /// <param name="logger">The handler's logger.</param>
+    /// <returns>The recovered songs with the romanized joined phrase, or null to keep the Tell.</returns>
+    private static (List<BaseItem> Songs, string Query)? TryJoinedPhraseTitleRetry(
+        string? rawSongSlot,
+        string musicianSpeechValue,
+        string locale,
+        Entities.User user,
+        ILibraryManager libraryManager,
+        ISongNgramIndex? songNgramIndex,
+        bool phoneticSongSearchEnabled,
+        ILogger logger)
+    {
+        if (songNgramIndex == null
+            || string.IsNullOrWhiteSpace(rawSongSlot)
+            || string.IsNullOrWhiteSpace(musicianSpeechValue)
+            || IsGenericSongConstraint(rawSongSlot))
+        {
+            return null;
+        }
+
+        // The no-musician leg's normalization chain, mirrored exactly: the
+        // composite's own carrier strip on the song side, the kana-origin flag
+        // captured on the joined phrase BEFORE romanization erases the script
+        // evidence, then romanize and tokenize.
+        string joined = StripSongCarrierPhrase(rawSongSlot).Trim() + " " + musicianSpeechValue.Trim();
+        bool kanaOrigin = ArtistSearch.IsKanaOriginQuery(null, joined);
+        string romanized = KatakanaRomanizer.Romanize(joined);
+
+        string[] keywordTokens = KeywordMatcher.Tokenize(romanized, locale);
+        if (keywordTokens.Length == 0)
+        {
+            return null;
+        }
+
+        Guid[]? topParentIds = LibraryFilter.ResolveForUser(user, libraryManager, logger);
+
+        List<(BaseItem Item, double Score)> scored;
+        try
+        {
+            scored = songNgramIndex.SearchWithPhoneticFallback(
+                keywordTokens, locale, topParentIds, phoneticSongSearchEnabled);
+        }
+        catch (Exceptions.SkillWarmingUpException)
+        {
+            logger.LogDebug(
+                "MultiValueEr: joined-phrase title retry skipped for '{Query}': song index warming (JF-982)",
+                romanized);
+            return null;
+        }
+
+        // The shared JF-654 kana bar, the same acceptance leg the no-musician
+        // index fallback applies to its hits.
+        scored = SongIndexSearch.ApplyKanaOriginBar(scored, romanized, kanaOrigin);
+        if (scored.Count == 0)
+        {
+            return null;
+        }
+
+        logger.LogInformation(
+            "MultiValueEr: artist miss recovered by the joined-phrase title retry: '{Query}' matched {Count} song(s) (JF-982)",
+            romanized, scored.Count);
+        return (scored.Select(s => s.Item).ToList(), romanized);
     }
 
     /// <summary>

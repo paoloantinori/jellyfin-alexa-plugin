@@ -120,6 +120,7 @@ public class AddToQueueIntentHandler : BaseHandler
 
         List<Guid> artistIds = new();
         string? matchedArtistName = null;
+        List<BaseItem>? gateJoinedSongs = null;
         if (!string.IsNullOrWhiteSpace(musicianQuery))
         {
             // JF-715: the gate-consume composite shared by the three song+musician
@@ -130,15 +131,20 @@ public class AddToQueueIntentHandler : BaseHandler
             // plays the artist INSTEAD OF queueing; the queue operation is lost
             // with the ambiguity, the disambiguation prompt takes over the turn),
             // and this handler has no PlaySong-style play-the-artist bypass, so
-            // the generic-word title miss is pre-existing either way.
-            var (gateTerminal, gateArtistIds, gateArtistName) = await MultiValueErDisambiguation.TryArbitrateOrSearchAsync(
+            // the generic-word title miss is pre-existing either way. JF-982: the
+            // site's song index wires the composite's artist-miss joined-phrase
+            // title retry (the entry song gate above already guarantees the
+            // index's readiness on this path).
+            var (gateTerminal, gateArtistIds, gateArtistName, joinedSongs, joinedQuery) = await MultiValueErDisambiguation.TryArbitrateOrSearchAsync(
                 intentRequest, user, _artistIndex, _libraryManager, Logger, locale,
                 songQuery,
                 canonicalMusician ?? musicianQuery,
                 musicianQuery,
                 "GetArtistsForQueue",
                 cancellationToken,
-                context: context).ConfigureAwait(false);
+                context: context,
+                songNgramIndex: _songNgramIndex,
+                phoneticSongSearchEnabled: _config.PhoneticSongSearchEnabled).ConfigureAwait(false);
             if (gateTerminal != null)
             {
                 return gateTerminal;
@@ -146,6 +152,16 @@ public class AddToQueueIntentHandler : BaseHandler
 
             artistIds = gateArtistIds;
             matchedArtistName = gateArtistName;
+            if (joinedSongs != null)
+            {
+                // JF-982: the artist miss recovered the title through the joined-
+                // phrase retry; the composite's romanized join becomes the
+                // effective title ask (scoring and the miss wording cohere with
+                // what actually matched; the Romanize below is identity on its
+                // already-romanized output).
+                gateJoinedSongs = joinedSongs;
+                songQuery = joinedQuery!;
+            }
         }
 
         // JF-645 (the JF-643 pattern): the song title feeds the SearchTerm index
@@ -161,21 +177,32 @@ public class AddToQueueIntentHandler : BaseHandler
         // next site rather than inventing a third.
         songQuery = Util.KatakanaRomanizer.Romanize(songQuery);
 
-        var songSearchQuery = new InternalItemsQuery()
+        // JF-982: a joined-phrase retry hit IS the search result (the composite
+        // already ran the no-musician leg's index chain on the joined phrase);
+        // the artist-scoped SearchTerm query stays the no-retry shape.
+        IReadOnlyList<BaseItem> songs;
+        if (gateJoinedSongs != null)
         {
-            User = jellyfinUser,
-            Recursive = true,
-            SearchTerm = songQuery,
-            ArtistIds = artistIds.ToArray(),
-            IncludeItemTypes = new[] { BaseItemKind.Audio },
-            DtoOptions = new DtoOptions(true)
-        };
-        ApplyLibraryFilter(songSearchQuery, user, _libraryManager);
+            songs = gateJoinedSongs;
+        }
+        else
+        {
+            var songSearchQuery = new InternalItemsQuery()
+            {
+                User = jellyfinUser,
+                Recursive = true,
+                SearchTerm = songQuery,
+                ArtistIds = artistIds.ToArray(),
+                IncludeItemTypes = new[] { BaseItemKind.Audio },
+                DtoOptions = new DtoOptions(true)
+            };
+            ApplyLibraryFilter(songSearchQuery, user, _libraryManager);
 
-        IReadOnlyList<BaseItem> songs = await RetryAsync(
-            () => _libraryManager.GetItemList(songSearchQuery),
-            "GetSongsForQueue",
-            cancellationToken).ConfigureAwait(false);
+            songs = await RetryAsync(
+                () => _libraryManager.GetItemList(songSearchQuery),
+                "GetSongsForQueue",
+                cancellationToken).ConfigureAwait(false);
+        }
 
         if (songs.Count == 0)
         {
