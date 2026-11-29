@@ -80,7 +80,7 @@ public class StartOverIntentHandlerTests : PluginTestBase, IDisposable
             => Progressive.Record(context, request, message);
     }
 
-    private RecordingStartOverHandler CreateHandler()
+    private RecordingStartOverHandler CreateHandler(Jellyfin.Plugin.AlexaSkill.Alexa.Playback.DeviceQueueManager? queueManager = null)
     {
         return new RecordingStartOverHandler(
             _fx.SessionManager.Object,
@@ -89,7 +89,8 @@ public class StartOverIntentHandlerTests : PluginTestBase, IDisposable
             _fx.UserManager.Object,
             _fx.UserDataManager.Object,
             _resolverMock.Object,
-            _fx.LoggerFactory);
+            _fx.LoggerFactory,
+            queueManager);
     }
 
     private static IntentRequest CreateStartOverRequest()
@@ -522,6 +523,189 @@ public class StartOverIntentHandlerTests : PluginTestBase, IDisposable
         Assert.Contains($"/Audio/{currentSong.Id}/stream?static=true", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
         Assert.DoesNotContain(laggingEchoSong.Id.ToString(), directive.AudioItem.Stream.Url, StringComparison.Ordinal);
     }
+
+    // ---- JF-991: the token tier's displacement leg (a screen device's AudioPlayer
+    // token persists across a later VideoApp launch, which never touches the token;
+    // the fill-only tier restarted the STALE SONG instead of resolving the VideoApp
+    // medium through the ladder). The guard mirrors
+    // PlaybackLaunchBuilder.ResolveCurrentPlayingItem's displacement arm minimally:
+    // ledger route in the VideoApp family AND id differing from the token declines
+    // the fill. ----
+
+    /// <summary>
+    /// JF-991 displaced shape, ledger-resolved variant: song X played via AudioPlayer
+    /// in the past (token X persists), then a movie launched via VideoApp
+    /// (RecordLastPlayed names the VideoApp route with the movie id B). Bare
+    /// "ricomincia" on an empty session must resolve B through the ladder (the
+    /// server-wide progress query) and launch the MOVIE, never the stale song X.
+    /// RED on the pre-JF-991 tree: the token tier filled X and shipped
+    /// /Audio/{X}/stream.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_TokenDisplacedByVideoAppLaunch_LadderResolvesTheLedgerItemNotTheStaleSong()
+    {
+        var queueManager = TestHelpers.CreateDeviceQueueManager("jf991-displaced-movie");
+        var handler = CreateHandler(queueManager);
+        var request = CreateStartOverRequest();
+
+        var staleSong = new Audio
+        {
+            Name = "Stale Song",
+            Id = Guid.NewGuid(),
+            Path = "/music/stale.mp3"
+        };
+        var ledgerMovie = new MediaBrowser.Controller.Entities.Movies.Movie
+        {
+            Name = "Displacing Movie",
+            Id = Guid.NewGuid(),
+            Path = "/movies/displacing.mkv"
+        };
+
+        var context = TestHelpers.CreateContextWithToken(staleSong.Id.ToString(), playerActivity: "STOPPED");
+        var user = TestHelpers.CreateTestUser();
+        var session = CreateEmptySession();
+
+        // The VideoApp displacement: the ledger names the movie on the VideoApp route.
+        queueManager.RecordLastPlayed(
+            "test-device", // CreateContextWithToken's default key
+            ledgerMovie.Id.ToString(),
+            Jellyfin.Plugin.AlexaSkill.Alexa.Playback.DeviceQueueManager.LaunchRoute.VideoApp);
+
+        // The stale song must never even resolve: the guard declines before the fill.
+        _fx.LibraryManager.Setup(x => x.GetItemById(staleSong.Id)).Returns(staleSong);
+        _fx.LibraryManager.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem> { ledgerMovie });
+
+        _fx.UserDataManager.Setup(x => x.GetUserData(_jellyfinUser, ledgerMovie))
+            .Returns(new UserItemData { Key = "test", PlaybackPositionTicks = TimeSpan.FromMinutes(20).Ticks, Played = false });
+
+        var response = await handler.HandleAsync(request, context, user, session, CancellationToken.None);
+
+        Assert.NotNull(response);
+        var videoDirective = Assert.IsType<Jellyfin.Plugin.AlexaSkill.Alexa.Directive.VideoAppLaunchDirective>(
+            Assert.Single(response.Response.Directives!));
+        Assert.Contains(ledgerMovie.Id.ToString(), videoDirective.VideoItem!.Source, StringComparison.Ordinal);
+        Assert.DoesNotContain("/Audio/", ExtractDirectiveUrls(response), StringComparison.Ordinal);
+        Assert.DoesNotContain(staleSong.Id.ToString(), ExtractDirectiveUrls(response), StringComparison.Ordinal);
+
+        // The ladder resolved the movie: the server-wide progress query ran and the
+        // movie's position cleared; the stale song's data is never touched.
+        _fx.LibraryManager.Verify(x => x.GetItemList(It.IsAny<InternalItemsQuery>()), Times.Once);
+        _fx.UserDataManager.Verify(
+            x => x.SaveUserData(
+                _jellyfinUser,
+                staleSong,
+                It.IsAny<UserItemData>(),
+                It.IsAny<UserDataSaveReason>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>
+    /// JF-991 displaced shape, honest not-found variant: the ledger names an
+    /// audiobook chapter (the VideoAppAudiobook route) whose id differs from the
+    /// stale token, and the ladder finds nothing with progress. The response is the
+    /// honest NoMediaToRestart Tell, never a restart of the stale song X.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_TokenDisplacedByBookLaunch_LadderAnswersHonestNotFoundNotTheStaleSong()
+    {
+        var queueManager = TestHelpers.CreateDeviceQueueManager("jf991-displaced-book");
+        var handler = CreateHandler(queueManager);
+        var request = CreateStartOverRequest();
+
+        var staleSong = new Audio
+        {
+            Name = "Stale Song",
+            Id = Guid.NewGuid(),
+            Path = "/music/stale.mp3"
+        };
+        var ledgerChapter = new Audio
+        {
+            Name = "Book Chapter",
+            Id = Guid.NewGuid(),
+            Path = "/books/chapter01.mp3"
+        };
+
+        var context = TestHelpers.CreateContextWithToken(staleSong.Id.ToString(), playerActivity: "STOPPED");
+        var user = TestHelpers.CreateTestUser();
+        var session = CreateEmptySession();
+
+        queueManager.RecordLastPlayed(
+            "test-device",
+            ledgerChapter.Id.ToString(),
+            Jellyfin.Plugin.AlexaSkill.Alexa.Playback.DeviceQueueManager.LaunchRoute.VideoAppAudiobook);
+
+        _fx.LibraryManager.Setup(x => x.GetItemById(staleSong.Id)).Returns(staleSong);
+        _fx.LibraryManager.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem>());
+
+        var response = await handler.HandleAsync(request, context, user, session, CancellationToken.None);
+
+        Assert.NotNull(response.Response.OutputSpeech);
+        Assert.Contains("nothing to restart", TestHelpers.GetSpeechText(response), StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(response.Response.Directives ?? new List<IDirective>());
+    }
+
+    /// <summary>
+    /// JF-991 undisplaced pin: the ledger records the SAME item the token names on
+    /// the plain Audio route (the ordinary music shape, and the live-validated
+    /// JF-986 Flex shape's ledger state). The guard must NOT decline; the song
+    /// restarts from 0 exactly as before.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_LedgerAudioRouteSameId_TokenStillFills()
+    {
+        var queueManager = TestHelpers.CreateDeviceQueueManager("jf991-undisplaced-sameid");
+        var handler = CreateHandler(queueManager);
+        var request = CreateStartOverRequest();
+
+        var pausedSong = new Audio
+        {
+            Name = "Not Too Late",
+            Id = Guid.NewGuid(),
+            Path = "/music/not-too-late.mp3"
+        };
+
+        var context = TestHelpers.CreateContextWithToken(pausedSong.Id.ToString(), playerActivity: "STOPPED");
+        var user = TestHelpers.CreateTestUser();
+        var session = CreateEmptySession();
+
+        queueManager.RecordLastPlayed(
+            "test-device",
+            pausedSong.Id.ToString(),
+            Jellyfin.Plugin.AlexaSkill.Alexa.Playback.DeviceQueueManager.LaunchRoute.Audio);
+
+        _fx.LibraryManager.Setup(x => x.GetItemById(pausedSong.Id)).Returns(pausedSong);
+        _fx.LibraryManager.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem>());
+
+        _fx.UserDataManager.Setup(x => x.GetUserData(_jellyfinUser, pausedSong))
+            .Returns(new UserItemData { Key = "test", PlaybackPositionTicks = TimeSpan.FromSeconds(18).Ticks, Played = false });
+
+        var response = await handler.HandleAsync(request, context, user, session, CancellationToken.None);
+
+        Assert.NotNull(response);
+        var directive = Assert.Single(response.Response.Directives.OfType<AudioPlayerPlayDirective>());
+        Assert.Contains($"/Audio/{pausedSong.Id}/stream?static=true", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Equal(0, directive.AudioItem.Stream.OffsetInMilliseconds);
+
+        // The token leg resolved the item, so the server-wide progress query never ran.
+        _fx.LibraryManager.Verify(x => x.GetItemList(It.IsAny<InternalItemsQuery>()), Times.Never);
+    }
+
+    /// <summary>
+    /// JF-991 test helper: every directive's serialized URL-bearing text, so the
+    /// stale-song absence assertion covers the AudioPlayer and VideoApp shapes alike.
+    /// </summary>
+    private static string ExtractDirectiveUrls(SkillResponse response)
+        => string.Join("\n", (response.Response.Directives ?? new List<IDirective>())
+            .Select(d => d switch
+            {
+                AudioPlayerPlayDirective audio => audio.AudioItem.Stream.Url,
+                Jellyfin.Plugin.AlexaSkill.Alexa.Directive.VideoAppLaunchDirective video => video.VideoItem?.Source,
+                _ => null
+            } ?? string.Empty));
 
     /// <summary>
     /// JF-986 fall-through gates (code-review finding 3): a token whose item does
