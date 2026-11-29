@@ -1389,4 +1389,188 @@ public class ResumeIntentHandlerServerProgressTests : PluginTestBase, IDisposabl
             Plugin.Instance.Configuration.NativeControlsForBooks = false;
         }
     }
+
+    // ---- JF-988: the hardware Play tap on a VideoApp medium answers the compliant empty ----
+    // The JF-983 wire gate proved a PlaybackController response may carry ONLY
+    // AudioPlayer directives, so the tap cannot resume a screen-medium item (a book
+    // under NativeControlsForBooks, a movie). TapVideoAppMediumNoOp answers the same
+    // compliant Empty the already-PLAYING arm uses BEFORE the gate sees the response,
+    // so no VideoApp.Launch is delivered and the gate's leg-bug Warning stays silent.
+    // The tap on a paused AUDIO item resumes normally (pinned by the AudioPlayer
+    // directives in the resume tests above, which run through the same HandleAsync).
+
+    private static void AssertCompliantTapEmpty(SkillResponse response)
+    {
+        Assert.NotNull(response);
+        // ResponseBuilder.Empty() carries an EMPTY directive list (not null) in this
+        // Alexa.NET version; the contract is no directives of any kind, which is
+        // byte-equal to the already-PLAYING arm's Empty() shape.
+        Assert.True(response.Response.Directives == null || response.Response.Directives.Count == 0, $"expected no directives, got: {response.Response.Directives?.Count}");
+        Assert.Empty(response.Response.Directives.OfType<global::Jellyfin.Plugin.AlexaSkill.Alexa.Directive.VideoAppLaunchDirective>());
+        Assert.Empty(response.Response.Directives.OfType<AudioPlayerPlayDirective>());
+        Assert.Null(response.Response.OutputSpeech);
+        Assert.Null(response.Response.Card);
+        Assert.Null(response.Response.Reprompt);
+        Assert.True(response.Response.ShouldEndSession == true, "the compliant tap Empty ends the session");
+    }
+
+    /// <summary>
+    /// The play tap on a PAUSED audiobook (NativeControlsForBooks on, warm tracker,
+    /// the exact fixture that voice-resumes through the sliced VideoApp HLS playlist)
+    /// answers the compliant Empty: no directives, no speech, session ended, and
+    /// above all NO VideoApp.Launch built for the wire.
+    /// </summary>
+    [Fact]
+    public async Task TapPlay_PausedBook_NativeControlsOn_AnswersCompliantEmpty()
+    {
+        Plugin.Instance!.Configuration.NativeControlsForBooks = true;
+        var tracker = TestHelpers.CreatePositionTracker("tap-jf988-book");
+        var ledger = TestHelpers.CreateDeviceQueueManager("tap-jf988-book-ledger");
+        using var pluginQueueSwap = TestHelpers.SwapPluginQueueManager(ledger);
+        using var trackerSwap = TestHelpers.SwapPluginPositionTracker(tracker);
+        try
+        {
+            var handler = CreateHandler();
+            var request = TestHelpers.CreatePlayCommand();
+            var context = CreateContextNoAudioPlayer();
+
+            var user = TestHelpers.CreateTestUser();
+            _fx.Config.AddUser(new Jellyfin.Plugin.AlexaSkill.Entities.User
+            {
+                Id = user.Id,
+                AnnouncePositionOnResume = true
+            });
+
+            var session = CreateEmptySession();
+
+            Guid bookFolderId = Guid.NewGuid();
+            var chapter = new AudioBook
+            {
+                Name = "Chapter 7",
+                Id = Guid.NewGuid(),
+                ParentId = bookFolderId,
+                Path = "/audiobooks/book/chapter7.mp3"
+            };
+            _fx.SetupBookFolder(bookFolderId, "The Book", "/audiobooks/book");
+            _fx.LibraryManager.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>()))
+                .Returns(new List<BaseItem> { chapter });
+            tracker.RecordSegment(bookFolderId.ToString(), 31);
+            _fx.UserDataManager.Setup(x => x.GetUserData(It.IsAny<JellyfinUser>(), It.IsAny<BaseItem>()))
+                .Returns(new UserItemData { Key = "test", PlaybackPositionTicks = TimeSpan.FromMinutes(2).Ticks, Played = false });
+
+            var response = await handler.HandleAsync(request, context, user, session, CancellationToken.None);
+
+            AssertCompliantTapEmpty(response);
+            Assert.Empty(response.Response.Directives.OfType<global::Jellyfin.Plugin.AlexaSkill.Alexa.Directive.VideoAppLaunchDirective>());
+            Assert.Empty(response.Response.Directives.OfType<AudioPlayerPlayDirective>());
+            // The tap arm must not fire the announce (the JF-501 progressive vehicle
+            // never carries a tap's speech; the empty answer says nothing either).
+            Assert.False(handler.Progressive.Contains("Chapter 7"), $"the tap must not speak: {handler.Progressive.AllText}");
+        }
+        finally
+        {
+            Plugin.Instance.Configuration.NativeControlsForBooks = false;
+        }
+    }
+
+    /// <summary>
+    /// The play tap on a PAUSED movie (fallback 4's VideoApp movie launch, the exact
+    /// fixture that voice-resumes through VideoApp.Launch) answers the compliant
+    /// Empty for the same platform reason.
+    /// </summary>
+    [Fact]
+    public async Task TapPlay_PausedMovie_AnswersCompliantEmpty()
+    {
+        var handler = CreateHandler();
+        var request = TestHelpers.CreatePlayCommand();
+        var context = CreateContextNoAudioPlayer();
+
+        var user = TestHelpers.CreateTestUser();
+        _fx.Config.AddUser(new Jellyfin.Plugin.AlexaSkill.Entities.User
+        {
+            Id = user.Id,
+            AnnouncePositionOnResume = true
+        });
+
+        var session = CreateEmptySession();
+
+        var movie = new MediaBrowser.Controller.Entities.Movies.Movie
+        {
+            Name = "Test Movie",
+            Id = Guid.NewGuid(),
+            Path = "/movies/test.mkv"
+        };
+        _fx.LibraryManager.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem> { movie });
+        _fx.UserDataManager.Setup(x => x.GetUserData(It.IsAny<JellyfinUser>(), It.IsAny<BaseItem>()))
+            .Returns(new UserItemData { Key = "test", PlaybackPositionTicks = TimeSpan.FromMinutes(30).Ticks, Played = false });
+
+        var response = await handler.HandleAsync(request, context, user, session, CancellationToken.None);
+
+        AssertCompliantTapEmpty(response);
+        Assert.Empty(response.Response.Directives.OfType<global::Jellyfin.Plugin.AlexaSkill.Alexa.Directive.VideoAppLaunchDirective>());
+        Assert.False(handler.Progressive.Contains("Test Movie"), $"the tap must not speak: {handler.Progressive.AllText}");
+    }
+
+    /// <summary>
+    /// Contrast pin: the VOICE resume of the same paused book keeps its exact
+    /// pre-JF-988 shape (the sliced VideoApp.Launch with the announce speech riding
+    /// the final response). TapVideoAppMediumNoOp is a no-op for every non-tap
+    /// request, so the voice paths are byte-identical.
+    /// </summary>
+    [Fact]
+    public async Task VoiceResume_PausedBook_NativeControlsOn_KeepsVideoAppLaunchAndSpeech()
+    {
+        Plugin.Instance!.Configuration.NativeControlsForBooks = true;
+        var tracker = TestHelpers.CreatePositionTracker("tap-jf988-voice-contrast");
+        using var trackerSwap = TestHelpers.SwapPluginPositionTracker(tracker);
+        try
+        {
+            var handler = CreateHandler();
+            var request = CreateResumeRequest();
+            var context = CreateContextNoAudioPlayer();
+
+            var user = TestHelpers.CreateTestUser();
+            _fx.Config.AddUser(new Jellyfin.Plugin.AlexaSkill.Entities.User
+            {
+                Id = user.Id,
+                AnnouncePositionOnResume = true
+            });
+
+            var session = CreateEmptySession();
+
+            Guid bookFolderId = Guid.NewGuid();
+            var chapter = new AudioBook
+            {
+                Name = "Chapter 7",
+                Id = Guid.NewGuid(),
+                ParentId = bookFolderId,
+                Path = "/audiobooks/book/chapter7.mp3"
+            };
+            _fx.SetupBookFolder(bookFolderId, "The Book", "/audiobooks/book");
+            _fx.LibraryManager.Setup(x => x.GetItemList(It.IsAny<InternalItemsQuery>()))
+                .Returns(new List<BaseItem> { chapter });
+            tracker.RecordSegment(bookFolderId.ToString(), 31);
+            _fx.UserDataManager.Setup(x => x.GetUserData(It.IsAny<JellyfinUser>(), It.IsAny<BaseItem>()))
+                .Returns(new UserItemData { Key = "test", PlaybackPositionTicks = TimeSpan.FromMinutes(2).Ticks, Played = false });
+
+            var response = await handler.HandleAsync(request, context, user, session, CancellationToken.None);
+
+            var videoDirective = Assert.IsType<global::Jellyfin.Plugin.AlexaSkill.Alexa.Directive.VideoAppLaunchDirective>(
+                Assert.Single(response.Response.Directives));
+            Assert.Contains(
+                $"alexaskill/api/video-audio/audiobook/{bookFolderId}/stream.m3u8?start={TimeSpan.FromMinutes(5).Ticks}&token=",
+                videoDirective.VideoItem!.Source,
+                StringComparison.Ordinal);
+            // The position announce rides the JF-501 progressive vehicle (a successful
+            // progressive send CLEARS the final response's OutputSpeech): the voice
+            // shape is the VideoApp.Launch plus the spoken announce, exactly the
+            // pre-JF-988 voice behavior the arm must not touch.
+            Assert.True(handler.Progressive.Contains("Chapter 7"), $"expected the position announce, got: {handler.Progressive.AllText}");
+        }
+        finally
+        {
+            Plugin.Instance.Configuration.NativeControlsForBooks = false;
+        }
+    }
 }
