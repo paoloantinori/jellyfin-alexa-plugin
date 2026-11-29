@@ -7,7 +7,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-11-29 17:01'
-updated_date: '2026-11-29 20:09'
+updated_date: '2026-11-29 21:14'
 labels:
   - bug
   - search
@@ -42,7 +42,7 @@ Filed from Fable's sibling review (reservation R5, framed as a RISK to pin with 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Worker: general-purpose (opus), commit 56df22e2 (worktree /tmp/wt-jf992 pending removal). JF-993 filed for the collapse-bypass residual. The dead tuple member skip recorded (symmetry over the inline capture).
+Worker: general-purpose (opus), commit 56df22e2 (worktree /tmp/wt-jf992 pending removal). JF-993 filed for the collapse-bypass residual. The dead tuple member skip recorded (symmetry over the inline capture). The shared hoist (SongNgramIndexTestFakes) landed post-merge per the third-copy trigger.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

@@ -3,9 +3,10 @@ id: JF-993
 title: >-
   PlaySong post-filter single-candidate serve bypasses every auto-play gate
   (JF-921 collapse of a multi list; the JF-992 residual)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-29 19:46'
+updated_date: '2026-11-29 20:16'
 labels:
   - bug
   - search
