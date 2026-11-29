@@ -1987,9 +1987,7 @@ public sealed class DeviceQueueManager : IDisposable
         // contradict) that the write exists to close. The stamp rides with the id
         // (the JF-693 tie-rule argument verbatim); the position rides with the pair
         // because ResumeIntent/FollowMe read (CurrentItemId, CurrentPositionTicks)
-        // as one signal. (The JF-990 skip below is the VideoApp-launch exception:
-        // those resets DROP the triple, because no directive-time write ever
-        // advanced it.)
+        // as one signal (the JF-990 exception below).
         //
         // JF-990: the carry SKIPS the triple when the outgoing queue's freshest
         // launch fact is a VideoApp-route record. The VideoApp queue launches (the
@@ -2034,13 +2032,13 @@ public sealed class DeviceQueueManager : IDisposable
         // queue, so their pointer survives untouched, deliberately: that
         // pointer is the JF-619 K2 fallback (an unusable VideoApp winner retries
         // the queue-pointer loser).
-        bool outgoingLaunchWasVideoApp = false;
-        if (oldQueue is { LastPlayedWrittenAt: { } lastAt, CurrentItemWrittenAt: { } pointerAt })
-        {
-            outgoingLaunchWasVideoApp = IsVideoAppRoute(ParseRoute(oldQueue.LastPlayedLaunchRoute)) && lastAt >= pointerAt;
-        }
+        // The local names the JF-990 skip's full condition (not merely the route:
+        // null stamps or a newer pointer also keep the carry).
+        bool skipTheCarry = oldQueue is { LastPlayedWrittenAt: { } lastAt, CurrentItemWrittenAt: { } pointerAt }
+            && IsVideoAppRoute(ParseRoute(oldQueue.LastPlayedLaunchRoute))
+            && lastAt >= pointerAt;
 
-        if (!outgoingLaunchWasVideoApp)
+        if (!skipTheCarry)
         {
             queue.CurrentItemId = oldQueue?.CurrentItemId;
             queue.CurrentPositionTicks = oldQueue?.CurrentPositionTicks ?? 0;
