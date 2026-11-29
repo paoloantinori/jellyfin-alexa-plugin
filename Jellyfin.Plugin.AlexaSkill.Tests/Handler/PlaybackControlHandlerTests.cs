@@ -78,8 +78,8 @@ public class PlaybackControlHandlerTests : PluginTestBase
     [Fact]
     public async Task PauseIntentHandler_Pause_ReturnsAudioPlayerStopDirective()
     {
-        // Flag-off pinned explicitly since the JF-488 default flip (the fresh-config
-        // default is now true); the flag-on pause shape has its own tests below.
+        // Flag-off pinned explicitly (the fresh-config default since JF-989);
+        // the flag-on pause shape has its own tests below.
         _config.PauseKeepsSession = false;
         var handler = new PauseIntentHandler(_sessionManagerMock.Object, _config, _loggerFactory);
         var response = await handler.HandleAsync(
@@ -264,8 +264,8 @@ public class PlaybackControlHandlerTests : PluginTestBase
     [Fact]
     public async Task PauseIntentHandler_DeviceAlreadyStopped_EndsSession()
     {
-        // Flag-off pinned explicitly since the JF-488 default flip (fresh-config
-        // default is now true); these guards pin the flag-off pause shape.
+        // Flag-off pinned explicitly (the fresh-config default since JF-989);
+        // these guards pin the flag-off pause shape.
         _config.PauseKeepsSession = false;
         var handler = new PauseIntentHandler(_sessionManagerMock.Object, _config, _loggerFactory);
         var context = TestHelpers.CreateTestContext();
@@ -289,8 +289,8 @@ public class PlaybackControlHandlerTests : PluginTestBase
     [Fact]
     public async Task PauseIntentHandler_DeviceFinished_EndsSession()
     {
-        // Flag-off pinned explicitly since the JF-488 default flip (fresh-config
-        // default is now true); these guards pin the flag-off pause shape.
+        // Flag-off pinned explicitly (the fresh-config default since JF-989);
+        // these guards pin the flag-off pause shape.
         _config.PauseKeepsSession = false;
         var handler = new PauseIntentHandler(_sessionManagerMock.Object, _config, _loggerFactory);
         var context = TestHelpers.CreateTestContext();
@@ -323,7 +323,7 @@ public class PlaybackControlHandlerTests : PluginTestBase
         AssertHasAudioPlayerStopDirective(response);
     }
 
-    // === JF-482/JF-488: PauseKeepsSession experiment (default ON since 2026-09-05) ===
+    // === JF-482/JF-488: PauseKeepsSession experiment (default OFF since JF-989, 2026-11-29; on by opt-in) ===
     // Flag off keeps today's pause response byte-identical; flag on keeps the
     // session open BUT the AudioPlayer.Stop directive must still be sent (audio
     // stops regardless of session handling). With the flag on the response also
@@ -337,7 +337,8 @@ public class PlaybackControlHandlerTests : PluginTestBase
     [Fact]
     public async Task PauseIntentHandler_Pause_FlagOff_ResponseIdenticalToLegacyPauseResponse()
     {
-        // Flag off (the default) must be byte-identical to the pre-JF-482 pause response.
+        // Flag off (the default again, since JF-989) must be byte-identical to the
+        // pre-JF-482 pause response.
         _config.PauseKeepsSession = false;
         var handler = new PauseIntentHandler(_sessionManagerMock.Object, _config, _loggerFactory);
 
@@ -438,12 +439,71 @@ public class PlaybackControlHandlerTests : PluginTestBase
     }
 
     [Fact]
-    public void PauseKeepsSession_DefaultsToTrue()
+    public void PauseKeepsSession_DefaultsToFalse()
     {
-        // JF-488 device verification (2026-09-05): the matrix re-ran clean WITH the
-        // reprompt (no EXCEEDED_MAX_REPROMPTS, no beep, in-skill follow-up routing,
-        // exact-offset resume), so the JF-482 decision line flips the default ON.
-        Assert.True(new PluginConfiguration().PauseKeepsSession);
+        // JF-989 (the 2026-11-29 A/B device round) closed the JF-870 reopen: the
+        // open window's value was limited to bare transport commands, fresh music
+        // asks were stolen by the native radio player regardless (JF-987), and
+        // the open mic on every pause read as a privacy cost (issue #49). The
+        // JF-482/JF-488 verified shape governs the explicit opt-IN now.
+        Assert.False(new PluginConfiguration().PauseKeepsSession);
+    }
+
+    // === JF-989 migration shape: the stored XML governs who the default flip reaches ===
+    // XmlSerializer applies only the elements an on-disk config actually carries,
+    // and the save path serializes every public property, so an explicit stored
+    // value always exists once a user has saved config since the flag shipped.
+
+    [Fact]
+    public void PauseKeepsSession_XmlWithStoredTrue_SurvivesTheDefaultFlip()
+    {
+        // An explicit stored true (any config saved between 2026-09-05 and the
+        // JF-989 flip) deserializes true unchanged: the flip does not touch
+        // users who set or merely saved the flag.
+        const string storedXml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
+            "<PluginConfiguration><PauseKeepsSession>true</PauseKeepsSession></PluginConfiguration>";
+
+        var serializer = new System.Xml.Serialization.XmlSerializer(typeof(PluginConfiguration));
+        using var ms = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(storedXml));
+        var deserialized = (PluginConfiguration)serializer.Deserialize(ms)!;
+
+        Assert.True(deserialized.PauseKeepsSession);
+    }
+
+    [Fact]
+    public void PauseKeepsSession_FreshSave_CarriesTheElementExplicitly()
+    {
+        // The save serializer writes every public property, so a fresh config
+        // persists the element with its current value: every save since the flag
+        // shipped pinned the explicit value, and the element is never silently
+        // absent from a saved file.
+        var serializer = new System.Xml.Serialization.XmlSerializer(typeof(PluginConfiguration));
+        using var ms = new System.IO.MemoryStream();
+        serializer.Serialize(ms, new PluginConfiguration());
+
+        Assert.Contains(
+            "<PauseKeepsSession>false</PauseKeepsSession>",
+            System.Text.Encoding.UTF8.GetString(ms.ToArray()),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PauseKeepsSession_XmlWithoutTheElement_DeserializesToTheNewDefaultFalse()
+    {
+        // An XML lacking the element (a pre-flag-era file, or one stripped of it)
+        // leaves the field initializer in place: false since JF-989.
+        var serializer = new System.Xml.Serialization.XmlSerializer(typeof(PluginConfiguration));
+        using var fresh = new System.IO.MemoryStream();
+        serializer.Serialize(fresh, new PluginConfiguration());
+        var stripped = System.Text.RegularExpressions.Regex.Replace(
+            System.Text.Encoding.UTF8.GetString(fresh.ToArray()),
+            "<PauseKeepsSession>.*?</PauseKeepsSession>",
+            string.Empty);
+
+        using var ms = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(stripped));
+        var deserialized = (PluginConfiguration)serializer.Deserialize(ms)!;
+
+        Assert.False(deserialized.PauseKeepsSession);
     }
 
     // === JF-983 (issue #48): the hardware pause tap gets the flag-off shape ===
@@ -459,7 +519,9 @@ public class PlaybackControlHandlerTests : PluginTestBase
     [Fact]
     public async Task PauseIntentHandler_HardwarePauseTap_FlagOn_ForcesFlagOffShape()
     {
-        // Default config (PauseKeepsSession=true), the reporter's exact state.
+        // Explicit flag-on config (the reporter's exact state; the fresh-config
+        // default is false since JF-989).
+        _config.PauseKeepsSession = true;
         var handler = new PauseIntentHandler(_sessionManagerMock.Object, _config, _loggerFactory);
 
         var response = await handler.HandleAsync(

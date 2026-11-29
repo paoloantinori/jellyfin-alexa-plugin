@@ -666,6 +666,9 @@ public class VideoAppGapHonestResponseTests : PluginTestBase, IDisposable
 
         string deviceId = "jf564-pause-flat-book";
         DeviceQueueManager ledger = CreateLedger(deviceId, chapter);
+        // The JF-482 opt-in shape under test (explicit flag-on since the JF-989
+        // default flip; a default-config pause ends the session silently).
+        _fx.Config.PauseKeepsSession = true;
         var handler = CreatePauseHandler(ledger);
 
         var response = await handler.HandleAsync(
@@ -675,8 +678,8 @@ public class VideoAppGapHonestResponseTests : PluginTestBase, IDisposable
             CreateSession(chapter),
             CancellationToken.None);
 
-        // The JF-482 pause shape (flag default ON): open session, minimal pause word,
-        // reprompt, and the Stop directive.
+        // The JF-482 pause shape (flag on): open session, minimal pause word,
+        // and the Stop directive.
         Assert.False(response.Response.ShouldEndSession);
         Assert.Contains("Paused", TestHelpers.GetSpeechText(response), StringComparison.OrdinalIgnoreCase);
         TestHelpers.AssertHasAudioPlayerStopDirective(response);
@@ -714,6 +717,9 @@ public class VideoAppGapHonestResponseTests : PluginTestBase, IDisposable
 
         string deviceId = "jf564-pause-audio";
         DeviceQueueManager ledger = CreateLedger(deviceId, DeviceQueueManager.LaunchRoute.Audio, song);
+        // The JF-482 opt-in shape under test (explicit flag-on since the JF-989
+        // default flip; a default-config pause ends the session silently).
+        _fx.Config.PauseKeepsSession = true;
         var handler = CreatePauseHandler(ledger);
 
         var response = await handler.HandleAsync(
@@ -779,6 +785,10 @@ public class VideoAppGapHonestResponseTests : PluginTestBase, IDisposable
     [Fact]
     public async Task Pause_ColdLedger_KeepsPreJf564PauseShape()
     {
+        // The flag-on opt-in shape under test (explicit PauseKeepsSession=true
+        // since the JF-989 default flip; a default-config pause ends the session
+        // silently).
+        _fx.Config.PauseKeepsSession = true;
         var handler = CreatePauseHandler(TestHelpers.CreateDeviceQueueManager("jf564-pause-cold"));
 
         var response = await handler.HandleAsync(
@@ -788,7 +798,7 @@ public class VideoAppGapHonestResponseTests : PluginTestBase, IDisposable
             CreateSession(),
             CancellationToken.None);
 
-        // Identical to the legacy pause response (flag ON by default since JF-488).
+        // Identical to the flag-on opt-in pause response.
         Assert.Equal(
             Newtonsoft.Json.JsonConvert.SerializeObject(BaseHandler.BuildPauseResponse(true, "en-US")),
             Newtonsoft.Json.JsonConvert.SerializeObject(response));
@@ -823,6 +833,9 @@ public class VideoAppGapHonestResponseTests : PluginTestBase, IDisposable
         string deviceId = "jf858-pause-aged";
         DeviceQueueManager ledger = CreateLedger(deviceId, movie);
         TestHelpers.BackdateLastPlayedStamp(ledger, deviceId, TimeSpan.FromDays(3));
+        // The JF-482 opt-in shape under test (explicit flag-on since the JF-989
+        // default flip; a default-config pause ends the session silently).
+        _fx.Config.PauseKeepsSession = true;
         var handler = CreatePauseHandler(ledger);
 
         var response = await handler.HandleAsync(

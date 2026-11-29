@@ -48,11 +48,12 @@ tests:
     skip_reason: "bare empty-name playlist form routes to BrowseLibrary/Fallback (live simulate 2026-09-13), never PlayPlaylistIntent; elicit unit-pinned + Phase 8-guarded"
 
   # --- Playback controls ---
-  # JF-488 (2026-09-04, default ON since 2026-09-05): with PauseKeepsSession
-  # the pause response SPEAKS ('Pausa.') and carries a reprompt with the
-  # session open (shouldEndSession=false), so the platform does not close it
-  # with EXCEEDED_MAX_REPROMPTS. The pin: speech + reprompt + open session +
-  # the AudioPlayer.Stop directive (all paths still stop the audio).
+  # JF-488/JF-989: the pause response's speech + open session is the OPT-IN
+  # shape (PauseKeepsSession=true stored on the server; the fresh-config default
+  # is false since JF-989, the 2026-11-29 A/B device round, and a default-config
+  # server answers a silent session-ending pause instead). The maintainer's
+  # deployment keeps the stored true. The pin: speech + open session + the
+  # AudioPlayer.Stop directive (all paths still stop the audio).
   - utterance: "pausa"
     expected_intent: AMAZON.PauseIntent
     expected_slots: {}
