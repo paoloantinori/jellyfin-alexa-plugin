@@ -171,11 +171,11 @@ public class PauseIntentHandler : BaseHandler
         }
 
         // Pause: AudioPlayer.Stop, session handling per PauseKeepsSession (JF-482
-        // experiment; default ON since the JF-488 device verification of 2026-09-05,
-        // which re-ran the matrix clean WITH the reprompt). The open-response
-        // rationale (minimal speech + reprompt shape) is owned by the
-        // BuildPauseResponse doc in BaseHandler. Audio stops in both modes; the
-        // optional position card below is unaffected by the flag.
+        // experiment; default OFF since JF-989, the 2026-11-29 A/B device round
+        // that closed the JF-870 reopen). The open-response rationale (minimal
+        // speech shape) is owned by the BuildPauseResponse doc in BaseHandler.
+        // Audio stops in both modes; the optional position card below is
+        // unaffected by the flag.
         // JF-983 (issue #48): the hardware PAUSE TAP gets the flag-off shape at the
         // source. Amazon's PlaybackController contract rejects outputSpeech AND
         // shouldEndSession=false on that request class, discarding the whole

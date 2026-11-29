@@ -237,8 +237,8 @@
                                 <div class="fieldDescription checkboxFieldDescription">Enable skip forward/back and jump-to-position voice commands. Also adds progress display when asking what's playing. Examples: "skip 30 seconds", "jump to 2 minutes".</div>
                             </div>
                             <div class="checkboxContainer checkboxContainer-withDescription">
-                                <label><input type="checkbox" is="emby-checkbox" id="PauseKeepsSession" /> <span>Keep Session Open on Pause (experimental)</span></label>
-                                <div class="fieldDescription checkboxFieldDescription">EXPERIMENTAL (retest of the JF-299 session rule, tracked as JF-482): when you pause, keep the Alexa session open so a bare follow-up command like "play jazz" reaches this skill instead of the device's default music service. Audio always stops either way; only the session stays open. Off by default (pause ends the session, today's behavior). "Stop" and "Cancel" always close the session regardless of this toggle.</div>
+                                <label><input type="checkbox" is="emby-checkbox" id="PauseKeepsSession" /> <span>Keep Session Open on Pause</span></label>
+                                <div class="fieldDescription checkboxFieldDescription">Keep the Alexa session open when you pause, so a bare follow-up command like "play jazz" reaches this skill instead of the device's default music service. The window only lasts a few seconds after the pause, and only bare transport commands stay in-skill; fresh music requests still go to the default music service. Audio always stops either way; only the session stays open. Off by default: pause ends the session silently. "Stop" and "Cancel" always close the session regardless of this toggle.</div>
                             </div>
                             <div class="checkboxContainer checkboxContainer-withDescription">
                                 <label><input type="checkbox" is="emby-checkbox" id="ShuffleArtistSongs" /> <span>Shuffle Artist Songs</span></label>
