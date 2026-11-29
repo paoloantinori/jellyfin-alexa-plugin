@@ -1026,7 +1026,9 @@ internal static class MultiValueErDisambiguation
     /// no-musician leg uses (<see cref="SongIndexSearch.SearchWithPhoneticFallback"/>,
     /// the JF-440 one-definition chain: exact n-gram stage, then the phonetic
     /// stage behind the site's flag) with the SAME acceptance (the chain's own
-    /// coverage gates plus the shared JF-654 kana bar; no new thresholds).
+    /// coverage gates plus the shared JF-654 kana bar; no new thresholds) and
+    /// ONE addition (JF-992): a single hit must also clear the JF-508
+    /// short-query full-coverage gate (see the skip-legs note below).
     /// <para>
     /// Join form: <c>StripSongCarrierPhrase(rawSongSlot) + " " +
     /// musicianSpeechValue</c>, then the no-musician leg's normalization chain
@@ -1046,7 +1048,9 @@ internal static class MultiValueErDisambiguation
     /// never spoke); a warming song index (caught per the JF-440 opportunistic-
     /// fallback contract: PlaySong's musician path gates only the artist index by
     /// design, so the retry must not surface a warming Tell there); an empty or
-    /// stop-words-only join; no index hit.
+    /// stop-words-only join; no index hit; and (JF-992) a SINGLE hit that fails
+    /// the JF-508 short-query full-coverage gate, the artist-word-only phonetic
+    /// admission the sites' direct single-candidate serve would otherwise play.
     /// </para>
     /// </summary>
     /// <param name="rawSongSlot">The RAW song slot value (carrier-stripped here, the composite's own strip).</param>
@@ -1111,6 +1115,38 @@ internal static class MultiValueErDisambiguation
         scored = SongIndexSearch.ApplyKanaOriginBar(scored, romanized, kanaOrigin);
         if (scored.Count == 0)
         {
+            return null;
+        }
+
+        // JF-992 (Fable R5): a SINGLE retry hit must pass the JF-508 short-query
+        // full-coverage gate. The join is a MANUFACTURED query (the title words
+        // plus an absent artist's name), and the phonetic stage's 50% coverage
+        // admission lets a candidate in on the ARTIST WORD ALONE (the pinned
+        // shape: song "karma" + musician "bodom" admitting "Bodom After
+        // Midnight"). The sites cannot catch it themselves: every site tail
+        // serves a single candidate DIRECTLY, and HandleFuzzyMiss's JF-508 gate
+        // only guards the multi-candidate disambiguation shape. Requiring the
+        // joined tokens to be fully covered (KeywordMatcher.HasFullKeywordCoverage,
+        // the ONE definition the sites' auto-accepts use) makes the retry STRICTER
+        // than the no-musician leg it mirrors (that leg still direct-serves a
+        // single 50%-coverage phonetic hit for a query the user actually spoke):
+        // the accepted cost is that a single accent-drifted phonetic recovery
+        // whose spelling differs beyond diacritics ("cup" vs "Koop", phonetic
+        // equality is NOT coverage per the JF-526 doctrine) now degrades to the
+        // artist-not-found Tell, while a multi-hit list still flows to the site's
+        // ask, where the JF-508 gate sees the adopted joined query (pinned at all
+        // three sites). 3+ token joins stay ungated, the short-query boundary
+        // every JF-508 site carries (pinned). Residual, tracked as JF-993: a
+        // multi-hit list whose non-covering survivor stands alone after PlaySong's
+        // JF-921 playable filter collapses the list is still served directly
+        // there, the pre-existing post-filter single-serve shape every PlaySong
+        // source shares.
+        if (scored.Count == 1
+            && !KeywordMatcher.HasFullKeywordCoverage(keywordTokens, scored[0].Item.Name, locale))
+        {
+            logger.LogDebug(
+                "MultiValueEr: joined-phrase title retry refused for '{Query}': single hit '{Song}' does not cover the joined tokens (JF-992)",
+                romanized, scored[0].Item.Name);
             return null;
         }
 
