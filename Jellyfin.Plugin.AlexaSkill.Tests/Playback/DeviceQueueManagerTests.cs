@@ -2283,6 +2283,38 @@ public class DeviceQueueManagerTests : IDisposable
     }
 
     /// <summary>
+    /// JF-990 final-review round: the LEGACY pointer shape (pre-JF-619 persisted
+    /// queue: CurrentItemId set, CurrentItemWrittenAt NULL, per DeviceQueue's own
+    /// doc) must skip the carry too. The first gate's both-stamps property pattern
+    /// let this shape escape, and the carried null-stamp pointer then resurfaced
+    /// the dead song through GetDeviceResumePointer's audio-biased legacy tie.
+    /// A null pointer stamp counts as older than the record.
+    /// </summary>
+    [Fact]
+    public void SetQueue_VideoAppLaunchRecord_LegacyNullStampPointer_DropsTriple_JF990()
+    {
+        var deadSong = Guid.NewGuid();
+        var launched = Guid.NewGuid();
+        _manager.SetQueue("dev", new List<string> { deadSong.ToString() }, 0);
+        DeviceQueue queue = _manager.GetOrCreateQueue("dev");
+        queue.CurrentItemId = deadSong.ToString();
+        queue.CurrentPositionTicks = TimeSpan.FromSeconds(30).Ticks;
+        queue.CurrentItemWrittenAt = null; // the pre-JF-619 legacy shape
+
+        _manager.RecordLastPlayed("dev", launched.ToString(), DeviceQueueManager.LaunchRoute.VideoAppAudiobook);
+        _manager.SetQueue("dev", new List<string> { Guid.NewGuid().ToString() }, 0);
+
+        DeviceQueue after = _manager.GetOrCreateQueue("dev");
+        Assert.Null(after.CurrentItemId);
+        Assert.Equal(0, after.CurrentPositionTicks);
+        Assert.Null(after.CurrentItemWrittenAt);
+
+        (string? itemId, DeviceQueueManager.DeviceResumeSource source) = _manager.GetDeviceResumePointer("dev");
+        Assert.Equal(launched.ToString(), itemId);
+        Assert.Equal(DeviceQueueManager.DeviceResumeSource.LastPlayed, source);
+    }
+
+    /// <summary>
     /// JF-990 shuffle-arm twin: CommitShuffledQueue routes through the same
     /// ReplaceQueue/CopySurvivingStores tail, so a VideoApp-delegated shuffle launch
     /// (the album/playlist shuffle arm on a native-controls-audio device) drops the

@@ -2032,11 +2032,17 @@ public sealed class DeviceQueueManager : IDisposable
         // queue, so their pointer survives untouched, deliberately: that
         // pointer is the JF-619 K2 fallback (an unusable VideoApp winner retries
         // the queue-pointer loser).
-        // The local names the JF-990 skip's full condition (not merely the route:
-        // null stamps or a newer pointer also keep the carry).
-        bool skipTheCarry = oldQueue is { LastPlayedWrittenAt: { } lastAt, CurrentItemWrittenAt: { } pointerAt }
+        // The local names the JF-990 skip's full condition. A NULL pointer stamp
+        // (the pre-JF-619 persisted-queue legacy: CurrentItemId set, stamp null,
+        // per DeviceQueue's own doc) counts as OLDER than the record, so the
+        // legacy shape skips too (final-review round: the property pattern's
+        // both-stamps demand let a legacy pointer carry under a VideoApp launch,
+        // resurfacing the dead song through GetDeviceResumePointer's legacy tie).
+        // A null RECORD stamp (no launch fact) keeps the carry: nothing names a
+        // fresher VideoApp launch to skip against.
+        bool skipTheCarry = oldQueue is { LastPlayedWrittenAt: { } lastAt, CurrentItemId: not null }
             && IsVideoAppRoute(ParseRoute(oldQueue.LastPlayedLaunchRoute))
-            && lastAt >= pointerAt;
+            && (oldQueue.CurrentItemWrittenAt is not { } pointerAt || lastAt >= pointerAt);
 
         if (!skipTheCarry)
         {

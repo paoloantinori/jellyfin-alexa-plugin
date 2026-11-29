@@ -293,7 +293,7 @@ public class StartOverIntentHandler : BaseHandler
     /// resolver's ledger-item resolve and kind classification (this leg falls
     /// through to the ladder instead of returning the ledger item, so no
     /// DTO/ledger-tail arms are dragged). The ledger read rides the ONE
-    /// ReadLastPlayingSnapshot null contract via the Launch collaborator
+    /// ReadLastPlayedSnapshot null contract via the Launch collaborator
     /// (RateItemIntentHandler's idiom). The route predicate is the ONE family
     /// membership helper (DeviceQueueManager.IsVideoAppRoute, JF-894): a null
     /// route (the pre-JF-568 legacy shape) and the plain Audio route both keep
