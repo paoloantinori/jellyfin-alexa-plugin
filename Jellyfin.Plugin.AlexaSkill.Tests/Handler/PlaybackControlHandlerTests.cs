@@ -446,6 +446,120 @@ public class PlaybackControlHandlerTests : PluginTestBase
         Assert.True(new PluginConfiguration().PauseKeepsSession);
     }
 
+    // === JF-983 (issue #48): the hardware pause tap gets the flag-off shape ===
+    // Amazon's PlaybackController contract rejects outputSpeech AND
+    // shouldEndSession=false on the tap class and discards the WHOLE response
+    // including the AudioPlayer.Stop directive, so the default-config tap
+    // (PauseKeepsSession=true) did nothing on hardware. The tap leg fixes the
+    // shape at the source; the voice path keeps the flag byte-identical.
+
+    private static PlaybackControllerRequest CreatePauseTap()
+        => new() { Type = "PlaybackController.PauseCommandIssued", Locale = "en-US" };
+
+    [Fact]
+    public async Task PauseIntentHandler_HardwarePauseTap_FlagOn_ForcesFlagOffShape()
+    {
+        // Default config (PauseKeepsSession=true), the reporter's exact state.
+        var handler = new PauseIntentHandler(_sessionManagerMock.Object, _config, _loggerFactory);
+
+        var response = await handler.HandleAsync(
+            CreatePauseTap(),
+            CreateContext(),
+            TestHelpers.CreateTestUser(),
+            CreateSession(), CancellationToken.None);
+
+        // The tap must actually stop playback: the Stop directive is the invariant
+        // the INVALID_RESPONSE used to discard.
+        AssertHasAudioPlayerStopDirective(response);
+        // The documented tap contract: no outputSpeech, session not left open.
+        Assert.Null(response.Response.OutputSpeech);
+        Assert.Null(response.Response.Reprompt);
+        Assert.NotEqual(false, response.Response.ShouldEndSession);
+        // Byte-identical to the flag-off pause (the reporter's confirmed workaround
+        // shape): the tap is exactly the flag-off response, nothing more.
+        Assert.Equal(
+            JsonConvert.SerializeObject(BaseHandler.BuildPauseResponse()),
+            JsonConvert.SerializeObject(response));
+    }
+
+    [Fact]
+    public async Task PauseIntentHandler_FlagOn_VoiceKeepsSession_TapEndsSession()
+    {
+        // The regression pin for the voice path: the flag still governs VOICE
+        // pause (JF-482/JF-872 shape preserved) while the tap forces the closed
+        // shape under the SAME config.
+        _config.PauseKeepsSession = true;
+        var handler = new PauseIntentHandler(_sessionManagerMock.Object, _config, _loggerFactory);
+
+        SkillResponse voice = await handler.HandleAsync(
+            new IntentRequest { Intent = new Intent { Name = "AMAZON.PauseIntent" } },
+            CreateContext(),
+            TestHelpers.CreateTestUser(),
+            CreateSession(), CancellationToken.None);
+        SkillResponse tap = await handler.HandleAsync(
+            CreatePauseTap(),
+            CreateContext(),
+            TestHelpers.CreateTestUser(),
+            CreateSession(), CancellationToken.None);
+
+        // Voice: open session, minimal speech (the JF-482/JF-872 experiment).
+        Assert.False(voice.Response.ShouldEndSession);
+        Assert.NotNull(voice.Response.OutputSpeech);
+        AssertHasAudioPlayerStopDirective(voice);
+
+        // Tap: closed session, silent.
+        Assert.True(tap.Response.ShouldEndSession);
+        Assert.Null(tap.Response.OutputSpeech);
+        AssertHasAudioPlayerStopDirective(tap);
+    }
+
+    [Fact]
+    public async Task PauseIntentHandler_HardwarePauseTap_PositionAnnounceEnabled_NoCard()
+    {
+        // The position card is another banned standard property on the tap class:
+        // with seek+announce on and a now-playing item present, the VOICE pause
+        // carries the card while the tap stays card-less.
+        _config.SeekEnabled = true;
+        _config.PauseAnnouncePosition = true;
+        TestHelpers.EnsurePluginInstance(
+            _config, _loggerFactory,
+            c => { c.SeekEnabled = true; c.PauseAnnouncePosition = true; },
+            "pause-tap-card-test");
+
+        var handler = new PauseIntentHandler(_sessionManagerMock.Object, _config, _loggerFactory);
+
+        var session = CreateSession();
+        session.FullNowPlayingItem = new MediaBrowser.Controller.Entities.Audio.Audio
+        {
+            Name = "Test Song",
+            Id = Guid.NewGuid(),
+            RunTimeTicks = 180 * TimeSpan.TicksPerSecond
+        };
+        session.NowPlayingItem = new MediaBrowser.Model.Dto.BaseItemDto
+        {
+            Name = "Test Song",
+            RunTimeTicks = 180 * TimeSpan.TicksPerSecond
+        };
+        session.PlayState = new MediaBrowser.Model.Session.PlayerStateInfo
+        {
+            PositionTicks = 30 * TimeSpan.TicksPerSecond
+        };
+
+        SkillResponse voice = await handler.HandleAsync(
+            new IntentRequest { Intent = new Intent { Name = "AMAZON.PauseIntent" } },
+            CreateContext(),
+            TestHelpers.CreateTestUser(),
+            session, CancellationToken.None);
+        SkillResponse tap = await handler.HandleAsync(
+            CreatePauseTap(),
+            CreateContext(),
+            TestHelpers.CreateTestUser(),
+            CreateSession(), CancellationToken.None);
+
+        Assert.NotNull(voice.Response.Card);
+        Assert.Null(tap.Response.Card);
+    }
+
     // === Fallback tests ===
 
     [Fact]

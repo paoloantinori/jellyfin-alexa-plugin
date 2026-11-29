@@ -689,27 +689,105 @@ public abstract class BaseHandler
     /// Whether the request is an Alexa EVENT/system request whose response may not
     /// carry outputSpeech, card, or reprompt (JF-507): every AudioPlayer event
     /// (PlaybackStarted/Finished/NearlyFinished/Stopped/Failed), SessionEndedRequest,
-    /// and SystemExceptionRequest. Amazon rejects any other shape with INVALID_RESPONSE
-    /// "The following directives are not supported: Response may not contain an
-    /// outputSpeech" (live incident 2026-09-06 17:12:52, corr=e54b0532/1eab419e: the
-    /// JF-477 session-lookup fast-fail degraded a PlaybackFailed event to the
-    /// UserNotFound Tell). Consumed by the shared
+    /// SystemExceptionRequest, and, since JF-983, every PlaybackController
+    /// CommandIssued tap (Play/Pause/Next/Previous). Amazon rejects any other shape
+    /// with INVALID_RESPONSE "The following directives are not supported: Response
+    /// may not contain an outputSpeech" (live incident 2026-09-06 17:12:52,
+    /// corr=e54b0532/1eab419e: the JF-477 session-lookup fast-fail degraded a
+    /// PlaybackFailed event to the UserNotFound Tell). Consumed by the shared
     /// <see cref="DegradeForEventRequest(Request?, string)"/> core (JF-708: the
     /// pipeline refusal translation, the user-not-found/session-miss degrades, and
     /// the controller's catch-path degrades all route through it) and by the
     /// circuit-breaker short-circuit.
-    /// PlaybackController CommandIssued taps are DELIBERATELY not classified here:
-    /// the no-outputSpeech rule is undocumented for them, every consumer (the
-    /// RequestPipeline refusal translation, the circuit-breaker short-circuit, the
-    /// controller degrade, the session-miss responses) answers them with speech
-    /// today, and no incident is recorded; the consequence and revisit trigger are
-    /// documented at the shared core and the SkillRefusalException base. Complete
-    /// the pattern match here only if Amazon documents the rule for that class.
+    /// JF-983 (issue #48) landed the tap classification this method had deferred:
+    /// the live PlaybackController Interface Reference documents the rule for the
+    /// WHOLE class, uniformly across all four commands ("When responding to any
+    /// PlaybackController request, you can only respond with AudioPlayer
+    /// directives. The response can't include any of the standard properties such
+    /// as outputSpeech, card, or reprompt"), and the reporter's hardware error text
+    /// added the shouldEndSession clause ("Response may not contain an
+    /// outputSpeech, Response may not have shouldEndSession set to false" on
+    /// PauseCommandIssued, which discarded the whole response INCLUDING the
+    /// AudioPlayer.Stop directive, so the tap did nothing). The success-path half
+    /// of that contract (degrades are only the failure paths) is
+    /// <see cref="ApplyPlaybackControllerResponseContract(SkillResponse)"/>, run by
+    /// the RequestPipeline.
     /// </summary>
     /// <param name="request">The incoming skill request.</param>
     /// <returns>True when the response must be the empty keep-alive shape.</returns>
     public static bool IsEventRequest(Request request)
-        => request is AudioPlayerRequest or SessionEndedRequest or SystemExceptionRequest;
+        => request is AudioPlayerRequest or SessionEndedRequest or SystemExceptionRequest or PlaybackControllerRequest;
+
+    /// <summary>
+    /// JF-983 (issue #48): enforce the documented PlaybackController tap-command
+    /// response contract on a SUCCESS-path response, in place. Amazon's
+    /// PlaybackController Interface Reference: "When responding to any
+    /// PlaybackController request, you can only respond with AudioPlayer
+    /// directives. The response can't include any of the standard properties such
+    /// as outputSpeech, card, or reprompt"; the per-command Response sections add
+    /// "Any other directives from other interfaces, such a Dialog directive"; the
+    /// reporter's hardware error text (PauseCommandIssued) adds "Response may not
+    /// have shouldEndSession set to false". Amazon rejects the WHOLE response for
+    /// a violation, discarding its directives, so an invalid pause-tap response
+    /// silently did nothing (issue #48: the AudioPlayer.Stop directive was the
+    /// casualty). Applied: strips OutputSpeech, Reprompt, and Card; forces
+    /// ShouldEndSession false to true (a tap has no session to keep open, the
+    /// JF-482 open-session rationale is follow-up VOICE commands); keeps ONLY
+    /// AudioPlayer.* directives. Runs in the RequestPipeline AFTER the response
+    /// interceptor loop, as the final wire gate (a post-loop placement also covers
+    /// interceptor-added mutations; the pause-tap leg fixes its shape at the
+    /// source, so a sanitizer firing on the happy path is a leg-bug signal, which
+    /// the pipeline logs as a Warning).
+    /// </summary>
+    /// <param name="response">The handler/interceptor response to sanitize in place.</param>
+    /// <returns>The fixes applied, in stable order; empty when the response already complied.</returns>
+    public static IReadOnlyList<string> ApplyPlaybackControllerResponseContract(SkillResponse response)
+    {
+        var fixes = new List<string>();
+
+        if (response.Response.OutputSpeech != null)
+        {
+            response.Response.OutputSpeech = null;
+            fixes.Add("outputSpeech stripped");
+        }
+
+        if (response.Response.Reprompt != null)
+        {
+            response.Response.Reprompt = null;
+            fixes.Add("reprompt stripped");
+        }
+
+        if (response.Response.Card != null)
+        {
+            response.Response.Card = null;
+            fixes.Add("card stripped");
+        }
+
+        // Directives before the shouldEndSession fix: the ResponseBody getter lets
+        // an IEndSessionDirective (e.g. VideoApp.Launch) override the stored value,
+        // so the false->true fix must read the store with non-AudioPlayer
+        // directives already gone.
+        IDirective[] bannedDirectives = response.Response.Directives?
+            .Where(d => !d.Type?.StartsWith("AudioPlayer.", System.StringComparison.Ordinal) == true)
+            .ToArray() ?? Array.Empty<IDirective>();
+        foreach (IDirective directive in bannedDirectives)
+        {
+            response.Response.Directives!.Remove(directive);
+        }
+
+        if (bannedDirectives.Length > 0)
+        {
+            fixes.Add("non-AudioPlayer directives stripped");
+        }
+
+        if (response.Response.ShouldEndSession == false)
+        {
+            response.Response.ShouldEndSession = true;
+            fixes.Add("shouldEndSession forced from false to true");
+        }
+
+        return fixes;
+    }
 
     /// <summary>
     /// JF-708: the ONE event-aware degrade. Every site that must answer a failure

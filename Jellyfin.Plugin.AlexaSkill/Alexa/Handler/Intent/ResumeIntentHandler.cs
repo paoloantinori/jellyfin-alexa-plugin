@@ -42,6 +42,13 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 /// past the true position, and heal on the first post-deploy stop. JF-521: a
 /// stream-relative composition that reaches or exceeds the item's runtime (when
 /// known) is never minted; the raw offset wins.
+/// JF-983 (issue #48): the SOLE claimer of the hardware Play tap
+/// (PlaybackController.PlayCommandIssued; Amazon documents it as "start or resume
+/// playback", this ladder's semantics. PlayIntentHandler formerly won the
+/// alphabetical tie and its Enqueue/Empty arms made the tap an intermittent
+/// no-op). The already-PLAYING arm's Empty() (ShouldEndSession=true, no speech,
+/// no directives) complies with the tap response contract: audio already playing
+/// means the button has nothing to do.
 /// Fallback 4 is structurally safe: its video branch launches via the VideoApp path
 /// (never resolves an audio launch, never records a base) and its audio branch uses
 /// the raw static URL (audio items never transcode). The NativeControlsForBooks book

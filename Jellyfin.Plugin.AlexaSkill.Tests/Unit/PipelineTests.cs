@@ -7,6 +7,7 @@ using Alexa.NET;
 using Alexa.NET.Request;
 using Alexa.NET.Request.Type;
 using Alexa.NET.Response;
+using Alexa.NET.Response.Directive;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Exceptions;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Pipeline;
@@ -369,6 +370,51 @@ public class PipelineTests : PluginTestBase
             CancellationToken.None);
 
         Assert.Same(expectedResponse, result);
+    }
+
+    /// <summary>
+    /// JF-983 (issue #48): the pipeline's final wire gate for hardware tap
+    /// commands. A handler answering a PlaybackController tap with the invalid
+    /// shape (speech, open session, non-AudioPlayer directive) gets it sanitized
+    /// to the documented contract while the AudioPlayer.Stop directive survives;
+    /// the same handler response to an INTENT request passes through untouched
+    /// (the gate never runs off the tap class, and the JF-299 event rules are
+    /// unaffected).
+    /// </summary>
+    [Fact]
+    public async Task Pipeline_PlaybackControllerTap_EnforcesResponseContract()
+    {
+        SkillResponse InvalidTapShape() => BaseHandler.BuildPauseResponse(true, "en-US");
+
+        var handler = CreateHandler(() => Task.FromResult(InvalidTapShape()));
+        var pipeline = new RequestPipeline(
+            Array.Empty<IRequestInterceptor>(),
+            Array.Empty<IResponseInterceptor>(),
+            _loggerFactory.CreateLogger<RequestPipeline>());
+
+        var tapRequest = new PlaybackControllerRequest { Type = "PlaybackController.PauseCommandIssued", Locale = "en-US" };
+        var result = await pipeline.ExecuteAsync(
+            handler,
+            tapRequest,
+            CreateAuthenticatableContext(),
+            null,
+            CancellationToken.None);
+
+        Assert.Null(result.Response.OutputSpeech);
+        Assert.True(result.Response.ShouldEndSession);
+        Assert.Contains(result.Response.Directives, d => d is StopDirective);
+
+        // The same invalid shape to an INTENT request is NOT sanitized: the flag
+        // still governs the voice path byte-identically.
+        var voiceResult = await pipeline.ExecuteAsync(
+            handler,
+            new IntentRequest { Intent = new Intent { Name = "AMAZON.PauseIntent" }, Locale = "en-US" },
+            CreateAuthenticatableContext(),
+            null,
+            CancellationToken.None);
+
+        Assert.NotNull(voiceResult.Response.OutputSpeech);
+        Assert.False(voiceResult.Response.ShouldEndSession);
     }
 
     [Fact]

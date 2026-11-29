@@ -17,7 +17,11 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Unit;
 /// hold the core's own contract, which is what each folded surface inherits: a
 /// null request (the controller's deserialization-failure catch paths) and every
 /// non-event request keep the exact Tell; each event request class (AudioPlayer
-/// event, SessionEnded, SystemException) gets the speechless keep-alive (JF-507:
+/// event, SessionEnded, SystemException, and the PlaybackController taps since
+/// JF-983/issue #48: Amazon's PlaybackController Interface Reference documents
+/// the no-outputSpeech/no-card/no-reprompt rule for the whole tap class, and the
+/// reporter's hardware error added the shouldEndSession clause) gets the
+/// speechless keep-alive (JF-507:
 /// Amazon rejects outputSpeech on event responses with INVALID_RESPONSE); and the
 /// Func overload never invokes the non-event factory on event requests (the
 /// session-miss laziness: its dead-token branch reads DeviceQueueManager and
@@ -73,7 +77,11 @@ public class EventAwareDegradeCoreTests
     {
         new AudioPlayerRequest(),
         new SessionEndedRequest(),
-        new SystemExceptionRequest()
+        new SystemExceptionRequest(),
+        // JF-983 (issue #48): the tap class joins the roster. The Type string is
+        // what PlaybackRequestType derives from, so the object initializer fully
+        // constructs the command under test.
+        new PlaybackControllerRequest { Type = "PlaybackController.PauseCommandIssued" }
     };
 
     /// <summary>
