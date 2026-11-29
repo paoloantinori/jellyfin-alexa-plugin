@@ -49,35 +49,7 @@ public class JoinedPhrasePhoneticCoverageTests : PluginTestBase
     /// </summary>
     private static readonly string[] JoinTokens = { "karma", "bodom" };
 
-    /// <summary>
-    /// A phonetic-stage token-aware song index fake: the exact stage records its
-    /// tokens and ALWAYS misses (nothing in the library covers both join tokens,
-    /// KeywordMatcher.Score's 100% veto); the phonetic stage records its tokens
-    /// and returns the staged hits ONLY when the tokens equal
-    /// <paramref name="matchingTokens"/>, so a hit proves the production join
-    /// tokenized to the expected words AND reached the phonetic stage (the exact
-    /// stage's empty verdict is part of the proven shape).
-    /// </summary>
-    private static (Mock<ISongNgramIndex> Index, List<string[]> ExactReceived, List<string[]> PhoneticReceived) PhoneticStageSongIndex(
-        string[] matchingTokens,
-        params (Audio Song, double Score)[] phoneticHits)
-    {
-        var exactReceived = new List<string[]>();
-        var phoneticReceived = new List<string[]>();
-        var songIndex = new Mock<ISongNgramIndex>();
-        songIndex.SetupGet(s => s.IsReady).Returns(true);
-        songIndex.Setup(s => s.Search(It.IsAny<string[]>(), It.IsAny<string>(), It.IsAny<Guid[]>()))
-            .Callback<string[], string, Guid[]>((tokens, _, _) => exactReceived.Add(tokens))
-            .Returns(new List<(BaseItem Item, double Score)>());
-        songIndex.Setup(s => s.SearchPhonetic(It.IsAny<string[]>(), It.IsAny<string>(), It.IsAny<Guid[]>()))
-            .Callback<string[], string, Guid[]>((tokens, _, _) => phoneticReceived.Add(tokens))
-            .Returns<string[], string, Guid[]>((tokens, _, _) =>
-                tokens.SequenceEqual(matchingTokens)
-                    ? phoneticHits.Select(h => ((BaseItem)h.Song, h.Score)).ToList()
-                    : new List<(BaseItem Item, double Score)>());
-        return (songIndex, exactReceived, phoneticReceived);
-    }
-
+    // PhoneticStageSongIndex lives in SongNgramIndexTestFakes (the third-copy hoist).
     /// <summary>
     /// The catch-all empty library mock (the JoinedPhraseTitleRetryTests shape):
     /// every DB query answers empty, so the musician slot is a guaranteed artist
@@ -165,7 +137,7 @@ public class JoinedPhrasePhoneticCoverageTests : PluginTestBase
     public async Task PlaySong_RealTitleAbsentArtist_SingleArtistWordPhoneticHit_KeepsTheArtistMissTell()
     {
         var wrongSong = new Audio { Name = "Bodom After Midnight", Id = Guid.NewGuid() };
-        var (songIndex, exactReceived, phoneticReceived) = PhoneticStageSongIndex(JoinTokens, (wrongSong, 50.0));
+        var (songIndex, exactReceived, phoneticReceived) = SongNgramIndexTestFakes.PhoneticStageSongIndex(JoinTokens, (wrongSong, 50.0));
         SetupAllQueriesEmpty();
 
         var handler = CreateSongHandler(songIndex);
@@ -189,7 +161,7 @@ public class JoinedPhrasePhoneticCoverageTests : PluginTestBase
     public async Task AddToQueue_RealTitleAbsentArtist_SingleArtistWordPhoneticHit_KeepsTheArtistMissTell()
     {
         var wrongSong = new Audio { Name = "Bodom After Midnight", Id = Guid.NewGuid() };
-        var (songIndex, _, phoneticReceived) = PhoneticStageSongIndex(JoinTokens, (wrongSong, 50.0));
+        var (songIndex, _, phoneticReceived) = SongNgramIndexTestFakes.PhoneticStageSongIndex(JoinTokens, (wrongSong, 50.0));
         SetupAllQueriesEmpty();
 
         var handler = new AddToQueueIntentHandler(
@@ -212,7 +184,7 @@ public class JoinedPhrasePhoneticCoverageTests : PluginTestBase
     public async Task PlayNext_RealTitleAbsentArtist_SingleArtistWordPhoneticHit_KeepsTheArtistMissTell()
     {
         var wrongSong = new Audio { Name = "Bodom After Midnight", Id = Guid.NewGuid() };
-        var (songIndex, _, phoneticReceived) = PhoneticStageSongIndex(JoinTokens, (wrongSong, 50.0));
+        var (songIndex, _, phoneticReceived) = SongNgramIndexTestFakes.PhoneticStageSongIndex(JoinTokens, (wrongSong, 50.0));
         SetupAllQueriesEmpty();
 
         var handler = new PlayNextIntentHandler(
@@ -248,7 +220,7 @@ public class JoinedPhrasePhoneticCoverageTests : PluginTestBase
     {
         var karma = new Audio { Name = "Karma", Id = Guid.NewGuid() };
         var bodomSong = new Audio { Name = "Bodom After Midnight", Id = Guid.NewGuid() };
-        var (songIndex, _, phoneticReceived) = PhoneticStageSongIndex(JoinTokens, (karma, 80.0), (bodomSong, 40.0));
+        var (songIndex, _, phoneticReceived) = SongNgramIndexTestFakes.PhoneticStageSongIndex(JoinTokens, (karma, 80.0), (bodomSong, 40.0));
         SetupAllQueriesEmpty();
 
         var handler = CreateSongHandler(songIndex);
@@ -292,7 +264,7 @@ public class JoinedPhrasePhoneticCoverageTests : PluginTestBase
     {
         var karma = new Audio { Name = "Karma", Id = Guid.NewGuid() };
         var bodomSong = new Audio { Name = "Bodom After Midnight", Id = Guid.NewGuid() };
-        var (songIndex, _, phoneticReceived) = PhoneticStageSongIndex(JoinTokens, (karma, 80.0), (bodomSong, 40.0));
+        var (songIndex, _, phoneticReceived) = SongNgramIndexTestFakes.PhoneticStageSongIndex(JoinTokens, (karma, 80.0), (bodomSong, 40.0));
         SetupAllQueriesEmpty();
 
         var handler = new AddToQueueIntentHandler(
@@ -319,7 +291,7 @@ public class JoinedPhrasePhoneticCoverageTests : PluginTestBase
     {
         var karma = new Audio { Name = "Karma", Id = Guid.NewGuid() };
         var bodomSong = new Audio { Name = "Bodom After Midnight", Id = Guid.NewGuid() };
-        var (songIndex, _, phoneticReceived) = PhoneticStageSongIndex(JoinTokens, (karma, 80.0), (bodomSong, 40.0));
+        var (songIndex, _, phoneticReceived) = SongNgramIndexTestFakes.PhoneticStageSongIndex(JoinTokens, (karma, 80.0), (bodomSong, 40.0));
         SetupAllQueriesEmpty();
 
         var handler = new PlayNextIntentHandler(
@@ -348,7 +320,7 @@ public class JoinedPhrasePhoneticCoverageTests : PluginTestBase
     public async Task PlaySong_SplitSlot_SinglePhoneticHitFullCoverage_StillPlaysTitle()
     {
         var song = new Audio { Name = "Up from the Bottom", Id = Guid.NewGuid() };
-        var (songIndex, _, phoneticReceived) = PhoneticStageSongIndex(new[] { "up", "bottom" }, (song, 75.0));
+        var (songIndex, _, phoneticReceived) = SongNgramIndexTestFakes.PhoneticStageSongIndex(new[] { "up", "bottom" }, (song, 75.0));
         SetupAllQueriesEmpty();
 
         var handler = CreateSongHandler(songIndex);
@@ -382,7 +354,7 @@ public class JoinedPhrasePhoneticCoverageTests : PluginTestBase
     {
         var song = new Audio { Name = "Bodom After Midnight", Id = Guid.NewGuid() };
         var threeTokens = new[] { "up", "bottom", "bodom" };
-        var (songIndex, _, phoneticReceived) = PhoneticStageSongIndex(threeTokens, (song, 50.0));
+        var (songIndex, _, phoneticReceived) = SongNgramIndexTestFakes.PhoneticStageSongIndex(threeTokens, (song, 50.0));
         SetupAllQueriesEmpty();
 
         var handler = CreateSongHandler(songIndex);

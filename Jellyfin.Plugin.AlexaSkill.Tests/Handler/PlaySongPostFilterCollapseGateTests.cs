@@ -45,32 +45,7 @@ public class PlaySongPostFilterCollapseGateTests : PluginTestBase
 
     private static readonly string[] JoinTokens = { "karma", "bodom" };
 
-    /// <summary>
-    /// A phonetic-stage token-aware song index fake (the JoinedPhrasePhoneticCoverageTests
-    /// shape): the exact stage records its tokens and ALWAYS misses (nothing covers
-    /// both join tokens, KeywordMatcher.Score's 100% veto); the phonetic stage records
-    /// its tokens and returns the staged hits ONLY for the expected tokens.
-    /// </summary>
-    private static (Mock<ISongNgramIndex> Index, List<string[]> ExactReceived, List<string[]> PhoneticReceived) PhoneticStageSongIndex(
-        string[] matchingTokens,
-        params (Audio Song, double Score)[] phoneticHits)
-    {
-        var exactReceived = new List<string[]>();
-        var phoneticReceived = new List<string[]>();
-        var songIndex = new Mock<ISongNgramIndex>();
-        songIndex.SetupGet(s => s.IsReady).Returns(true);
-        songIndex.Setup(s => s.Search(It.IsAny<string[]>(), It.IsAny<string>(), It.IsAny<Guid[]>()))
-            .Callback<string[], string, Guid[]>((tokens, _, _) => exactReceived.Add(tokens))
-            .Returns(new List<(BaseItem Item, double Score)>());
-        songIndex.Setup(s => s.SearchPhonetic(It.IsAny<string[]>(), It.IsAny<string>(), It.IsAny<Guid[]>()))
-            .Callback<string[], string, Guid[]>((tokens, _, _) => phoneticReceived.Add(tokens))
-            .Returns<string[], string, Guid[]>((tokens, _, _) =>
-                tokens.SequenceEqual(matchingTokens)
-                    ? phoneticHits.Select(h => ((BaseItem)h.Song, h.Score)).ToList()
-                    : new List<(BaseItem Item, double Score)>());
-        return (songIndex, exactReceived, phoneticReceived);
-    }
-
+    // PhoneticStageSongIndex lives in SongNgramIndexTestFakes (the third-copy hoist).
     private void SetupAllQueriesEmpty()
     {
         _fx.SetupUserMock();
@@ -146,7 +121,7 @@ public class PlaySongPostFilterCollapseGateTests : PluginTestBase
     {
         var karma = new Audio { Name = "Karma", Id = Guid.NewGuid() };
         var blocked = TestHelpers.CreateBlockedSong("Bodom After Midnight");
-        var (songIndex, _, phoneticReceived) = PhoneticStageSongIndex(JoinTokens, (karma, 80.0), (blocked, 40.0));
+        var (songIndex, _, phoneticReceived) = SongNgramIndexTestFakes.PhoneticStageSongIndex(JoinTokens, (karma, 80.0), (blocked, 40.0));
         SetupAllQueriesEmpty();
 
         var handler = CreateSongHandler(songIndex);
@@ -172,7 +147,7 @@ public class PlaySongPostFilterCollapseGateTests : PluginTestBase
     {
         var karma = new Audio { Name = "Karma", Id = Guid.NewGuid() };
         var blocked = TestHelpers.CreateBlockedSong("Bodom After Midnight");
-        var (songIndex, _, phoneticReceived) = PhoneticStageSongIndex(JoinTokens, (karma, 80.0), (blocked, 40.0));
+        var (songIndex, _, phoneticReceived) = SongNgramIndexTestFakes.PhoneticStageSongIndex(JoinTokens, (karma, 80.0), (blocked, 40.0));
         SetupAllQueriesEmpty();
 
         var handler = CreateSongHandler(songIndex);
@@ -253,7 +228,7 @@ public class PlaySongPostFilterCollapseGateTests : PluginTestBase
     {
         var song = new Audio { Name = "Up from the Bottom", Id = Guid.NewGuid() };
         var blocked = TestHelpers.CreateBlockedSong("Karma");
-        var (songIndex, _, phoneticReceived) = PhoneticStageSongIndex(
+        var (songIndex, _, phoneticReceived) = SongNgramIndexTestFakes.PhoneticStageSongIndex(
             new[] { "up", "bottom" }, (song, 75.0), (blocked, 40.0));
         SetupAllQueriesEmpty();
 
@@ -279,7 +254,7 @@ public class PlaySongPostFilterCollapseGateTests : PluginTestBase
     {
         var karma = new Audio { Name = "Karma", Id = Guid.NewGuid() };
         var blocked = TestHelpers.CreateBlockedSong("Bodom After Midnight");
-        var (songIndex, _, _) = PhoneticStageSongIndex(JoinTokens, (karma, 80.0), (blocked, 40.0));
+        var (songIndex, _, _) = SongNgramIndexTestFakes.PhoneticStageSongIndex(JoinTokens, (karma, 80.0), (blocked, 40.0));
         SetupAllQueriesEmpty();
 
         var autoPlayUser = _fx.CreateUser();
@@ -304,7 +279,7 @@ public class PlaySongPostFilterCollapseGateTests : PluginTestBase
         var song = new Audio { Name = "Bodom After Midnight", Id = Guid.NewGuid() };
         var blocked = TestHelpers.CreateBlockedSong("Karma");
         var threeTokens = new[] { "up", "bottom", "bodom" };
-        var (songIndex, _, phoneticReceived) = PhoneticStageSongIndex(threeTokens, (song, 50.0), (blocked, 40.0));
+        var (songIndex, _, phoneticReceived) = SongNgramIndexTestFakes.PhoneticStageSongIndex(threeTokens, (song, 50.0), (blocked, 40.0));
         SetupAllQueriesEmpty();
 
         var handler = CreateSongHandler(songIndex);
@@ -328,7 +303,7 @@ public class PlaySongPostFilterCollapseGateTests : PluginTestBase
     public async Task PlaySong_NoMusician_NgramFallback_TrueSinglePartialHit_StillPlays()
     {
         var karma = new Audio { Name = "Karma", Id = Guid.NewGuid() };
-        var (songIndex, _, phoneticReceived) = PhoneticStageSongIndex(JoinTokens, (karma, 80.0));
+        var (songIndex, _, phoneticReceived) = SongNgramIndexTestFakes.PhoneticStageSongIndex(JoinTokens, (karma, 80.0));
         SetupAllQueriesEmpty();
 
         var handler = CreateSongHandler(songIndex);
