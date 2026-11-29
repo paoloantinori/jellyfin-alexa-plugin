@@ -1,7 +1,7 @@
 ---
 name: Alexa Skill
 guid: c5df7de0-8777-4b3c-a70d-5c3dae359c9e
-version: 1.2.0.0
+version: 1.3.0.0
 targetAbi: 10.11.0.0
 framework: net9.0
 overview: Alexa skill plugin for Jellyfin
@@ -20,4 +20,4 @@ artifacts:
   - Amazon.Lambda.Serialization.Json.dll
   - Jellyfin.Plugin.AlexaSkill.dll
   - Refit.dll
-changelog: "NEW: you can now shuffle an album by name (English: 'shuffle the album <name>'); the whole album plays in random order. NEW: a 'Recreate Catalogs' button in the plugin settings fixes the case where Alexa suddenly stops matching any artist, album, series or song name across the board (Amazon-side catalog loss): one click clears the stale references and rebuilds them from your library. The plugin now also detects that condition on its own and reports it in the locale status panel. NEW: more natural one-shot phrasings in English, French and Spanish ('ask Jellyfin to ...'). FIXED: German song requests like 'Spiele das Lied <title>' now reliably reach the right intent even when Alexa does not know the title (children's audio plays, personal recordings); unknown titles route to a play intent instead of media-info or radio. IMPROVED: when a voice-model test run hits errors, every erroring phrase now reports why (expired login, malformed response) instead of failing silently. KNOWN ISSUES: in Spanish and French, some episode and skip phrasings may not be recognized after a catalog sync; alternative phrasings work. On Echo Show devices with seek-mode enabled, shuffling an album or playlist plays one random track and stops instead of continuing (a platform limitation of that playback mode). A small number of generic music requests can match a song title that exists literally in your library."
+changelog: "NEW: hardware button taps (pause/play/next/previous) on Echo devices now work correctly; previously a tap to pause was silently ignored because the response violated Amazon's playback button contract. NEW: requests like 'play <song>' no longer fail with an error sound when the device mishears the title: the skill now retries the combined phrase before giving up (fixes issue #51). NEW: songs under five minutes can now be restarted with 'start over' after a pause (previously an unrelated audiobook could start instead). NEW: live TV channels and other non-audio media are no longer offered to audio-only Echo devices where they could never play. CHANGED: after a voice pause, Alexa now closes the session immediately (no more ~8 second listening window and glowing ring); the previous behavior remains available as the 'Keep Session Open on Pause' option. FIXED: a false 'queue pointer' warning that could appear on every pause when an older queued item was still pending. The new silent pause is the default for fresh installs and for users who never saved a plugin setting; an existing choice is preserved."
