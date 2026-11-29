@@ -4,9 +4,10 @@ title: >-
   Fable R5: pin the joined-phrase retry's 50% phonetic coverage on the
   artist-only-token case (real title + absent artist: wrong enqueue possible in
   AddToQueue/PlayNext)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29 17:01'
+updated_date: '2026-11-29 20:09'
 labels:
   - bug
   - search
@@ -37,3 +38,15 @@ Filed from Fable's sibling review (reservation R5, framed as a RISK to pin with 
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Worker: general-purpose (opus), commit 56df22e2 (worktree /tmp/wt-jf992 pending removal). JF-993 filed for the collapse-bypass residual. The dead tuple member skip recorded (symmetry over the inline capture).
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Closed Fable R5 with the verification-first discipline: the wrong enqueue/play was REAL at all three sites (the pinned pre-fix observation: song 'karma' + absent artist 'bodom' played/enqueued 'Bodom After Midnight' on the artist word alone at exactly 50% phonetic coverage, because every site tail serves a single candidate directly and HandleFuzzyMiss's JF-508 gate only guards the multi-candidate shape). FIX: the single-hit JF-508 full-coverage gate at the composite's ONE acceptance point (TryJoinedPhraseTitleRetry, after the kana bar: a single post-bar candidate must pass HasFullKeywordCoverage or the retry returns null and the site answers the byte-identical artist-not-found Tell); multi-hit lists flow unchanged to the sites' ask (the question flow preserved and pinned at all three sites: the adoption feeds the joined tokens to the gate); 3+ token joins stay ungated (the JF-508 short-query boundary, now pinned). Deliberate documented trades: the retry is stricter than the no-musician leg (single accent-drifted recoveries differing beyond diacritics now Tell: phonetic equality is not coverage, JF-526) and there is no FuzzyMatchBehavior.AutoPlay exemption (the doctrine divergence named at the altitude round's request). 9 new facts incl. the real-matcher 50% admission grounding fact and the full-coverage split-slot control; the JF-982 de-DE wall stayed green throughout. JF-993 filed for the pre-existing post-filter collapse single-serve (unfixable in the search-layer composite). GATES: worker simplify + code-review high (4 dispositioned, the gate red-verified) + orchestrator in-transcript simplify 4-angle (the rationale trim + the AutoPlay line applied). 6583/6583 both TFMs. Landed through e1434220, pushed; the final batch deploy includes this and the JF-990 legacy fix.
+<!-- SECTION:FINAL_SUMMARY:END -->
