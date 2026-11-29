@@ -1461,8 +1461,6 @@ public class ResumeIntentHandlerServerProgressTests : PluginTestBase, IDisposabl
             var response = await handler.HandleAsync(request, context, user, session, CancellationToken.None);
 
             AssertCompliantTapEmpty(response);
-            Assert.Empty(response.Response.Directives.OfType<global::Jellyfin.Plugin.AlexaSkill.Alexa.Directive.VideoAppLaunchDirective>());
-            Assert.Empty(response.Response.Directives.OfType<AudioPlayerPlayDirective>());
             // The tap arm must not fire the announce (the JF-501 progressive vehicle
             // never carries a tap's speech; the empty answer says nothing either).
             Assert.False(handler.Progressive.Contains("Chapter 7"), $"the tap must not speak: {handler.Progressive.AllText}");
@@ -1508,7 +1506,6 @@ public class ResumeIntentHandlerServerProgressTests : PluginTestBase, IDisposabl
         var response = await handler.HandleAsync(request, context, user, session, CancellationToken.None);
 
         AssertCompliantTapEmpty(response);
-        Assert.Empty(response.Response.Directives.OfType<global::Jellyfin.Plugin.AlexaSkill.Alexa.Directive.VideoAppLaunchDirective>());
         Assert.False(handler.Progressive.Contains("Test Movie"), $"the tap must not speak: {handler.Progressive.AllText}");
     }
 

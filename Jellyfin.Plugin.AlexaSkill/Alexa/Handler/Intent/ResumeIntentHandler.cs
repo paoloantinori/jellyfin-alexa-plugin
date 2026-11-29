@@ -682,6 +682,9 @@ public class ResumeIntentHandler : BaseHandler
         // JF-988: the play tap cannot resume a VideoApp medium; see
         // TapVideoAppMediumNoOp. Fires BEFORE the announce block (a tap response may
         // carry no speech at all); the screenless AudioPlayer degrade passes through.
+        // A null answer FALLS THROUGH to the announce block below (the JF-861
+        // announce rides the voice resume): this site keeps its null-check idiom,
+        // the ?? form would skip the announce for every voice resume.
         SkillResponse? tapBookNoOp = TapVideoAppMediumNoOp(request, bookResponse);
         if (tapBookNoOp != null)
         {
