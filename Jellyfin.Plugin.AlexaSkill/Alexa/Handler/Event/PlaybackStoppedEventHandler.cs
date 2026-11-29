@@ -154,9 +154,29 @@ public class PlaybackStoppedEventHandler : BaseHandler
         // before the old stream's stop can arrive. When the pointer names a DIFFERENT
         // item than the event token AND the stopped item is still in the queue, the
         // near-zero offset is suspect and the position overwrite below is skipped (the
-        // stop report itself still goes out with unchanged semantics). Play paths that
-        // never populate the queue (PlaySongIntentHandler) leave the pointer empty or a
-        // queue that does not contain the token, so they stay unaffected.
+        // stop report itself still goes out with unchanged semantics). JF-984 (issue
+        // #50): the directive-time write the premise names is REAL since the
+        // RecordLaunchCurrentItem writer landed at the BuildAudioPlayerResponse
+        // chokepoint (every ReplaceAll directive issued THROUGH that chokepoint
+        // advances the pointer, single plays and skips included, and the
+        // queue-building callers' post-launch SetQueue carries the pointer across
+        // the reset; the sleep-timer re-issues build their directives outside it but
+        // replay the SAME item, so they neither trip this guard nor repair a stale
+        // pointer). A pointer naming the stopped item itself (the ordinary
+        // post-launch pause) never fires, and a single play of a non-queued item
+        // stays unaffected through the membership leg. The pointer's OTHER
+        // legitimate different-item writer is UpdateRecoveryPointer near track end
+        // (PlaybackNearlyFinished), so a pause in those final seconds of the finishing
+        // item hits this guard too. ACCEPTED RESIDUALS, both bounded by the
+        // unconditional server report above: the guard reads no offset magnitude, so
+        // a REAL-classified contradicting stop carrying the old item's TRUE offset
+        // (the voice-pause stop that lands after the launch it yielded to) also
+        // skips the plugin-side stores, which keep their previous value; and
+        // directive-time truth assumes the directive reaches the device, so a
+        // response that dies on the wire while the old stream keeps playing leaves
+        // the pointer on a never-started item and the old item's next real pause
+        // fires once falsely - the same assumption the last-played ledger already
+        // makes at the same site, repaired by the next successful launch.
         string cleanItemId = stopItemId != Guid.Empty ? stopItemId.ToString() : req.Token;
         bool queueContradictsEventToken =
             !isDisplacement

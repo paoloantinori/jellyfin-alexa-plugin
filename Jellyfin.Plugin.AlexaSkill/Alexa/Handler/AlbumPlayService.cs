@@ -1428,8 +1428,9 @@ public sealed class AlbumPlayService
             // (queue written first) let them land on the stored queue. The window
             // is bounded to siblings during one launch build and shares its shape
             // with the JF-699 SetQueue-after-build reorder on the ordered arm; the
-            // builder's OWN mid-build writes (last-played ledger, launch scope)
-            // are carried by CopySurvivingStores. A lock belongs on
+            // builder's OWN mid-build writes (last-played ledger, launch scope,
+            // and the JF-984 current-item pointer triple) are carried by
+            // CopySurvivingStores. A lock belongs on
             // DeviceQueueManager.ReplaceQueue (extracted in this same change) if
             // the shape ever bites live. The launch-scope side of this same window
             // is covered by the JF-723 guard in TrimLaunchBaseIfNeeded (the fresh

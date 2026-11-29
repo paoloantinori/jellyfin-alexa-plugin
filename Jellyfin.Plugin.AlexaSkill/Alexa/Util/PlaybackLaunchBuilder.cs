@@ -2848,7 +2848,22 @@ public sealed class PlaybackLaunchBuilder
         // out, not the builder that started.
         if (playBehavior == PlayBehavior.ReplaceAll && !string.IsNullOrEmpty(deviceId))
         {
-            (queueManager ?? Plugin.Instance?.DeviceQueueManager)?.RecordLastPlayed(deviceId, itemId, DeviceQueueManager.LaunchRoute.Audio);
+            DeviceQueueManager? launchQueueManager = queueManager ?? Plugin.Instance?.DeviceQueueManager;
+            launchQueueManager?.RecordLastPlayed(deviceId, itemId, DeviceQueueManager.LaunchRoute.Audio);
+
+            // JF-984 (issue #50): the same directive is also directive-time truth for
+            // the JF-447 stop-order guard's queue-pointer premise, so the current-item
+            // pointer advances HERE, strictly before the old stream's stop can arrive
+            // (history and contract on RecordLaunchCurrentItem). The position is the
+            // launched stream's item-absolute START (base + rate-scaled directive
+            // offset, the event-side ComposeItemAbsolutePosition arithmetic without
+            // its stale-base guard: at directive time the base is this launch's own,
+            // so the guard's precondition cannot hold); the next stop of this stream
+            // writes the real progressing position over it.
+            long launchContentTicks = Util.PlaybackSpeed.StreamTicksToContent(
+                TimeSpan.FromMilliseconds(Math.Max(offsetInMilliseconds, 0)).Ticks, ratePerMille);
+            long launchPositionTicks = launchContentTicks + (launchBaseMs * TimeSpan.TicksPerMillisecond);
+            launchQueueManager?.RecordLaunchCurrentItem(deviceId, itemId, launchPositionTicks);
         }
 
         // JF-522 launch-scope capture: the directive below is what actually creates the

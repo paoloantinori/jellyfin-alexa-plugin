@@ -64,8 +64,12 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Playback;
 /// real (the latest-start snapshot still names the old item), so its near-zero
 /// offset can overwrite the old item's saved position. The stop path carries a
 /// secondary queue-pointer contradiction check (PlaybackStoppedEventHandler) that
-/// catches this when the maintained queue already advanced at directive time; play
-/// paths that never populate the queue stay exposed to the overwrite.
+/// catches this when the maintained queue already advanced at directive time; since
+/// JF-984 every ReplaceAll directive issued through the BuildAudioPlayerResponse
+/// chokepoint advances the pointer itself (RecordLaunchCurrentItem; the sleep-timer
+/// re-issues replay the same item and record only the ledger), so the residual
+/// exposure is only the displacement of an item that is not a member of any device
+/// queue.
 /// </summary>
 internal static class PlaybackReportOrdering
 {

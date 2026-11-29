@@ -7,6 +7,7 @@ using global::Alexa.NET;
 using global::Alexa.NET.Request;
 using global::Alexa.NET.Request.Type;
 using global::Alexa.NET.Response;
+using global::Alexa.NET.Response.Directive;
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
@@ -887,6 +888,254 @@ public class EventHandlerTests : PluginTestBase, IDisposable
         Assert.Equal(itemX1.ToString(), queue.CurrentItemId);
         Assert.Equal(TimeSpan.FromMinutes(3).Ticks, queue.CurrentPositionTicks);
         Assert.Equal(a1SavedProgress, queue.ItemPositions[itemA1.ToString("N")].Ticks);
+    }
+
+    [Fact]
+    public async Task PlaybackStopped_PauseAfterLaunchOfQueuedItem_GuardDoesNotFire()
+    {
+        // JF-984 (issue #50): the reporter's every-pause misfire. A queue [A,B]
+        // survives from an old session with the pointer still naming A (no launch path
+        // ever wrote it), and the user plays single title B - a queue member - through
+        // the plain single-title shape (ReplaceAll directive only, no SetQueue).
+        // Pre-fix the pause's real stop for B contradicted the stale pointer (A != B,
+        // B queued), the guard skipped the pointer repair, the ItemPositions store and
+        // the UserData self-verify, and kept doing so forever (the guard blocked the
+        // only mid-track writer that could unstick it). With the directive-time
+        // pointer write the launch itself advances the pointer to B, so the pause is
+        // an ordinary same-item stop and every write lands.
+        Guid itemA = Guid.NewGuid();
+        Guid itemB = Guid.NewGuid();
+        _sessionManagerMock
+            .Setup(s => s.OnPlaybackStart(It.IsAny<PlaybackStartInfo>()))
+            .Returns(Task.CompletedTask);
+        _sessionManagerMock
+            .Setup(s => s.OnPlaybackStopped(It.IsAny<PlaybackStopInfo>()))
+            .Returns(Task.CompletedTask);
+
+        var context = CreateContextForFreshDevice();
+        string device = context.System!.Device!.DeviceID;
+        var queue = _queueManager.GetOrCreateQueue(device);
+        queue.ItemIds = new List<string> { itemA.ToString(), itemB.ToString() };
+        queue.CurrentItemId = itemA.ToString(); // stale pointer from the old session (the pre-fix steady state)
+        queue.CurrentPositionTicks = TimeSpan.FromSeconds(30).Ticks;
+        var user = TestHelpers.CreateTestUser();
+
+        // The old session's A started; its stream is the displaced one when the new
+        // play goes out.
+        await CreateStartHandler().HandleAsync(
+            CreateAudioPlayerRequest("AudioPlayer.PlaybackStarted", itemA.ToString()), context, user, CreateSession(), CancellationToken.None);
+        await WaitForStartReportsToSettleAsync();
+
+        // Single-title play of B through the launch chokepoint (the PlaySong shape).
+        var songB = new MediaBrowser.Controller.Entities.Audio.Audio { Id = itemB, Name = "B" };
+        SkillResponse playResponse = TestHelpers.CreateLocalhostLaunchBuilder().BuildAudioPlayerResponse(
+            PlayBehavior.ReplaceAll, "https://stream/b", itemB.ToString(), songB, user, context, queueManager: _queueManager);
+        Assert.NotNull(playResponse);
+
+        // The directive-time write: the pointer advanced to B strictly before any
+        // stop of the new stream can arrive, and the queue index followed it
+        // (MoveTo + pointer, the stop handler's own pair), the fresh start position 0.
+        Assert.Equal(itemB.ToString(), queue.CurrentItemId);
+        Assert.Equal(1, queue.CurrentIndex);
+        Assert.Equal(0, queue.CurrentPositionTicks);
+
+        // The device starts B, then the user pauses mid-track.
+        await CreateStartHandler().HandleAsync(
+            CreateAudioPlayerRequest("AudioPlayer.PlaybackStarted", itemB.ToString()), context, user, CreateSession(), CancellationToken.None);
+        await WaitForStartReportsToSettleAsync();
+
+        await CreateStopHandler().HandleAsync(
+            CreateAudioPlayerRequest("AudioPlayer.PlaybackStopped", itemB.ToString(), offset: 90_000), context, user, CreateSession(), CancellationToken.None);
+
+        // The guard did not fire: the pause's writes all landed (pre-fix the pointer
+        // stayed at A, the position kept the old item's 30s, and no ItemPositions
+        // entry ever appeared), and the server report went out unchanged.
+        long pauseTicks = TimeSpan.FromSeconds(90).Ticks;
+        Assert.Equal(itemB.ToString(), queue.CurrentItemId);
+        Assert.Equal(pauseTicks, queue.CurrentPositionTicks);
+        Assert.Equal(pauseTicks, queue.ItemPositions[itemB.ToString("N")].Ticks);
+        _sessionManagerMock.Verify(
+            s => s.OnPlaybackStopped(It.Is<PlaybackStopInfo>(i => i.ItemId == itemB && i.PositionTicks == pauseTicks)),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task PlaybackStopped_PauseAfterNextIntentAdvance_GuardDoesNotFire()
+    {
+        // JF-984 (issue #50): the "Weiter" skip shape. Queue [A,B] with the stale
+        // pointer at A; a NextIntent advance builds B's ReplaceAll directive through
+        // ServeAdjacentQueueItem - the same launch chokepoint - so the pointer advances
+        // at directive time and the pause after the advance is an ordinary stop
+        // instead of a misfire that then self-perpetuates.
+        Guid itemA = Guid.NewGuid();
+        Guid itemB = Guid.NewGuid();
+        _sessionManagerMock
+            .Setup(s => s.OnPlaybackStart(It.IsAny<PlaybackStartInfo>()))
+            .Returns(Task.CompletedTask);
+        _sessionManagerMock
+            .Setup(s => s.OnPlaybackStopped(It.IsAny<PlaybackStopInfo>()))
+            .Returns(Task.CompletedTask);
+        _libraryManagerMock
+            .Setup(l => l.GetItemById(itemB))
+            .Returns(new MediaBrowser.Controller.Entities.Audio.Audio { Id = itemB, Name = "B" });
+
+        string device = "jf984-next-" + Guid.NewGuid().ToString("N");
+        var queue = _queueManager.GetOrCreateQueue(device);
+        queue.ItemIds = new List<string> { itemA.ToString(), itemB.ToString() };
+        queue.CurrentItemId = itemA.ToString(); // stale pointer from the old session
+        queue.CurrentPositionTicks = TimeSpan.FromSeconds(30).Ticks;
+        var user = TestHelpers.CreateTestUser();
+        var context = TestHelpers.CreateContextWithToken(itemA.ToString(), device); // A is playing
+        var session = CreateSession();
+        session.NowPlayingQueue = new List<QueueItem> { new() { Id = itemA }, new() { Id = itemB } };
+
+        // The "Weiter" skip: the next item's ReplaceAll directive through the
+        // launch chokepoint (its own config carries a ServerAddress for the
+        // cover-art URL mint; the fixture's bare config stays with the events).
+        var nextHandler = new NextIntentHandler(
+            _sessionManagerMock.Object,
+            new PluginConfiguration { ServerAddress = "http://localhost:8096/" },
+            _libraryManagerMock.Object,
+            _loggerFactory,
+            _queueManager);
+        SkillResponse nextResponse = await nextHandler.HandleAsync(
+            new IntentRequest { Intent = new Intent { Name = "AMAZON.NextIntent" }, Locale = "en-US" },
+            context, user, session, CancellationToken.None);
+        Assert.NotNull(nextResponse);
+
+        // The directive-time write: the pointer advanced to B with the queue index
+        // (pre-fix the pointer stayed at A and every later pause misfired).
+        Assert.Equal(itemB.ToString(), queue.CurrentItemId);
+        Assert.Equal(1, queue.CurrentIndex);
+
+        // The device starts B, then the user pauses.
+        await CreateStartHandler().HandleAsync(
+            CreateAudioPlayerRequest("AudioPlayer.PlaybackStarted", itemB.ToString()), context, user, CreateSession(), CancellationToken.None);
+        await WaitForStartReportsToSettleAsync();
+
+        await CreateStopHandler().HandleAsync(
+            CreateAudioPlayerRequest("AudioPlayer.PlaybackStopped", itemB.ToString(), offset: 60_000), context, user, CreateSession(), CancellationToken.None);
+
+        // The guard did not fire: the pause's writes landed on the advanced pointer.
+        long nextPauseTicks = TimeSpan.FromSeconds(60).Ticks;
+        Assert.Equal(itemB.ToString(), queue.CurrentItemId);
+        Assert.Equal(nextPauseTicks, queue.CurrentPositionTicks);
+        Assert.Equal(nextPauseTicks, queue.ItemPositions[itemB.ToString("N")].Ticks);
+    }
+
+    [Fact]
+    public async Task PlaybackStopped_DisplacedStopAfterLaunchAdvancedPointer_StillSkipsPositionOverwrite()
+    {
+        // JF-984: the TRUE race the JF-447 guard was built for, now driven through the
+        // real launch seam instead of a hand-set pointer (the pre-existing
+        // QueueAlreadyAdvanced pin simulates the directive-time write this change makes
+        // real). A is playing (its start processed); the user plays B, whose ReplaceAll
+        // directive advances the queue pointer at directive time; Alexa delivers the
+        // displaced Stopped(A) BEFORE Started(B) is processed, so the start-based
+        // classification still says REAL - and the pointer contradiction must catch it:
+        // the near-zero offset is a displacement artifact, A's saved position survives,
+        // and the stop report still goes out with unchanged semantics.
+        Guid itemA = Guid.NewGuid();
+        Guid itemB = Guid.NewGuid();
+        _sessionManagerMock
+            .Setup(s => s.OnPlaybackStart(It.IsAny<PlaybackStartInfo>()))
+            .Returns(Task.CompletedTask);
+        _sessionManagerMock
+            .Setup(s => s.OnPlaybackStopped(It.IsAny<PlaybackStopInfo>()))
+            .Returns(Task.CompletedTask);
+
+        var context = CreateContextForFreshDevice();
+        string device = context.System!.Device!.DeviceID;
+        var queue = _queueManager.GetOrCreateQueue(device);
+        queue.ItemIds = new List<string> { itemA.ToString(), itemB.ToString() };
+        queue.CurrentItemId = itemA.ToString();
+        queue.CurrentPositionTicks = TimeSpan.FromMinutes(3).Ticks;
+        long a1SavedProgress = TimeSpan.FromMinutes(2).Ticks;
+        queue.ItemPositions[itemA.ToString("N")] = new ItemPositionRecord { Ticks = a1SavedProgress };
+        var user = TestHelpers.CreateTestUser();
+
+        // A started (the classifier's latest start names A until B's start lands).
+        await CreateStartHandler().HandleAsync(
+            CreateAudioPlayerRequest("AudioPlayer.PlaybackStarted", itemA.ToString()), context, user, CreateSession(), CancellationToken.None);
+        await WaitForStartReportsToSettleAsync();
+
+        // Play B: the launch advances the pointer to B at directive time - the write
+        // the guard's premise always assumed and JF-984 made real.
+        var songB = new MediaBrowser.Controller.Entities.Audio.Audio { Id = itemB, Name = "B" };
+        TestHelpers.CreateLocalhostLaunchBuilder().BuildAudioPlayerResponse(
+            PlayBehavior.ReplaceAll, "https://stream/b", itemB.ToString(), songB, user, context, queueManager: _queueManager);
+        Assert.Equal(itemB.ToString(), queue.CurrentItemId);
+
+        // The displaced stop for A arrives BEFORE Started(B) is processed.
+        await CreateStopHandler().HandleAsync(
+            CreateAudioPlayerRequest("AudioPlayer.PlaybackStopped", itemA.ToString(), offset: 200), context, user, CreateSession(), CancellationToken.None);
+
+        // The guard fired: A's saved position survives untouched, the pointer stays on
+        // B (no write moved it back), and the report still went out with the event's
+        // own near-zero offset (the classification semantics are unchanged).
+        long nearZeroTicks = TimeSpan.FromMilliseconds(200).Ticks;
+        Assert.Equal(itemB.ToString(), queue.CurrentItemId);
+        Assert.Equal(a1SavedProgress, queue.ItemPositions[itemA.ToString("N")].Ticks);
+        _sessionManagerMock.Verify(
+            s => s.OnPlaybackStopped(It.Is<PlaybackStopInfo>(i => i.ItemId == itemA && i.PositionTicks == nearZeroTicks)),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task PlaybackStopped_DisplacedStopAfterQueueBuildingLaunch_StillSkipsPositionOverwrite()
+    {
+        // JF-984 code-review finding 1: the QUEUE-BUILDING launch order (launch
+        // builder first, SetQueue after - the JF-687 refusal-before-phantom-state
+        // ordering every album/artist/book path uses) must not wipe the
+        // directive-time pointer. CopySurvivingStores carries the pointer triple
+        // across the reset, so the displaced old stream's stop still finds the
+        // contradiction and the old item's saved position survives.
+        Guid itemA = Guid.NewGuid();
+        Guid itemB = Guid.NewGuid();
+        _sessionManagerMock
+            .Setup(s => s.OnPlaybackStart(It.IsAny<PlaybackStartInfo>()))
+            .Returns(Task.CompletedTask);
+        _sessionManagerMock
+            .Setup(s => s.OnPlaybackStopped(It.IsAny<PlaybackStopInfo>()))
+            .Returns(Task.CompletedTask);
+
+        var context = CreateContextForFreshDevice();
+        string device = context.System!.Device!.DeviceID;
+        var oldQueue = _queueManager.GetOrCreateQueue(device);
+        oldQueue.ItemIds = new List<string> { itemA.ToString(), itemB.ToString() };
+        oldQueue.CurrentItemId = itemA.ToString();
+        oldQueue.CurrentPositionTicks = TimeSpan.FromMinutes(3).Ticks;
+        long a1SavedProgress = TimeSpan.FromMinutes(2).Ticks;
+        oldQueue.ItemPositions[itemA.ToString("N")] = new ItemPositionRecord { Ticks = a1SavedProgress };
+        var user = TestHelpers.CreateTestUser();
+
+        // A started; the user then plays the queue from B (the album shape).
+        await CreateStartHandler().HandleAsync(
+            CreateAudioPlayerRequest("AudioPlayer.PlaybackStarted", itemA.ToString()), context, user, CreateSession(), CancellationToken.None);
+        await WaitForStartReportsToSettleAsync();
+
+        var songB = new MediaBrowser.Controller.Entities.Audio.Audio { Id = itemB, Name = "B" };
+        TestHelpers.CreateLocalhostLaunchBuilder().BuildAudioPlayerResponse(
+            PlayBehavior.ReplaceAll, "https://stream/b", itemB.ToString(), songB, user, context, queueManager: _queueManager);
+
+        // The queue-building tail: the SetQueue that follows the launch replaces
+        // the queue object; the pointer must ride across the reset.
+        _queueManager.SetQueue(device, new List<string> { itemA.ToString(), itemB.ToString() }, 1);
+        var queue = _queueManager.GetOrCreateQueue(device);
+        Assert.Equal(itemB.ToString(), queue.CurrentItemId);
+        Assert.Equal(a1SavedProgress, queue.ItemPositions[itemA.ToString("N")].Ticks);
+
+        // The displaced stop for A arrives BEFORE Started(B) is processed: the
+        // guard fires on the carried pointer and A's saved position survives.
+        await CreateStopHandler().HandleAsync(
+            CreateAudioPlayerRequest("AudioPlayer.PlaybackStopped", itemA.ToString(), offset: 200), context, user, CreateSession(), CancellationToken.None);
+
+        long nearZeroTicks = TimeSpan.FromMilliseconds(200).Ticks;
+        Assert.Equal(itemB.ToString(), queue.CurrentItemId);
+        Assert.Equal(a1SavedProgress, queue.ItemPositions[itemA.ToString("N")].Ticks);
+        _sessionManagerMock.Verify(
+            s => s.OnPlaybackStopped(It.Is<PlaybackStopInfo>(i => i.ItemId == itemA && i.PositionTicks == nearZeroTicks)),
+            Times.Once);
     }
 
     /// <summary>
