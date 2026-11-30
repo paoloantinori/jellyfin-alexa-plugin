@@ -272,8 +272,7 @@ public class PlayArtistSongsIntentHandler : BaseHandler
                 }
             }
 
-            LogMiss("NotFoundArtist", intentRequest);
-            return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundArtist", locale, musician));
+            return MissTell("NotFoundArtist", intentRequest, locale, musician);
         }
 
         // JF-755 (code review): the post-search string gates judge the SAME reading

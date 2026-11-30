@@ -119,7 +119,7 @@ public class SetPlaybackSpeedIntentHandler : BaseHandler
         if (item == null)
         {
             Logger.LogDebug("SetPlaybackSpeed: no resolvable current item, returning Tell");
-            LogMiss("NoMediaPlaying", (IntentRequest)request);
+            LogMiss("NoMediaPlaying", intentRequest);
             return Task.FromResult<SkillResponse>(ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale)));
         }
 
@@ -156,7 +156,7 @@ public class SetPlaybackSpeedIntentHandler : BaseHandler
             if (!PlaybackLaunchBuilder.IsVideoAppMediumCorroborated(context, session))
             {
                 Logger.LogDebug("SetPlaybackSpeed: {Medium} verdict is stale residue (halted report, no session item), answering the no-media tell", medium);
-                LogMiss("NoMediaPlaying", (IntentRequest)request);
+                LogMiss("NoMediaPlaying", intentRequest);
                 return Task.FromResult<SkillResponse>(ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale)));
             }
 
@@ -186,7 +186,7 @@ public class SetPlaybackSpeedIntentHandler : BaseHandler
             && !PlaybackLaunchBuilder.IsAudioPlaybackActive(context, _queueManager))
         {
             Logger.LogDebug("SetPlaybackSpeed: medium Audio comes from the device ledger with no active playback signal (flag clear, context not playing); returning the no-media Tell");
-            LogMiss("NoMediaPlaying", (IntentRequest)request);
+            LogMiss("NoMediaPlaying", intentRequest);
             return Task.FromResult<SkillResponse>(ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale)));
         }
 

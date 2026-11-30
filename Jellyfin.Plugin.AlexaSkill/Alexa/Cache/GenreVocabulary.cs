@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using MediaBrowser.Controller.Entities;
 
 namespace Jellyfin.Plugin.AlexaSkill.Alexa.Cache;
@@ -16,4 +17,38 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Cache;
 /// <param name="PhoneticCodes">The per-candidate Double Metaphone codes, keyed by candidate id.</param>
 public sealed record GenreVocabulary(
     IReadOnlyList<BaseItem> Candidates,
-    IReadOnlyDictionary<Guid, (string Primary, string? Alternate)> PhoneticCodes);
+    IReadOnlyDictionary<Guid, (string Primary, string? Alternate)> PhoneticCodes)
+{
+    /// <summary>
+    /// JF-994: how many genre names a constructive miss suggestion speaks.
+    /// </summary>
+    private const int MaxSuggestions = 3;
+
+    /// <summary>
+    /// JF-994: the longest genre name a suggestion may speak. Absurdly long
+    /// auto-tag names make a spoken suggestion unwieldy without helping the
+    /// user, so they are skipped rather than truncated.
+    /// </summary>
+    private const int MaxSuggestionNameLength = 30;
+
+    /// <summary>
+    /// JF-994: pick up to three suggestion names from this vocabulary:
+    /// shortest first (a spoken suggestion stays snappy), names over
+    /// <see cref="MaxSuggestionNameLength"/> skipped, ties broken
+    /// deterministically (ordinal). The candidates arrive already deduplicated
+    /// by name (the vocabulary's build contract).
+    /// </summary>
+    /// <returns>The joined names, or null when nothing survives the filters.</returns>
+    public string? SuggestNames()
+    {
+        List<string> picked = Candidates
+            .Select(c => c.Name)
+            .Where(n => !string.IsNullOrWhiteSpace(n) && n.Length <= MaxSuggestionNameLength)
+            .OrderBy(n => n.Length)
+            .ThenBy(n => n, StringComparer.Ordinal)
+            .Take(MaxSuggestions)
+            .ToList();
+
+        return picked.Count > 0 ? string.Join(", ", picked) : null;
+    }
+}

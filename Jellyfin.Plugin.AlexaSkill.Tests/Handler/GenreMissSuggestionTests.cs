@@ -3,8 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Alexa.NET.Request;
-using Alexa.NET.Request.Type;
 using Alexa.NET.Response;
 using Jellyfin.Plugin.AlexaSkill.Alexa;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Cache;
@@ -26,22 +24,15 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Handler;
 /// cached genre vocabulary (the JF-643 kana tier's cache; a cache miss keeps
 /// the plain NotFoundGenre Tell byte-identically, because fetching the
 /// vocabulary would be a new library query after the miss). These tests pin
-/// both arms plus the joined-string hygiene of the name picker.
+/// both arms plus the joined-string hygiene of the name picker, which has
+/// ONE definition on the vocabulary itself
+/// (<see cref="GenreVocabulary.SuggestNames"/>, the cache layer next to its
+/// data type).
 /// </summary>
 [Collection("Plugin")]
 public class GenreMissSuggestionTests : PluginTestBase
 {
     private readonly HandlerTestFixture _fx = new();
-
-    private static IntentRequest CreateGenreIntent(string genre, string locale = "es-ES")
-    {
-        var intent = new Intent { Name = IntentNames.PlayByGenre };
-        intent.Slots = new Dictionary<string, Slot>
-        {
-            ["genre"] = new Slot { Name = "genre", Value = genre }
-        };
-        return new IntentRequest { Intent = intent, Locale = locale, RequestId = "test-req" };
-    }
 
     private PlayByGenreIntentHandler CreateHandler(GenreVocabularyCache? cache = null)
         => new(
@@ -63,13 +54,7 @@ public class GenreMissSuggestionTests : PluginTestBase
     private static GenreVocabularyCache PrimeCache(Guid jellyfinUserId, params string[] genreNames)
     {
         var cache = new GenreVocabularyCache();
-        var candidates = new List<BaseItem>();
-        foreach (string name in genreNames)
-        {
-            candidates.Add(new MusicGenre { Name = name, Id = Guid.NewGuid() });
-        }
-
-        cache.Put(jellyfinUserId, null, new GenreVocabulary(candidates, new Dictionary<Guid, (string Primary, string? Alternate)>()));
+        cache.Put(jellyfinUserId, null, Vocabulary(genreNames));
         return cache;
     }
 
@@ -82,7 +67,8 @@ public class GenreMissSuggestionTests : PluginTestBase
 
         var handler = CreateHandler(cache: null);
         SkillResponse response = await handler.HandleAsync(
-            CreateGenreIntent("xyzzyfoo"), _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
+            TestHelpers.CreateSlotsIntent(IntentNames.PlayByGenre, new[] { ("genre", "xyzzyfoo") }, "es-ES"),
+            _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
 
         Assert.Null(TestHelpers.GetPlayDirective(response));
         Assert.Equal(
@@ -99,7 +85,8 @@ public class GenreMissSuggestionTests : PluginTestBase
 
         var handler = CreateHandler(cache: new GenreVocabularyCache());
         SkillResponse response = await handler.HandleAsync(
-            CreateGenreIntent("xyzzyfoo"), _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
+            TestHelpers.CreateSlotsIntent(IntentNames.PlayByGenre, new[] { ("genre", "xyzzyfoo") }, "es-ES"),
+            _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
 
         Assert.Equal(
             ResponseStrings.Get("NotFoundGenre", "es-ES", "xyzzyfoo"),
@@ -118,7 +105,8 @@ public class GenreMissSuggestionTests : PluginTestBase
 
         var handler = CreateHandler(cache);
         SkillResponse response = await handler.HandleAsync(
-            CreateGenreIntent("xyzzyfoo"), _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
+            TestHelpers.CreateSlotsIntent(IntentNames.PlayByGenre, new[] { ("genre", "xyzzyfoo") }, "es-ES"),
+            _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
 
         string speech = TestHelpers.GetSpeechText(response);
         string plain = ResponseStrings.Get("NotFoundGenre", "es-ES", "xyzzyfoo");
@@ -129,45 +117,45 @@ public class GenreMissSuggestionTests : PluginTestBase
     // AC#4: the joined-string hygiene, pinned on the picker directly:
     // shortest first, ordinal-stable on length ties, capped at three.
     [Fact]
-    public void BuildGenreSuggestionNames_PicksThreeShortestNames()
+    public void SuggestNames_PicksThreeShortestNames()
     {
         Assert.Equal(
             "Pop, Jazz, Rock",
-            PlayByGenreIntentHandler.BuildGenreSuggestionNames(Vocabulary("Rock", "Jazz", "Pop", "Blues", "Soul")));
+            Vocabulary("Rock", "Jazz", "Pop", "Blues", "Soul").SuggestNames());
     }
 
     // AC#4a: the cap holds when the tie group itself fills the slots.
     [Fact]
-    public void BuildGenreSuggestionNames_CapsAtThree()
+    public void SuggestNames_CapsAtThree()
     {
-        Assert.Equal("Jazz, Rock, Soul", PlayByGenreIntentHandler.BuildGenreSuggestionNames(Vocabulary("Blues", "Jazz", "Rock", "Soul")));
+        Assert.Equal("Jazz, Rock, Soul", Vocabulary("Blues", "Jazz", "Rock", "Soul").SuggestNames());
     }
 
     // AC#4b: absurdly long auto-tag names are skipped, not spoken.
     [Fact]
-    public void BuildGenreSuggestionNames_SkipsAbsurdlyLongNames()
+    public void SuggestNames_SkipsAbsurdlyLongNames()
     {
         Assert.Equal(
             "Jazz",
-            PlayByGenreIntentHandler.BuildGenreSuggestionNames(Vocabulary("A Very Long Auto Generated Tag Name Beyond Thirty Chars", "Jazz")));
+            Vocabulary("A Very Long Auto Generated Tag Name Beyond Thirty Chars", "Jazz").SuggestNames());
     }
 
     // AC#4c: blank names never reach the joined string.
     [Fact]
-    public void BuildGenreSuggestionNames_SkipsBlankNames()
+    public void SuggestNames_SkipsBlankNames()
     {
         Assert.Equal(
             "Jazz",
-            PlayByGenreIntentHandler.BuildGenreSuggestionNames(Vocabulary("  ", string.Empty, "Jazz")));
+            Vocabulary("  ", string.Empty, "Jazz").SuggestNames());
     }
 
     // AC#4d: nothing survives the filters means no suggestion (null), the
     // caller's plain-Tell arm.
     [Fact]
-    public void BuildGenreSuggestionNames_NothingSurvives_ReturnsNull()
+    public void SuggestNames_NothingSurvives_ReturnsNull()
     {
-        Assert.Null(PlayByGenreIntentHandler.BuildGenreSuggestionNames(Vocabulary("A Very Long Auto Generated Tag Name Beyond Thirty Chars")));
-        Assert.Null(PlayByGenreIntentHandler.BuildGenreSuggestionNames(Vocabulary()));
+        Assert.Null(Vocabulary("A Very Long Auto Generated Tag Name Beyond Thirty Chars").SuggestNames());
+        Assert.Null(Vocabulary().SuggestNames());
     }
 
     private static GenreVocabulary Vocabulary(params string[] names)

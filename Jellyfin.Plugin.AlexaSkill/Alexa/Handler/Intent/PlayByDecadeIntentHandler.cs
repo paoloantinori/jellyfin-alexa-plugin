@@ -192,8 +192,7 @@ public class PlayByDecadeIntentHandler : BaseHandler
             // the spoken decade is valid model vocabulary; nothing in hand
             // names which decades the library actually holds, and finding out
             // would be a new library query after the miss.
-            LogMiss("NotFoundDecade", intentRequest);
-            return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundDecade", locale, decadeSpoken ?? decadeSlot!));
+            return MissTell("NotFoundDecade", intentRequest, locale, decadeSpoken ?? decadeSlot!);
         }
 
         List<QueueItem> queueItems = new List<QueueItem>();

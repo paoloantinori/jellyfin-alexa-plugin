@@ -497,8 +497,7 @@ public class PlayMoodMusicIntentHandler : BaseHandler
                 return artistFallback;
             }
 
-            LogMiss("NotFoundMood", intentRequest);
-            return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundMood", locale, mood));
+            return MissTell("NotFoundMood", intentRequest, locale, mood);
         }
 
         BaseItem selected = playableItems[Random.Shared.Next(playableItems.Count)];

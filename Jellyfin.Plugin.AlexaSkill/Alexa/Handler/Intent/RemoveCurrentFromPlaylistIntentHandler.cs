@@ -65,8 +65,7 @@ public class RemoveCurrentFromPlaylistIntentHandler : PlaylistEditHandlerBase
         if (current == null)
         {
             Logger.LogDebug("RemoveCurrentFromPlaylist: no resolvable current item");
-            LogMiss("NoMediaPlaying", intentRequest);
-            return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
+            return MissTell("NoMediaPlaying", intentRequest, locale);
         }
 
         var (jellyfinUser, userError) = ResolveJellyfinUser(_userManager, user.Id, locale);
@@ -79,8 +78,7 @@ public class RemoveCurrentFromPlaylistIntentHandler : PlaylistEditHandlerBase
         if (playlist == null)
         {
             Logger.LogDebug("RemoveCurrentFromPlaylist: playlist '{Playlist}' not found", playlistName);
-            LogMiss("NotFoundPlaylist", intentRequest);
-            return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundPlaylist", locale, playlistName));
+            return MissTell("NotFoundPlaylist", intentRequest, locale, playlistName);
         }
 
         // Awaited (review JF-325): same silent-failure rule as the add path.

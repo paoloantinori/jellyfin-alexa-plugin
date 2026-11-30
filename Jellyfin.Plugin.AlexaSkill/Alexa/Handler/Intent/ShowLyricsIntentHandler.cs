@@ -100,8 +100,7 @@ public class ShowLyricsIntentHandler : BaseHandler
             // measurement distinguishes the no-media state error from the
             // no-synced-lyrics limitation.
             string missKey = current == null ? "NoMediaPlaying" : "LyricsNoSynced";
-            LogMiss(missKey, (IntentRequest)request);
-            return ResponseBuilder.Tell(ResponseStrings.Get(missKey, locale));
+            return MissTell(missKey, (IntentRequest)request, locale);
         }
 
         // The lyrics fetch must tolerate a host without the lyric manager.

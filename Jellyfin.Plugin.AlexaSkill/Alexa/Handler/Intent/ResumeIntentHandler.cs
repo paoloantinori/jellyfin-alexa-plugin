@@ -288,8 +288,7 @@ public class ResumeIntentHandler : BaseHandler
             Logger.LogDebug("ResumeIntent: no item_id from context/session, trying server-side progress fallback");
             if (session == null)
             {
-                LogMiss("NoMediaPlaying", (IntentRequest)request);
-                return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
+                return MissTell("NoMediaPlaying", (IntentRequest)request, locale);
             }
 
             var (jellyfinUser, userError) = ResolveJellyfinUser(_userManager, session.UserId, locale);
@@ -407,8 +406,7 @@ public class ResumeIntentHandler : BaseHandler
                 return audioResponse;
             }
 
-            LogMiss("NoMediaPlaying", (IntentRequest)request);
-            return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
+            return MissTell("NoMediaPlaying", (IntentRequest)request, locale);
         }
 
         // JF-563: the same book routing for a session-held book. A VideoApp launch never

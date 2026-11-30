@@ -805,6 +805,20 @@ internal static class TestHelpers
     /// <param name="slots">The name/value slot pairs to seed.</param>
     /// <returns>The intent request.</returns>
     internal static IntentRequest CreateSlotsIntent(string intentName, params (string Name, string Value)[] slots)
+        => CreateSlotsIntent(intentName, slots, "en-US");
+
+    /// <summary>
+    /// The locale-taking twin of the params overload above (JF-994: the
+    /// genre/decade/miss-logging suites exercise non-en-US locale strings; C#
+    /// forbids an optional parameter after a params array, so the locale rides
+    /// this overload instead). The slots dictionary is always created, even
+    /// when empty: a NULL-Slots intent stays direct construction at its test.
+    /// </summary>
+    /// <param name="intentName">The intent name.</param>
+    /// <param name="slots">The name/value slot pairs to seed.</param>
+    /// <param name="locale">The request locale.</param>
+    /// <returns>The intent request.</returns>
+    internal static IntentRequest CreateSlotsIntent(string intentName, (string Name, string Value)[] slots, string locale)
     {
         var intent = new Intent { Name = intentName, Slots = new Dictionary<string, Slot>() };
         foreach ((string name, string value) in slots)
@@ -812,7 +826,7 @@ internal static class TestHelpers
             intent.Slots[name] = new Slot { Name = name, Value = value };
         }
 
-        return new IntentRequest { Intent = intent, Locale = "en-US", RequestId = "test-req" };
+        return new IntentRequest { Intent = intent, Locale = locale, RequestId = "test-req" };
     }
 
     /// <summary>

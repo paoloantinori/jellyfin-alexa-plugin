@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Alexa.NET;
@@ -98,8 +97,7 @@ public class PlayByGenreIntentHandler : BaseHandler
 
         if (string.IsNullOrWhiteSpace(genreSlot))
         {
-            LogMiss("DidNotCatchGenre", intentRequest);
-            return ResponseBuilder.Tell(ResponseStrings.Get("DidNotCatchGenre", locale));
+            return MissTell("DidNotCatchGenre", intentRequest, locale);
         }
 
         // JF-466 (JF-467 convention): the payoff is genre MUSIC through the audio
@@ -209,7 +207,8 @@ public class PlayByGenreIntentHandler : BaseHandler
             }
 
             LogMiss("NotFoundGenre", intentRequest);
-            return ResponseBuilder.Tell(BuildGenreMissSpeech(locale, genreSlot, TryBuildCachedGenreSuggestions(jellyfinUser!.Id, user)));
+            Guid[]? libraryScope = Util.LibraryFilter.ResolveForUser(user, _libraryManager);
+            return ResponseBuilder.Tell(BuildGenreMissSpeech(locale, genreSlot, TryBuildCachedGenreSuggestions(jellyfinUser!.Id, libraryScope)));
         }
 
         List<QueueItem> queueItems = new List<QueueItem>();
@@ -229,18 +228,6 @@ public class PlayByGenreIntentHandler : BaseHandler
     }
 
     /// <summary>
-    /// JF-994: how many genres a constructive genre-miss speech names.
-    /// </summary>
-    private const int MaxGenreSuggestions = 3;
-
-    /// <summary>
-    /// JF-994: the longest genre name a suggestion may speak. Absurdly long
-    /// auto-tag names make a spoken suggestion unwieldy without helping the
-    /// user, so they are skipped rather than truncated.
-    /// </summary>
-    private const int MaxGenreSuggestionNameLength = 30;
-
-    /// <summary>
     /// JF-994: the genre miss speech, constructively naming up to three
     /// genres when the request path has in-hand data (the cached genre
     /// vocabulary; <see cref="TryBuildCachedGenreSuggestions"/>), and the
@@ -254,10 +241,13 @@ public class PlayByGenreIntentHandler : BaseHandler
     /// <param name="genreSlot">The user's spoken genre (the plain Tell's arg).</param>
     /// <param name="suggestions">The joined genre names, or null when nothing is in hand.</param>
     /// <returns>The miss speech.</returns>
-    internal static string BuildGenreMissSpeech(string locale, string genreSlot, string? suggestions)
-        => suggestions == null
-            ? ResponseStrings.Get("NotFoundGenre", locale, genreSlot)
-            : ResponseStrings.Get("NotFoundGenre", locale, genreSlot) + " " + ResponseStrings.Get("GenreSuggestions", locale, suggestions);
+    private static string BuildGenreMissSpeech(string locale, string genreSlot, string? suggestions)
+    {
+        string plain = ResponseStrings.Get("NotFoundGenre", locale, genreSlot);
+        return suggestions == null
+            ? plain
+            : plain + " " + ResponseStrings.Get("GenreSuggestions", locale, suggestions);
+    }
 
     /// <summary>
     /// JF-994: the in-hand genre suggestions, cache-read ONLY. The miss path
@@ -266,44 +256,22 @@ public class PlayByGenreIntentHandler : BaseHandler
     /// PREVIOUS request already built and cached (the JF-643 kana tier's
     /// GenreVocabularyCache, 30-minute TTL, shared by all its consumers); on a
     /// cache miss the answer is null and the caller keeps the plain Tell. The
-    /// scope resolution re-runs the same in-memory top-parent walk this
-    /// request's ApplyLibraryFilter calls already performed.
+    /// library scope arrives as a parameter: the caller resolves it once next
+    /// to the miss tail (the same in-memory top-parent walk this request's
+    /// ApplyLibraryFilter call already performed).
     /// </summary>
     /// <param name="jellyfinUserId">The Jellyfin user (cache key).</param>
-    /// <param name="user">The plugin user (library scope resolution).</param>
+    /// <param name="libraryScope">The resolved library scope (cache key).</param>
     /// <returns>The joined suggestion names, or null when no cached vocabulary exists.</returns>
-    private string? TryBuildCachedGenreSuggestions(Guid jellyfinUserId, Entities.User user)
+    private string? TryBuildCachedGenreSuggestions(Guid jellyfinUserId, Guid[]? libraryScope)
     {
         if (_genreVocabularyCache == null)
         {
             return null;
         }
 
-        Guid[]? libraryScope = Util.LibraryFilter.ResolveForUser(user, _libraryManager);
         return _genreVocabularyCache.TryGet(jellyfinUserId, libraryScope, out Cache.GenreVocabulary? vocabulary)
-            ? BuildGenreSuggestionNames(vocabulary!)
+            ? vocabulary!.SuggestNames()
             : null;
-    }
-
-    /// <summary>
-    /// JF-994: pick up to three suggestion names from an in-hand vocabulary:
-    /// shortest first (a spoken suggestion stays snappy), names over
-    /// <see cref="MaxGenreSuggestionNameLength"/> skipped, ties broken
-    /// deterministically (ordinal). The candidates arrive already deduplicated
-    /// by name (the vocabulary's build contract).
-    /// </summary>
-    /// <param name="vocabulary">The in-hand genre vocabulary.</param>
-    /// <returns>The joined names, or null when nothing survives the filters.</returns>
-    internal static string? BuildGenreSuggestionNames(Cache.GenreVocabulary vocabulary)
-    {
-        List<string> picked = vocabulary.Candidates
-            .Select(c => c.Name)
-            .Where(n => !string.IsNullOrWhiteSpace(n) && n.Length <= MaxGenreSuggestionNameLength)
-            .OrderBy(n => n.Length)
-            .ThenBy(n => n, StringComparer.Ordinal)
-            .Take(MaxGenreSuggestions)
-            .ToList();
-
-        return picked.Count > 0 ? string.Join(", ", picked) : null;
     }
 }
