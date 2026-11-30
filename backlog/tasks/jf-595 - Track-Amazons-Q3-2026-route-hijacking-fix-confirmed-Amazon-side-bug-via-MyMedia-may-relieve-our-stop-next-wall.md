@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-09-19 14:08'
-updated_date: '2026-11-09 19:43'
+updated_date: '2026-11-30 05:32'
 labels:
   - research
   - alexa-platform
@@ -37,6 +37,8 @@ Adjacent finding from the JF-561 MSAPI research (2026-09-19): MyMedia for Alexa'
 2026-10-11 PERIODIC CHECK (orchestrator, live scrape): NO DRIFT. The page still reads 'Last Updated: 6/25/26, 10:07 PM' - untouched for ~3.5 months, matching the 2026-09-19 baseline exactly. The Q3-fix sentence stands VERBATIM ('proposed a 2026Q3 fix timeframe, however, offer no guarantees'); no fix-shipped announcement, no page revision since the baseline. NOTE: Q3 2026 ended Sept 30 with the page silent through it - the proposed window has LAPSED without an update, which is itself drift-adjacent signal (either the fix shipped silently and the page lags, or the window slipped). The discriminating check remains OUR device battery (AC#2: bare 'stop'/'avanti' during our playback) which only Paolo can run; a single 'stop' during playback reaching the endpoint would be the first evidence the fix landed. Next periodic check when Hermes reports page drift or Paolo runs the battery.
 
 2026-11-09 PERIODIC CHECK (orchestrator, live scrape): NO DRIFT. Page still 'Last Updated: 6/25/26' (~4.5 months untouched); the Q3-fix sentence stands verbatim. The proposed window has now been LAPSED for ~6 weeks with zero page signal (silent ship with page lag, or slip). The discriminating check remains Paolo's device battery (bare 'stop'/'avanti' during our AudioPlayer playback; a single stop reaching the endpoint would be the first evidence the fix landed). NOTE: the 2026-10-12 counter-evidence session (bare 'successivo'/'precedente' BOTH routed and worked on the screenless Echo during AudioPlayer playback, log-verified) is already recorded in the CLAUDE.md reference as VARIABLE routing; if that was the fix landing silently, the battery would confirm it. Next check on Hermes drift or the device round.
+
+2026-11-30 PERIODIC CHECK (orchestrator, live scrape): NO DRIFT. Page still 'Last Updated: 6/25/26' (~5 months untouched); the Q3-fix sentence stands verbatim ('proposed a 2026Q3 fix timeframe, however, offer no guarantees'); no fix-shipped announcement, no revision since the 2026-09-19 baseline. The proposed window has been LAPSED for 2 months with zero page signal. NEW RELEVANT EVIDENCE from the 2026-11-29 pause A/B round: 'Alexa, pausa' and 'Alexa, continua' both reached the skill during AudioPlayer playback (log-verified corr ids), consistent with the documented pause/resume auto-routing (not new signal for the wall); the JF-987 finding (bare music asks stolen by the native radio player in every shape, 8/8) is the SAME wall family observed from the request side. The discriminating check remains Paolo's device battery (AC#2). Next check on Hermes drift or the device round.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done

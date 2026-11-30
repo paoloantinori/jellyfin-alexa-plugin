@@ -7,7 +7,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-10-05'
-updated_date: '2026-10-10 12:52'
+updated_date: '2026-11-30 05:34'
 labels:
   - streaming
   - cache
@@ -194,6 +194,12 @@ JF-782 legs 1/2 this task filed from the simplify round (no double-file).
 FOLDED FROM RAW TAIL (2026-10-09, the truncation sweep; content verbatim, previously outside the managed sections):
 
 FLAKE ATTRIBUTION (the JF-775 gate-marker's F3, for future bisect/triage): two class-level reruns during development showed one-off MonitorHls-family Dispose-backstop flakes (a DIFFERENT test each run, all passing in isolation on both TFMs, the full suites eventually green with zero assertion failures of this change's own). This is the tracked JF-772/JF-731 load-dependent teardown family on this shared machine, NOT a JF-775 regression; committed here so a bisect hitting the range does not re-diagnose it.
+<!-- SECTION:NOTES:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30 status correction: the orchestrator briefly flipped this In Progress on a stale To-Do list scan (the same status-slug artifact noted 2026-11-29); the task has been CLOSED since 2026-10-05 (merged, deployed with JF-777, JF-782 filed). No new work happened.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
