@@ -1128,7 +1128,9 @@ public abstract class BaseHandler
     /// they are the literal ResponseStrings keys the miss Tell speaks. The composed
     /// suggestion paths (genre/decade/channel constructive Tells) are excluded by
     /// construction: they emit raw <see cref="LogMiss(string, IntentRequest)"/> plus
-    /// their own speech, never this helper.
+    /// their own speech, never this helper. MAINTENANCE RULE: a future state-error
+    /// key routed through <see cref="MissTell(string, IntentRequest, string, object[])"/>
+    /// must be added here; MissCapabilityHintTests pins every member of this set.
     /// </summary>
     private static readonly HashSet<string> CapabilityHintExcludedKeys = new(StringComparer.Ordinal)
     {
@@ -1218,7 +1220,7 @@ public abstract class BaseHandler
             : ResponseStrings.Get(key, locale, args);
         if (_config.MissCapabilityHints && !CapabilityHintExcludedKeys.Contains(key))
         {
-            speech += " " + ResponseStrings.Get("MissCapabilityHint", locale);
+            speech = speech + " " + ResponseStrings.Get("MissCapabilityHint", locale);
         }
 
         return ResponseBuilder.Tell(speech);

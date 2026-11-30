@@ -2153,6 +2153,20 @@ internal sealed class HandlerTestFixture
             .Returns(TestHelpers.CreateJellyfinUser());
 
     /// <summary>
+    /// Stubs the fixture's LibraryManager to answer every GetItemList with an EMPTY
+    /// library (the JF-994 miss-family fixtures: no playable items, no resume history).
+    /// Hoisted on the third copy the JF-994 phase-2 review round added; the
+    /// EnsurePluginInstance/AsReadOnly variant in KanaOriginEntityFallbackThreadingTests
+    /// is deliberately NOT this shape.
+    /// </summary>
+    internal void SetupEmptyLibrary()
+    {
+        SetupUserMock();
+        LibraryManager.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem>());
+    }
+
+    /// <summary>
     /// Builds the PlaySong delegation target the JF-876/JF-882 song-carrier
     /// guard sites receive as their required ctor dependency, over the
     /// fixture's own mocks so a delegated ask runs against the same library

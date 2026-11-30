@@ -13,7 +13,7 @@ using Jellyfin.Plugin.AlexaSkill.Configuration;
 using Jellyfin.Plugin.AlexaSkill.Tests;
 using Jellyfin.Plugin.AlexaSkill.Tests.Unit;
 using MediaBrowser.Controller.Entities;
-using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Lyrics;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
@@ -29,7 +29,8 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Handler;
 /// speech on a plain content miss. Deliberately NOT hinted, pinned here: the
 /// composed genre/decade suggestion Tells (they already carry real names; they
 /// never route through MissTell, so the hint cannot double up) and the
-/// state-error keys (NoMediaPlaying family: nothing constructive exists).
+/// state-error keys (NoMediaPlaying family: nothing constructive exists; every
+/// member of BaseHandler.CapabilityHintExcludedKeys is pinned by a fact below).
 /// Every response stays a session-ending Tell.
 /// </summary>
 [Collection("Plugin")]
@@ -40,28 +41,8 @@ public class MissCapabilityHintTests : PluginTestBase
 
     private ILoggerFactory CaptureFactory => TestCaptureLogger.CreateCaptureLoggerFactory(_logs);
 
-    private static int CountOccurrences(string haystack, string needle)
-    {
-        int count = 0;
-        int index = 0;
-        while ((index = haystack.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
-        {
-            count++;
-            index += needle.Length;
-        }
-
-        return count;
-    }
-
     private static HandlerTestFixture FlagOnFixture()
         => new(configure: c => c.MissCapabilityHints = true);
-
-    private void SetupEmptyLibrary(HandlerTestFixture fx)
-    {
-        fx.SetupUserMock();
-        fx.LibraryManager.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Returns(new List<BaseItem>());
-    }
 
     // The key resolves in EVERY locale resource (never falls back to the key name
     // and never renders empty): the 17-locale coverage guard.
@@ -84,50 +65,16 @@ public class MissCapabilityHintTests : PluginTestBase
         Assert.False(new PluginConfiguration().MissCapabilityHints);
     }
 
-    // AC: flag OFF is byte-identical on a hinted path: the empty-slot genre miss
-    // returns EXACTLY the key's render, no hint sentence, no trailing space.
-    [Fact]
-    public async Task FlagOff_ByGenreEmptySlot_ByteIdenticalPlainTell()
+    // AC: the hinted ByGenre empty-slot path speaks the key's exact render with the
+    // flag OFF (byte-identical, which pins the hint absence by construction) and
+    // miss + " " + hint with the flag ON (equality pins both the order and the
+    // exactly-once occurrence: miss and hint are distinct locale sentences).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HintedPath_ByGenreEmptySlot_AppendsHintOnlyWhenFlagOn(bool hintOn)
     {
-        var handler = new PlayByGenreIntentHandler(
-            _fx.SessionManager.Object, _fx.Config, _fx.LibraryManager.Object,
-            _fx.UserManager.Object, _fx.UserDataManager.Object, CaptureFactory);
-        SkillResponse response = await handler.HandleAsync(
-            TestHelpers.CreateSlotsIntent(IntentNames.PlayByGenre, new[] { ("genre", "  ") }, "es-ES"),
-            _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
-
-        string speech = TestHelpers.GetSpeechText(response);
-        Assert.Equal(ResponseStrings.Get("DidNotCatchGenre", "es-ES"), speech);
-        Assert.DoesNotContain(ResponseStrings.Get("MissCapabilityHint", "es-ES"), speech, StringComparison.Ordinal);
-        Assert.True(response.Response.ShouldEndSession);
-    }
-
-    // AC: flag OFF is byte-identical on a format-arg hinted path: the channel
-    // miss (the JF-994 decision-rule plain Tell) keeps its exact pre-phase-2
-    // render with the {0} slot filled.
-    [Fact]
-    public async Task FlagOff_ChannelMissWithArg_ByteIdenticalPlainTell()
-    {
-        SetupEmptyLibrary(_fx);
-
-        var handler = new PlayChannelIntentHandler(
-            _fx.SessionManager.Object, _fx.Config, _fx.LibraryManager.Object,
-            _fx.UserManager.Object, new Mock<ILiveTvStreamResolver>().Object, CaptureFactory);
-        SkillResponse response = await handler.HandleAsync(
-            TestHelpers.CreateSlotsIntent(IntentNames.PlayChannel, new[] { ("channel", "rai uno") }, "it-IT"),
-            _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
-
-        string speech = TestHelpers.GetSpeechText(response);
-        Assert.Equal(ResponseStrings.Get("NotFoundChannel", "it-IT", "rai uno"), speech);
-        Assert.DoesNotContain(ResponseStrings.Get("MissCapabilityHint", "it-IT"), speech, StringComparison.Ordinal);
-    }
-
-    // AC: flag ON appends the hint sentence exactly once AFTER the miss speech
-    // (miss first, hint second), still a session-ending Tell.
-    [Fact]
-    public async Task FlagOn_ByGenreEmptySlot_AppendsHintExactlyOnce()
-    {
-        var fx = FlagOnFixture();
+        var fx = hintOn ? FlagOnFixture() : _fx;
         var handler = new PlayByGenreIntentHandler(
             fx.SessionManager.Object, fx.Config, fx.LibraryManager.Object,
             fx.UserManager.Object, fx.UserDataManager.Object, CaptureFactory);
@@ -139,19 +86,20 @@ public class MissCapabilityHintTests : PluginTestBase
         string hint = ResponseStrings.Get("MissCapabilityHint", "es-ES");
         string speech = TestHelpers.GetSpeechText(response);
 
-        Assert.Equal(miss + " " + hint, speech);
-        Assert.Equal(1, CountOccurrences(speech, hint));
-        Assert.StartsWith(miss, speech, StringComparison.Ordinal);
+        Assert.Equal(hintOn ? miss + " " + hint : miss, speech);
         Assert.True(response.Response.ShouldEndSession);
     }
 
-    // AC: flag ON appends the hint after the FORMATTED miss speech (the {0}
-    // render with the spoken channel), same order and single occurrence.
-    [Fact]
-    public async Task FlagOn_ChannelMiss_AppendsHintAfterFormattedSpeech()
+    // AC: the hinted channel path (the JF-994 decision-rule plain Tell, a format-arg
+    // render with the {0} slot filled) is byte-identical with the flag OFF and gains
+    // exactly one hint sentence after the formatted miss with the flag ON.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HintedPath_ChannelMissWithArg_AppendsHintOnlyWhenFlagOn(bool hintOn)
     {
-        var fx = FlagOnFixture();
-        SetupEmptyLibrary(fx);
+        var fx = hintOn ? FlagOnFixture() : _fx;
+        fx.SetupEmptyLibrary();
 
         var handler = new PlayChannelIntentHandler(
             fx.SessionManager.Object, fx.Config, fx.LibraryManager.Object,
@@ -164,8 +112,7 @@ public class MissCapabilityHintTests : PluginTestBase
         string hint = ResponseStrings.Get("MissCapabilityHint", "it-IT");
         string speech = TestHelpers.GetSpeechText(response);
 
-        Assert.Equal(miss + " " + hint, speech);
-        Assert.Equal(1, CountOccurrences(speech, hint));
+        Assert.Equal(hintOn ? miss + " " + hint : miss, speech);
         Assert.True(response.Response.ShouldEndSession);
     }
 
@@ -177,7 +124,7 @@ public class MissCapabilityHintTests : PluginTestBase
     public async Task FlagOn_GenreNotFoundPlainShape_Unchanged()
     {
         var fx = FlagOnFixture();
-        SetupEmptyLibrary(fx);
+        fx.SetupEmptyLibrary();
 
         var handler = new PlayByGenreIntentHandler(
             fx.SessionManager.Object, fx.Config, fx.LibraryManager.Object,
@@ -195,12 +142,12 @@ public class MissCapabilityHintTests : PluginTestBase
     // AC: with the flag ON the composed DECADE suggestion path is unchanged: the
     // parse-failure shape speaks DidNotCatchDecade + DecadeSuggestions (the
     // phase-1 constructive speech, single-sourced by its shared builder) and
-    // does NOT gain the capability hint.
+    // does NOT gain the capability hint. (No library setup: the parse-failure
+    // path returns before the first GetItemList.)
     [Fact]
     public async Task FlagOn_DecadeParseFailure_ComposedSuggestionsUnchanged()
     {
         var fx = FlagOnFixture();
-        SetupEmptyLibrary(fx);
 
         var handler = new PlayByDecadeIntentHandler(
             fx.SessionManager.Object, fx.Config, fx.LibraryManager.Object,
@@ -231,6 +178,55 @@ public class MissCapabilityHintTests : PluginTestBase
 
         string speech = TestHelpers.GetSpeechText(response);
         Assert.Equal(ResponseStrings.Get("NoMediaPlaying", "en-US"), speech);
+        Assert.DoesNotContain(ResponseStrings.Get("MissCapabilityHint", "en-US"), speech, StringComparison.Ordinal);
+        Assert.True(response.Response.ShouldEndSession);
+    }
+
+    // AC: the denylist contract pinned for its second member: StartOver with
+    // nothing playing and no resume history answers the exact NoMediaToRestart
+    // sentence, never the hint, even with the flag ON.
+    [Fact]
+    public async Task FlagOn_NoMediaToRestart_StateErrorNeverHinted()
+    {
+        var fx = FlagOnFixture();
+        fx.SetupEmptyLibrary();
+
+        var handler = new StartOverIntentHandler(
+            fx.SessionManager.Object, fx.Config, fx.LibraryManager.Object,
+            fx.UserManager.Object, fx.UserDataManager.Object,
+            new Mock<ILiveTvStreamResolver>().Object, CaptureFactory);
+        SkillResponse response = await handler.HandleAsync(
+            TestHelpers.CreateSlotsIntent(IntentNames.AmazonStartOver),
+            fx.CreateContext(), fx.CreateUser(), fx.CreateSession(), CancellationToken.None);
+
+        string speech = TestHelpers.GetSpeechText(response);
+        Assert.Equal(ResponseStrings.Get("NoMediaToRestart", "en-US"), speech);
+        Assert.DoesNotContain(ResponseStrings.Get("MissCapabilityHint", "en-US"), speech, StringComparison.Ordinal);
+        Assert.True(response.Response.ShouldEndSession);
+    }
+
+    // AC: the denylist contract pinned for its third member: ShowLyrics with a
+    // current item that is NOT an Audio song (the LyricsNoSynced arm of the
+    // missKey ternary) answers the exact LyricsNoSynced sentence, never the
+    // hint, even with the flag ON.
+    [Fact]
+    public async Task FlagOn_LyricsNoSynced_StateErrorNeverHinted()
+    {
+        var fx = FlagOnFixture();
+        var videoId = Guid.NewGuid();
+        var video = new Video { Id = videoId, Name = "Episode" };
+        fx.LibraryManager.Setup(l => l.GetItemById(videoId)).Returns(video);
+
+        var handler = new ShowLyricsIntentHandler(
+            fx.SessionManager.Object, fx.Config, fx.LibraryManager.Object,
+            new Mock<ILyricManager>().Object, CaptureFactory);
+        SkillResponse response = await handler.HandleAsync(
+            TestHelpers.CreateSlotsIntent(IntentNames.ShowLyricsIntent),
+            TestHelpers.CreateContextWithToken(videoId.ToString(), "test-device", "PLAYING"),
+            fx.CreateUser(), fx.CreateSession(), CancellationToken.None);
+
+        string speech = TestHelpers.GetSpeechText(response);
+        Assert.Equal(ResponseStrings.Get("LyricsNoSynced", "en-US"), speech);
         Assert.DoesNotContain(ResponseStrings.Get("MissCapabilityHint", "en-US"), speech, StringComparison.Ordinal);
         Assert.True(response.Response.ShouldEndSession);
     }

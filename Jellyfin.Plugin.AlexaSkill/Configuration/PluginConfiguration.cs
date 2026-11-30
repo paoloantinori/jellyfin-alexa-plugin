@@ -263,10 +263,11 @@ public class PluginConfiguration : BasePluginConfiguration
     /// the last sentence the user hears and repeating it on every miss reads as noise.
     /// The hint rides <c>BaseHandler.MissTell</c> only: the composed suggestion Tells
     /// (genre/decade) already speak real names and stay untouched, and state-error Tells
-    /// (NoMediaPlaying and family) are never hinted. V1 is a STATIC sentence naming
-    /// capabilities that exist regardless of the enabled media types or feature flags
-    /// (per-config adaptation is the accepted tradeoff of this phase; revisit only on a
-    /// real complaint). Success paths stay silent.
+    /// (NoMediaPlaying and family) are never hinted. V1 is a STATIC sentence that does
+    /// NOT adapt to the enabled media types or feature flags: the named capabilities may
+    /// be config-disabled for a given deployment (per-config adaptation is the accepted
+    /// tradeoff of this phase; revisit only on a real complaint). Success paths stay
+    /// silent.
     /// </summary>
     public bool MissCapabilityHints { get; set; } = false;
 

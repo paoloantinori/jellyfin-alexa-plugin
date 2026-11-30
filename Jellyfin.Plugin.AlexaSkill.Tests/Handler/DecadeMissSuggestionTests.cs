@@ -40,12 +40,7 @@ public class DecadeMissSuggestionTests : PluginTestBase
             _fx.UserManager.Object,
             LoggerFactory.Create(b => { }));
 
-    private void SetupEmptyLibrary()
-    {
-        _fx.SetupUserMock();
-        _fx.LibraryManager.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Returns(new List<BaseItem>());
-    }
+    private void SetupEmptyLibrary() => _fx.SetupEmptyLibrary();
 
     // AC#1: the parse-failure shape composes the plain sentence plus the
     // static suggestion sentence, in that order.
