@@ -226,8 +226,7 @@ public class PlayBookIntentHandler : BaseHandler
                     context, user, session, cancellationToken).ConfigureAwait(false);
             }
 
-            LogMiss("NotFoundBook", intentRequest);
-            return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundBook", locale, book));
+            return MissTell("NotFoundBook", intentRequest, locale, book);
         }
 
         // JF-793 Finding 3: BOOK-granular candidates before the disambiguation

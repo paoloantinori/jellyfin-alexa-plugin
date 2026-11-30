@@ -176,8 +176,7 @@ public class QueryArtistLibraryIntentHandler : BaseHandler
                 }
             }
 
-            LogMiss("NotFoundArtist", intentRequest);
-            return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundArtist", locale, musician));
+            return MissTell("NotFoundArtist", intentRequest, locale, musician);
         }
 
         Guid artistId = artists[0].Id;

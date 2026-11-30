@@ -13,7 +13,6 @@ using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
 using Jellyfin.Plugin.AlexaSkill.Configuration;
 using Jellyfin.Plugin.AlexaSkill.Tests.Unit;
-using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Session;
@@ -24,7 +23,8 @@ using Xunit;
 namespace Jellyfin.Plugin.AlexaSkill.Tests.Handler;
 
 /// <summary>
-/// JF-994: the ONE per-miss Information line (BaseHandler.LogMiss). Every
+/// JF-994: the ONE per-miss Information line (BaseHandler.LogMiss, collapsed
+/// into <see cref="BaseHandler.MissTell"/> at the plain miss sites). Every
 /// miss-shaped Tell must become measurable: one line naming the
 /// ResponseStrings key, the intent, and the filled slot values. These tests
 /// pin the static core's rendering and drive the handler-level wiring through
@@ -37,24 +37,22 @@ public class MissLoggingTests : PluginTestBase
     private readonly HandlerTestFixture _fx = new();
     private readonly List<(LogLevel Level, string Message)> _logs = new();
 
-    private static IntentRequest CreateIntent(string intentName, Dictionary<string, string>? slots = null, string locale = "es-ES")
-    {
-        var intent = new Intent { Name = intentName };
-        if (slots != null)
-        {
-            intent.Slots = slots.ToDictionary(kv => kv.Key, kv => new Slot { Name = kv.Key, Value = kv.Value });
-        }
-
-        return new IntentRequest { Intent = intent, Locale = locale, RequestId = "test-req" };
-    }
-
     private ILoggerFactory CaptureFactory => TestCaptureLogger.CreateCaptureLoggerFactory(_logs);
 
-    private List<string> MissLines()
+    private List<(LogLevel Level, string Message)> MissRecords()
         => TestCaptureLogger.Snapshot(_logs)
             .Where(r => r.Message.Contains("Skill miss:", StringComparison.Ordinal))
-            .Select(r => r.Message)
             .ToList();
+
+    private List<string> MissLines()
+        => MissRecords().Select(r => r.Message).ToList();
+
+    private void SetupEmptyLibrary()
+    {
+        _fx.SetupUserMock();
+        _fx.LibraryManager.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem>());
+    }
 
     // AC#1: the static core logs ONE Information line with the key, the intent
     // name, and every filled slot as name=value.
@@ -62,26 +60,33 @@ public class MissLoggingTests : PluginTestBase
     public void StaticCore_LogsKeyIntentAndFilledSlots()
     {
         var logger = CaptureFactory.CreateLogger("miss-test");
-        BaseHandler.LogMiss(logger, "NotFoundGenre", CreateIntent(
+        BaseHandler.LogMiss(logger, "NotFoundGenre", TestHelpers.CreateSlotsIntent(
             IntentNames.PlayByGenre,
-            new Dictionary<string, string> { ["genre"] = "jazz", ["empty"] = "  " }));
+            ("genre", "jazz"),
+            ("empty", "  ")));
 
         var line = Assert.Single(MissLines());
         Assert.Contains("key=NotFoundGenre", line, StringComparison.Ordinal);
         Assert.Contains("intent=PlayByGenreIntent", line, StringComparison.Ordinal);
         Assert.Contains("genre=jazz", line, StringComparison.Ordinal);
         Assert.DoesNotContain("empty=", line, StringComparison.Ordinal);
-        Assert.Equal(
-            LogLevel.Information,
-            TestCaptureLogger.Snapshot(_logs).Single(r => r.Message.Contains("Skill miss:", StringComparison.Ordinal)).Level);
+        Assert.Equal(LogLevel.Information, Assert.Single(MissRecords()).Level);
     }
 
     // AC#2: an intent with no filled slots renders the explicit "(none)".
+    // Direct construction (not TestHelpers.CreateSlotsIntent): the NULL-Slots
+    // intent is the branch under test; the shared builder's empty-dictionary
+    // shape does not cover it.
     [Fact]
     public void StaticCore_NoFilledSlots_RendersNone()
     {
         var logger = CaptureFactory.CreateLogger("miss-test");
-        BaseHandler.LogMiss(logger, "NoMediaPlaying", CreateIntent(IntentNames.PlayByGenre));
+        BaseHandler.LogMiss(logger, "NoMediaPlaying", new IntentRequest
+        {
+            Intent = new Intent { Name = IntentNames.PlayByGenre },
+            Locale = "es-ES",
+            RequestId = "test-req"
+        });
 
         var line = Assert.Single(MissLines());
         Assert.Contains("slots=(none)", line, StringComparison.Ordinal);
@@ -92,15 +97,13 @@ public class MissLoggingTests : PluginTestBase
     [Fact]
     public async Task PlayByGenreMiss_LogsMissLineWithSlotValue()
     {
-        _fx.SetupUserMock();
-        _fx.LibraryManager.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Returns(new List<BaseItem>());
+        SetupEmptyLibrary();
 
         var handler = new PlayByGenreIntentHandler(
             _fx.SessionManager.Object, _fx.Config, _fx.LibraryManager.Object,
             _fx.UserManager.Object, _fx.UserDataManager.Object, CaptureFactory);
         await handler.HandleAsync(
-            CreateIntent(IntentNames.PlayByGenre, new Dictionary<string, string> { ["genre"] = "xyzzyfoo" }),
+            TestHelpers.CreateSlotsIntent(IntentNames.PlayByGenre, new[] { ("genre", "xyzzyfoo") }, "es-ES"),
             _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
 
         var line = Assert.Single(MissLines());
@@ -122,7 +125,7 @@ public class MissLoggingTests : PluginTestBase
             _fx.SessionManager.Object, _fx.Config, _fx.LibraryManager.Object,
             _fx.UserManager.Object, _fx.UserDataManager.Object, CaptureFactory);
         await handler.HandleAsync(
-            CreateIntent(IntentNames.PlayByGenre, new Dictionary<string, string> { ["genre"] = "jazz" }),
+            TestHelpers.CreateSlotsIntent(IntentNames.PlayByGenre, new[] { ("genre", "jazz") }, "es-ES"),
             _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
 
         Assert.Empty(MissLines());
@@ -137,7 +140,7 @@ public class MissLoggingTests : PluginTestBase
             _fx.SessionManager.Object, _fx.Config, _fx.LibraryManager.Object,
             _fx.UserManager.Object, CaptureFactory);
         await handler.HandleAsync(
-            CreateIntent(IntentNames.PlayByDecade, new Dictionary<string, string> { ["decade"] = "sometime last century" }, "en-US"),
+            TestHelpers.CreateSlotsIntent(IntentNames.PlayByDecade, ("decade", "sometime last century")),
             _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
 
         var line = Assert.Single(MissLines());
@@ -150,15 +153,13 @@ public class MissLoggingTests : PluginTestBase
     [Fact]
     public async Task PlayChannelMiss_LogsNotFoundChannel_AndKeepsPlainTell()
     {
-        _fx.SetupUserMock();
-        _fx.LibraryManager.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Returns(new List<BaseItem>());
+        SetupEmptyLibrary();
 
         var handler = new PlayChannelIntentHandler(
             _fx.SessionManager.Object, _fx.Config, _fx.LibraryManager.Object,
             _fx.UserManager.Object, new Mock<ILiveTvStreamResolver>().Object, CaptureFactory);
         SkillResponse response = await handler.HandleAsync(
-            CreateIntent(IntentNames.PlayChannel, new Dictionary<string, string> { ["channel"] = "rai uno" }, "it-IT"),
+            TestHelpers.CreateSlotsIntent(IntentNames.PlayChannel, new[] { ("channel", "rai uno") }, "it-IT"),
             _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
 
         var line = Assert.Single(MissLines());
@@ -167,6 +168,29 @@ public class MissLoggingTests : PluginTestBase
         // The plain Tell, byte-identical: no suggestion sentence is appended.
         Assert.Equal(
             ResponseStrings.Get("NotFoundChannel", "it-IT", "rai uno"),
+            TestHelpers.GetSpeechText(response));
+    }
+
+    // AC#7 (MissTell): the collapsed helper is the miss line AND the plain Tell
+    // of the SAME key. The empty-slot genre path returns before any library
+    // work, so no library mock is needed; the request carries no filled slots,
+    // so the line renders the explicit "(none)".
+    [Fact]
+    public async Task MissTellHandlerPath_LogsLineAndSpeaksKey()
+    {
+        var handler = new PlayByGenreIntentHandler(
+            _fx.SessionManager.Object, _fx.Config, _fx.LibraryManager.Object,
+            _fx.UserManager.Object, _fx.UserDataManager.Object, CaptureFactory);
+        SkillResponse response = await handler.HandleAsync(
+            TestHelpers.CreateSlotsIntent(IntentNames.PlayByGenre, new[] { ("genre", "  ") }, "es-ES"),
+            _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
+
+        var line = Assert.Single(MissLines());
+        Assert.Contains("key=DidNotCatchGenre", line, StringComparison.Ordinal);
+        Assert.Contains("intent=PlayByGenreIntent", line, StringComparison.Ordinal);
+        Assert.Contains("slots=(none)", line, StringComparison.Ordinal);
+        Assert.Equal(
+            ResponseStrings.Get("DidNotCatchGenre", "es-ES"),
             TestHelpers.GetSpeechText(response));
     }
 }

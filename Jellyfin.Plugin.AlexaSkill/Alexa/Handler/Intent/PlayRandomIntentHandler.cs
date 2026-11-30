@@ -166,7 +166,11 @@ public class PlayRandomIntentHandler : BaseHandler
             : ResponseStrings.Get("NotFoundRandom", locale);
         if (items.Count == 0)
         {
-            LogMiss(string.IsNullOrWhiteSpace(genreSlot) ? "NotFoundRandom" : "NotFoundRandomGenre", intentRequest);
+            // JF-994: the all-unplayable draw below returns the SAME message with
+            // no miss line, so notFoundMsg stays shared; the key is named once
+            // here to keep the log and the message's ternaries aligned.
+            string missKey = string.IsNullOrWhiteSpace(genreSlot) ? "NotFoundRandom" : "NotFoundRandomGenre";
+            LogMiss(missKey, intentRequest);
             return ResponseBuilder.Tell(notFoundMsg);
         }
 

@@ -312,8 +312,7 @@ public class PlayVideoIntentHandler : BaseHandler
                             context, user, session, cancellationToken).ConfigureAwait(false);
                     }
 
-                    LogMiss("NotFoundVideo", intentRequest);
-                    return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundVideo", locale, titleQuery));
+                    return MissTell("NotFoundVideo", intentRequest, locale, titleQuery);
                 }
             }
         }

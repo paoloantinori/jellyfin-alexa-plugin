@@ -63,8 +63,7 @@ public class PlayChannelIntentHandler : BaseHandler
 
         if (string.IsNullOrWhiteSpace(channelQuery))
         {
-            LogMiss("DidNotCatchChannelName", intentRequest);
-            return ResponseBuilder.Tell(ResponseStrings.Get("DidNotCatchChannelName", locale));
+            return MissTell("DidNotCatchChannelName", intentRequest, locale);
         }
 
         RunFireAndForget(SendProgressiveResponse(context, request, ResponseStrings.Get("SearchingMedia", locale)));
@@ -109,8 +108,7 @@ public class PlayChannelIntentHandler : BaseHandler
                 // SearchItemsFuzzyAsync, which returns only the best match: at
                 // this point the handler holds no channel list to name, and
                 // fetching one would be a new library query after the miss.
-                LogMiss("NotFoundChannel", intentRequest);
-                return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundChannel", locale, channelQuery));
+                return MissTell("NotFoundChannel", intentRequest, locale, channelQuery);
             }
         }
 

@@ -107,7 +107,7 @@ public class SleepTimerIntentHandler : BaseHandler
         if (session.FullNowPlayingItem == null)
         {
             Logger.LogDebug("SleepTimer: no media playing, returning Tell");
-            LogMiss("NoMediaPlaying", (IntentRequest)request);
+            LogMiss("NoMediaPlaying", intentRequest);
             return Task.FromResult<SkillResponse>(ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale)));
         }
 
@@ -228,7 +228,7 @@ public class SleepTimerIntentHandler : BaseHandler
             if (itemGuid == Guid.Empty)
             {
                 Logger.LogDebug("SleepTimer: cancel mode found no parseable item id in token={Token}, returning Tell", itemId);
-                LogMiss("NoMediaPlaying", (IntentRequest)request);
+                LogMiss("NoMediaPlaying", intentRequest);
                 return Task.FromResult<SkillResponse>(ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale)));
             }
 

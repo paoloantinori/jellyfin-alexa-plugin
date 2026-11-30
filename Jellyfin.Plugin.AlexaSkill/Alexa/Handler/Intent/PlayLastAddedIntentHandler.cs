@@ -135,8 +135,7 @@ public class PlayLastAddedIntentHandler : BaseHandler
         BaseItem? prevItem = _libraryManager.GetItemById(playableItems[0].Id);
         if (prevItem == null)
         {
-            LogMiss("MediaNotFound", intentRequest);
-            return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale));
+            return MissTell("MediaNotFound", intentRequest, locale);
         }
 
         string item_id = prevItem.Id.ToString();

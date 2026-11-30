@@ -401,8 +401,7 @@ public class YesIntentHandler : BaseHandler
     /// <returns>The MediaNotFound Tell.</returns>
     private SkillResponse MediaNotFoundTell(Request request, string locale)
     {
-        LogMiss("MediaNotFound", (IntentRequest)request);
-        return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale));
+        return MissTell("MediaNotFound", (IntentRequest)request, locale);
     }
 
     /// <summary>

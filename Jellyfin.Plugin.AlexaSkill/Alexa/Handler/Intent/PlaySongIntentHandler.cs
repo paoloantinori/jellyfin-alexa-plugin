@@ -384,8 +384,7 @@ public class PlaySongIntentHandler : BaseHandler
 
         if (songs.Count == 0 && !string.IsNullOrWhiteSpace(musicianQuery) && artistsIds.Count > 0)
         {
-            LogMiss("NotFoundSongByNameAndArtist", intentRequest);
-            return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundSongByNameAndArtist", locale, songQuery, matchedArtistName!));
+            return MissTell("NotFoundSongByNameAndArtist", intentRequest, locale, songQuery, matchedArtistName!);
         }
         else if (songs.Count == 0)
         {

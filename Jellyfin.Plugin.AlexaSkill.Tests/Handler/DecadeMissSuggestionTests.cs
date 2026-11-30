@@ -32,20 +32,6 @@ public class DecadeMissSuggestionTests : PluginTestBase
 {
     private readonly HandlerTestFixture _fx = new();
 
-    private static IntentRequest CreateDecadeIntent(string? decade, string locale = "en-US")
-    {
-        var intent = new Intent { Name = IntentNames.PlayByDecade };
-        if (decade != null)
-        {
-            intent.Slots = new Dictionary<string, Slot>
-            {
-                ["decade"] = new Slot { Name = "decade", Value = decade }
-            };
-        }
-
-        return new IntentRequest { Intent = intent, Locale = locale, RequestId = "test-req" };
-    }
-
     private PlayByDecadeIntentHandler CreateHandler()
         => new(
             _fx.SessionManager.Object,
@@ -70,7 +56,7 @@ public class DecadeMissSuggestionTests : PluginTestBase
 
         var handler = CreateHandler();
         SkillResponse response = await handler.HandleAsync(
-            CreateDecadeIntent("sometime last century"), _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
+            TestHelpers.CreateSlotsIntent(IntentNames.PlayByDecade, ("decade", "sometime last century")), _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
 
         string expected = ResponseStrings.Get("DidNotCatchDecade", "en-US")
             + " " + ResponseStrings.Get("DecadeSuggestions", "en-US");
@@ -85,8 +71,17 @@ public class DecadeMissSuggestionTests : PluginTestBase
         SetupEmptyLibrary();
 
         var handler = CreateHandler();
+        // Direct construction (not TestHelpers.CreateSlotsIntent): the NULL-Slots
+        // intent is the shape this test exercises (LogMiss's null branch); the
+        // shared builder's empty-dictionary shape does not cover it.
+        var request = new IntentRequest
+        {
+            Intent = new Intent { Name = IntentNames.PlayByDecade },
+            Locale = "en-US",
+            RequestId = "test-req"
+        };
         SkillResponse response = await handler.HandleAsync(
-            CreateDecadeIntent(null), _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
+            request, _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
 
         string expected = ResponseStrings.Get("DidNotCatchDecade", "en-US")
             + " " + ResponseStrings.Get("DecadeSuggestions", "en-US");
@@ -102,7 +97,7 @@ public class DecadeMissSuggestionTests : PluginTestBase
 
         var handler = CreateHandler();
         SkillResponse response = await handler.HandleAsync(
-            CreateDecadeIntent("eighties"), _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
+            TestHelpers.CreateSlotsIntent(IntentNames.PlayByDecade, ("decade", "eighties")), _fx.CreateContext(), _fx.CreateUser(), _fx.CreateSession(), CancellationToken.None);
 
         Assert.Equal(
             ResponseStrings.Get("NotFoundDecade", "en-US", "eighties"),

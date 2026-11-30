@@ -1167,6 +1167,31 @@ public abstract class BaseHandler
     }
 
     /// <summary>
+    /// JF-994: the miss Tell PLUS its per-miss Information line in one call, so
+    /// the ResponseStrings key is single-sourced (the logged key is by
+    /// construction the key the response speaks). Collapses the two-line
+    /// LogMiss/Tell pair every plain miss site carried; sites whose speech
+    /// differs from <c>ResponseStrings.Get(key)</c> (composed suggestions,
+    /// cards, APL, SSML) keep the raw <see cref="LogMiss(string, IntentRequest)"/>
+    /// next to their own Tell. Same response shape as before: a plain
+    /// session-ending Tell. The zero-argument form renders exactly like
+    /// <c>ResponseStrings.Get(key, locale)</c> (the no-format overload); the
+    /// argument form renders like <c>ResponseStrings.Get(key, locale, args)</c>.
+    /// </summary>
+    /// <param name="key">The ResponseStrings key to log and speak.</param>
+    /// <param name="intentRequest">The intent request whose slots name what the user said.</param>
+    /// <param name="locale">The request locale.</param>
+    /// <param name="args">The speech format arguments, if any.</param>
+    /// <returns>The miss Tell.</returns>
+    protected SkillResponse MissTell(string key, IntentRequest intentRequest, string locale, params object[] args)
+    {
+        LogMiss(key, intentRequest);
+        return ResponseBuilder.Tell(args.Length == 0
+            ? ResponseStrings.Get(key, locale)
+            : ResponseStrings.Get(key, locale, args));
+    }
+
+    /// <summary>
     /// Extract the locale from the request, defaulting to en-US if not available.
     /// Public version accessible from pipeline interceptors.
     /// </summary>

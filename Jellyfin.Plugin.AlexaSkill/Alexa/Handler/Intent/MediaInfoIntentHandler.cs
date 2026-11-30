@@ -106,8 +106,7 @@ public class MediaInfoIntentHandler : BaseHandler
         if (!PlaybackLaunchBuilder.HasCurrentPlaybackEvidence(context, session))
         {
             Logger.LogInformation("MediaInfoIntent: no media currently playing");
-            LogMiss("NoMediaPlaying", (IntentRequest)request);
-            return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
+            return MissTell("NoMediaPlaying", (IntentRequest)request, locale);
         }
 
         // The ONE current-item resolver; the tail is refused (JF-785 Leg A, the
@@ -118,8 +117,7 @@ public class MediaInfoIntentHandler : BaseHandler
         if (item == null)
         {
             Logger.LogInformation("MediaInfoIntent: no media currently playing");
-            LogMiss("NoMediaPlaying", (IntentRequest)request);
-            return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
+            return MissTell("NoMediaPlaying", (IntentRequest)request, locale);
         }
 
         // Check for specific info type slot (follow-up queries like "what album is this?")

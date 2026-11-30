@@ -146,8 +146,7 @@ public class AddSongToPlaylistIntentHandler : PlaylistEditHandlerBase
                 && s.Name.Length >= 3);
         if (match == null)
         {
-            LogMiss("NotFoundSongByName", intentRequest);
-            return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundSongByName", locale, songName));
+            return MissTell("NotFoundSongByName", intentRequest, locale, songName);
         }
 
         if (playlistName == null)
@@ -167,8 +166,7 @@ public class AddSongToPlaylistIntentHandler : PlaylistEditHandlerBase
         if (playlist == null)
         {
             Logger.LogDebug("AddSongToPlaylist: playlist '{Playlist}' not found", playlistName);
-            LogMiss("NotFoundPlaylist", intentRequest);
-            return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundPlaylist", locale, playlistName));
+            return MissTell("NotFoundPlaylist", intentRequest, locale, playlistName);
         }
 
         await AddItemToPlaylistAsync(playlist.Id, new[] { match.Id }, jellyfinUser.Id).ConfigureAwait(false);
