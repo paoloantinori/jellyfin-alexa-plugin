@@ -144,14 +144,27 @@ public class YesIntentHandler : BaseHandler
         if (!Guid.TryParse(matches[index].Id, out Guid itemId))
         {
             Logger.LogWarning("Invalid GUID format in disambiguation state: {Id}", matches[index].Id);
-            LogMiss("MediaNotFound", (IntentRequest)request);
+            // JF-994 review fix: the disambiguation-confirm path is also reached
+            // from APL list taps (AplUserEventRequest), which is NOT an
+            // IntentRequest; a hard cast here threw InvalidCastException on the
+            // tap not-found. A tap request carries no slots to log, so when the
+            // pattern match fails the miss line is skipped and the Tell is unchanged.
+            if (request is IntentRequest missIntent)
+            {
+                LogMiss("MediaNotFound", missIntent);
+            }
             return Task.FromResult(ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale)));
         }
 
         BaseItem? item = _libraryManager.GetItemById(itemId);
         if (item == null)
         {
-            LogMiss("MediaNotFound", (IntentRequest)request);
+            // Same APL-tap shape as the invalid-GUID arm above: the request may
+            // be an AplUserEventRequest, not an IntentRequest.
+            if (request is IntentRequest missIntent)
+            {
+                LogMiss("MediaNotFound", missIntent);
+            }
             return Task.FromResult(ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale)));
         }
 
@@ -394,14 +407,22 @@ public class YesIntentHandler : BaseHandler
     /// <summary>
     /// JF-994: the disambiguation-confirm switch's default arm (an unknown
     /// media type reaching the confirm), extracted so the miss line lands next
-    /// to the Tell it measures like every other miss site.
+    /// to the Tell it measures like every other miss site. JF-994 review fix:
+    /// the request can also be an APL tap (AplUserEventRequest), so the miss
+    /// line logs only when the pattern match finds an IntentRequest and the
+    /// graceful MediaNotFound Tell is returned either way.
     /// </summary>
-    /// <param name="request">The skill request (the confirming intent).</param>
+    /// <param name="request">The skill request (the confirming intent or the APL tap).</param>
     /// <param name="locale">The request locale.</param>
     /// <returns>The MediaNotFound Tell.</returns>
     private SkillResponse MediaNotFoundTell(Request request, string locale)
     {
-        return MissTell("MediaNotFound", (IntentRequest)request, locale);
+        if (request is IntentRequest missIntent)
+        {
+            LogMiss("MediaNotFound", missIntent);
+        }
+
+        return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale));
     }
 
     /// <summary>

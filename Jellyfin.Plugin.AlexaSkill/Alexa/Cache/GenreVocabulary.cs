@@ -35,8 +35,10 @@ public sealed record GenreVocabulary(
     /// JF-994: pick up to three suggestion names from this vocabulary:
     /// shortest first (a spoken suggestion stays snappy), names over
     /// <see cref="MaxSuggestionNameLength"/> skipped, ties broken
-    /// deterministically (ordinal). The candidates arrive already deduplicated
-    /// by name (the vocabulary's build contract).
+    /// deterministically (ordinal). The name stream is deduplicated
+    /// case-insensitively here (the build contract already dedups, but the
+    /// picker does not lean on the caller: a duplicate must never speak
+    /// twice), keeping the first occurrence of each name.
     /// </summary>
     /// <returns>The joined names, or null when nothing survives the filters.</returns>
     public string? SuggestNames()
@@ -44,6 +46,8 @@ public sealed record GenreVocabulary(
         List<string> picked = Candidates
             .Select(c => c.Name)
             .Where(n => !string.IsNullOrWhiteSpace(n) && n.Length <= MaxSuggestionNameLength)
+            .GroupBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
             .OrderBy(n => n.Length)
             .ThenBy(n => n, StringComparer.Ordinal)
             .Take(MaxSuggestions)

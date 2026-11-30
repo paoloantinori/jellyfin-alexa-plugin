@@ -94,7 +94,7 @@
   "NotFoundGenre": "Desculpe, não consegui encontrar música {0} na sua biblioteca.",
   "GenreSuggestions": "Você pode tentar gêneros como {0}.",
   "DidNotCatchDecade": "Não entendi a década. Tente dizer algo como tocar música dos anos oitenta.",
-  "DecadeSuggestions": "Você também pode pedir os anos sessenta, os anos setenta ou os anos noventa.",
+  "DecadeSuggestions": "Você também pode pedir os anos 60, os anos 70 ou os anos 90.",
   "NotFoundDecade": "Desculpe, não consegui encontrar música dos {0} na sua biblioteca.",
   "NoContinueWatching": "Você não tem mídia em andamento. Tente reproduzir algo primeiro!",
   "NoChapters": "Esta mídia não tem capítulos.",
