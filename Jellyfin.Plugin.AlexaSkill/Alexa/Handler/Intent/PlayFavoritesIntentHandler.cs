@@ -136,6 +136,7 @@ public class PlayFavoritesIntentHandler : BaseHandler
         BaseItem? firstItem = _libraryManager.GetItemById(queueItems[0].Id);
         if (firstItem == null)
         {
+            LogMiss("MediaNotFound", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale));
         }
 

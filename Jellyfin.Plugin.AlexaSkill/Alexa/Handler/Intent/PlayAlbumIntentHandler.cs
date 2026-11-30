@@ -442,6 +442,7 @@ public class PlayAlbumIntentHandler : BaseHandler
                     }
                     else
                     {
+                        LogMiss("NotFoundAlbumByArtist", intentRequest);
                         return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundAlbumByArtist", locale, musician!));
                     }
                 }
@@ -451,6 +452,7 @@ public class PlayAlbumIntentHandler : BaseHandler
                     // the JF-489 retry already missed this value as a title: keep
                     // today's artist-filtered not-found, the retry is scoped to the
                     // musician-only no-calling-word fill shape.
+                    LogMiss("NotFoundAlbumByArtist", intentRequest);
                     return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundAlbumByArtist", locale, musician));
                 }
             }
@@ -497,6 +499,7 @@ public class PlayAlbumIntentHandler : BaseHandler
                 Logger.LogInformation(
                     "PlayAlbum: artist match '{Artist}' for musician='{Musician}' fails the fuzzy/phonetic tier acceptance (word-coverage free pass, score={Score} below {Threshold}), refusing the album-by-artist auto-play (JF-471)",
                     matchedArtist.Name, musicianSearch, acceptanceScore, FuzzyMatcher.GetDefaultThreshold(user));
+                LogMiss("NotFoundAlbumByArtist", intentRequest);
                 return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundAlbumByArtist", locale, musician!));
             }
 
@@ -543,6 +546,7 @@ public class PlayAlbumIntentHandler : BaseHandler
 
             if (artistAlbums.Count == 0)
             {
+                LogMiss("NotFoundAlbumByArtist", intentRequest);
                 return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundAlbumByArtist", locale, matchedArtistName!));
             }
 
@@ -633,6 +637,7 @@ public class PlayAlbumIntentHandler : BaseHandler
         if (albums.Count == 0 && !string.IsNullOrWhiteSpace(musician))
         {
             // album! per the title-guaranteed invariant documented above (JF-442).
+            LogMiss("NotFoundAlbumByNameAndArtist", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundAlbumByNameAndArtist", locale, album!, matchedArtistName!));
         }
 
@@ -737,6 +742,7 @@ public class PlayAlbumIntentHandler : BaseHandler
                 return artistFallback;
             }
 
+            LogMiss("NotFoundAlbumByName", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundAlbumByName", locale, album!));
         }
 

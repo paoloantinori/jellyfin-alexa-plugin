@@ -206,6 +206,7 @@ public class AddToQueueIntentHandler : BaseHandler
 
         if (songs.Count == 0)
         {
+            LogMiss(!string.IsNullOrWhiteSpace(musicianQuery) ? "NotFoundSongByNameAndArtist" : "NotFoundSongByName", intentRequest);
             return !string.IsNullOrWhiteSpace(musicianQuery)
                 ? ResponseBuilder.Tell(ResponseStrings.Get("NotFoundSongByNameAndArtist", locale, songQuery, matchedArtistName!))
                 : ResponseBuilder.Tell(ResponseStrings.Get("NotFoundSongByName", locale, songQuery));

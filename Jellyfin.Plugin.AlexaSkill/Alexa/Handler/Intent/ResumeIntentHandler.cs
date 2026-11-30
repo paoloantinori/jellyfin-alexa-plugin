@@ -288,6 +288,7 @@ public class ResumeIntentHandler : BaseHandler
             Logger.LogDebug("ResumeIntent: no item_id from context/session, trying server-side progress fallback");
             if (session == null)
             {
+                LogMiss("NoMediaPlaying", (IntentRequest)request);
                 return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
             }
 
@@ -406,6 +407,7 @@ public class ResumeIntentHandler : BaseHandler
                 return audioResponse;
             }
 
+            LogMiss("NoMediaPlaying", (IntentRequest)request);
             return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
         }
 

@@ -1118,6 +1118,55 @@ public abstract class BaseHandler
         => Util.SlotValueHelper.GetSlotValue(request, slotName);
 
     /// <summary>
+    /// JF-994: the ONE per-miss observability line. Miss-shaped Tells
+    /// (not-found, did-not-catch, no-media state errors) reach the user as
+    /// ordinary responses indistinguishable from success in the logs, so which
+    /// misses actually happen has never been measurable. Call at the miss tail,
+    /// immediately before the Tell: emits ONE Information line naming the
+    /// ResponseStrings key (the miss identity), the intent, and the filled
+    /// slot values (the user's words), the Information-level aggregate of the
+    /// debug-logging policy's resolved intent/slot capture. State errors
+    /// (NoMediaPlaying and family) get LOGGING ONLY: nothing constructive
+    /// exists for them. NEVER call on refusal paths (warming, token
+    /// unconfigured, unplayable: those stay query-free per SkipColdLibraryWork),
+    /// on AudioPlayer event handlers, or on PlaybackController tap paths.
+    /// </summary>
+    /// <param name="key">The ResponseStrings key the miss Tell speaks.</param>
+    /// <param name="intentRequest">The intent request whose slots name what the user said.</param>
+    protected void LogMiss(string key, IntentRequest intentRequest) => LogMiss(Logger, key, intentRequest);
+
+    /// <summary>
+    /// The static core of <see cref="LogMiss(string, IntentRequest)"/> for the
+    /// handler-external call sites (the MultiValueErDisambiguation composites)
+    /// that already hold the intent request; the slot rendering has this ONE
+    /// definition.
+    /// </summary>
+    /// <param name="logger">The logger emitting the Information line.</param>
+    /// <param name="key">The ResponseStrings key the miss Tell speaks.</param>
+    /// <param name="intentRequest">The intent request whose slots name what the user said.</param>
+    protected internal static void LogMiss(ILogger logger, string key, IntentRequest intentRequest)
+    {
+        var filled = new List<string>();
+        if (intentRequest.Intent?.Slots != null)
+        {
+            foreach (KeyValuePair<string, Slot> pair in intentRequest.Intent.Slots)
+            {
+                string? value = pair.Value?.Value;
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    filled.Add(pair.Key + "=" + value);
+                }
+            }
+        }
+
+        logger.LogInformation(
+            "Skill miss: key={MissKey} intent={IntentName} slots={Slots}",
+            key,
+            intentRequest.Intent?.Name ?? "(unknown)",
+            filled.Count > 0 ? string.Join("; ", filled) : "(none)");
+    }
+
+    /// <summary>
     /// Extract the locale from the request, defaulting to en-US if not available.
     /// Public version accessible from pipeline interceptors.
     /// </summary>
@@ -1651,6 +1700,11 @@ public abstract class BaseHandler
         if (videoFallback != null)
         {
             return videoFallback;
+        }
+
+        if (request is IntentRequest missIntentRequest)
+        {
+            LogMiss("NotFoundSongByName", missIntentRequest);
         }
 
         return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundSongByName", locale, songQuery));

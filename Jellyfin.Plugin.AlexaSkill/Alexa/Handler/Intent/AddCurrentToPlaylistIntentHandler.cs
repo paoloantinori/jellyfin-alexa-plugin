@@ -65,6 +65,7 @@ public class AddCurrentToPlaylistIntentHandler : PlaylistEditHandlerBase
         if (current == null)
         {
             Logger.LogDebug("AddCurrentToPlaylist: no resolvable current item");
+            LogMiss("NoMediaPlaying", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
         }
 
@@ -78,6 +79,7 @@ public class AddCurrentToPlaylistIntentHandler : PlaylistEditHandlerBase
         if (playlist == null)
         {
             Logger.LogDebug("AddCurrentToPlaylist: playlist '{Playlist}' not found", playlistName);
+            LogMiss("NotFoundPlaylist", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundPlaylist", locale, playlistName));
         }
 

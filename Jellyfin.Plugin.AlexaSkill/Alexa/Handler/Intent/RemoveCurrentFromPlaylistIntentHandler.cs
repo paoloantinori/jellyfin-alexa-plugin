@@ -65,6 +65,7 @@ public class RemoveCurrentFromPlaylistIntentHandler : PlaylistEditHandlerBase
         if (current == null)
         {
             Logger.LogDebug("RemoveCurrentFromPlaylist: no resolvable current item");
+            LogMiss("NoMediaPlaying", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
         }
 
@@ -78,6 +79,7 @@ public class RemoveCurrentFromPlaylistIntentHandler : PlaylistEditHandlerBase
         if (playlist == null)
         {
             Logger.LogDebug("RemoveCurrentFromPlaylist: playlist '{Playlist}' not found", playlistName);
+            LogMiss("NotFoundPlaylist", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundPlaylist", locale, playlistName));
         }
 

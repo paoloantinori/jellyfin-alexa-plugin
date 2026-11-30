@@ -272,6 +272,7 @@ public class PlayArtistSongsIntentHandler : BaseHandler
                 }
             }
 
+            LogMiss("NotFoundArtist", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundArtist", locale, musician));
         }
 

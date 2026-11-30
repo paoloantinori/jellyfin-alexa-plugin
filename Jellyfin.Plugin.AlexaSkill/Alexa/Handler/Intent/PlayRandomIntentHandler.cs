@@ -166,6 +166,7 @@ public class PlayRandomIntentHandler : BaseHandler
             : ResponseStrings.Get("NotFoundRandom", locale);
         if (items.Count == 0)
         {
+            LogMiss(string.IsNullOrWhiteSpace(genreSlot) ? "NotFoundRandom" : "NotFoundRandomGenre", intentRequest);
             return ResponseBuilder.Tell(notFoundMsg);
         }
 

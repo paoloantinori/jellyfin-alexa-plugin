@@ -67,6 +67,7 @@ public class SkipForwardBackIntentHandler : BaseHandler
         if (session.FullNowPlayingItem == null)
         {
             Logger.LogDebug("SkipForwardBack: no media playing, returning Tell");
+            LogMiss("NoMediaPlaying", (IntentRequest)request);
             return Task.FromResult(ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale)));
         }
 

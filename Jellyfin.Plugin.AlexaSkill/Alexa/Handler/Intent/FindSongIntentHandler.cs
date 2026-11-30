@@ -492,6 +492,7 @@ public class FindSongIntentHandler : BaseHandler
         BaseItem? item = _libraryManager.GetItemById(picked.ItemId);
         if (item == null)
         {
+            LogMiss("NotFoundSongByName", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundSongByName", locale, picked.Name));
         }
 

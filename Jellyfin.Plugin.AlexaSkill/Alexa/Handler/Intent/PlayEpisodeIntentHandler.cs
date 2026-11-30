@@ -285,6 +285,7 @@ public class PlayEpisodeIntentHandler : BaseHandler
             // only episodes WITH an IndexNumber: the tap re-enters by season +
             // episode number, so a numberless row would be a dead row.
             var notFound = ResponseBuilder.Tell(ResponseStrings.Get("NotFoundEpisode", locale, seasonNumber.ToString(CultureInfo.InvariantCulture), episodeNumber.ToString(CultureInfo.InvariantCulture), seriesName));
+            LogMiss("NotFoundEpisode", intentRequest);
             if (episodes.Count > 0)
             {
                 AplHelper.AttachPaginatedListIfEnabled(

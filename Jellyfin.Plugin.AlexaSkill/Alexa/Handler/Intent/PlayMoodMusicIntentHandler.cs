@@ -497,6 +497,7 @@ public class PlayMoodMusicIntentHandler : BaseHandler
                 return artistFallback;
             }
 
+            LogMiss("NotFoundMood", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundMood", locale, mood));
         }
 

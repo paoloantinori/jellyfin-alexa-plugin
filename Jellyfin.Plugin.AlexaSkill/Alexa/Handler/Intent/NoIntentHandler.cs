@@ -125,6 +125,7 @@ public class NoIntentHandler : BaseHandler
         {
             Logger.LogDebug("NoIntent: declining cross-media artist suggestion (type={Type}, query='{Query}')", notFoundType, notFoundQuery);
             string notFoundKey = notFoundType == DisambiguationHelper.MediaTypeAlbum ? "NotFoundAlbumByName" : "NotFoundSongByName";
+            LogMiss(notFoundKey, (IntentRequest)request);
             return ResponseBuilder.Tell(ResponseStrings.Get(notFoundKey, locale, notFoundQuery));
         }
 

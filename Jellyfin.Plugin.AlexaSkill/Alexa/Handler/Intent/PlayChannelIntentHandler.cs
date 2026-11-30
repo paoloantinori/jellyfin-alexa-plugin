@@ -63,6 +63,7 @@ public class PlayChannelIntentHandler : BaseHandler
 
         if (string.IsNullOrWhiteSpace(channelQuery))
         {
+            LogMiss("DidNotCatchChannelName", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("DidNotCatchChannelName", locale));
         }
 
@@ -102,6 +103,13 @@ public class PlayChannelIntentHandler : BaseHandler
             }
             else
             {
+                // JF-994 decision-rule outcome: this miss keeps the PLAIN Tell.
+                // The query above is name-filtered (SearchTerm), and the fuzzy
+                // fallback's full channel scan lives INSIDE
+                // SearchItemsFuzzyAsync, which returns only the best match: at
+                // this point the handler holds no channel list to name, and
+                // fetching one would be a new library query after the miss.
+                LogMiss("NotFoundChannel", intentRequest);
                 return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundChannel", locale, channelQuery));
             }
         }

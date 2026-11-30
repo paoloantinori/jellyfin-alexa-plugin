@@ -232,6 +232,7 @@ public class SearchMediaIntentHandler : BaseHandler
                 if (songTitleHits.Count == 0)
                 {
                     Logger.LogInformation("Search for '{Query}' returned no results", query);
+                    LogMiss("MediaNotFound", intentRequest);
                     return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale));
                 }
 
@@ -255,6 +256,7 @@ public class SearchMediaIntentHandler : BaseHandler
         if (deduped.Count == 0)
         {
             Logger.LogInformation("Search for '{Query}' returned only unplayable results", query);
+            LogMiss("MediaNotFound", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale));
         }
 
@@ -325,6 +327,7 @@ public class SearchMediaIntentHandler : BaseHandler
             Logger.LogInformation(
                 "Every full-coverage fuzzy pick for kana-origin query '{Query}' was refused by the kana bar, honest not-found (JF-654/JF-777)",
                 query);
+            LogMiss("MediaNotFound", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale));
         }
 
@@ -354,6 +357,7 @@ public class SearchMediaIntentHandler : BaseHandler
                         Logger.LogInformation(
                             "AutoPlay pick '{Item}' for kana-origin query '{Query}' carries no length-banded Double Metaphone collision or near-exact score, honest not-found (JF-654/JF-777)",
                             best.Name, query);
+                        LogMiss("MediaNotFound", intentRequest);
                         return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale));
                     }
                 }

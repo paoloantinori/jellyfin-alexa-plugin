@@ -144,12 +144,14 @@ public class YesIntentHandler : BaseHandler
         if (!Guid.TryParse(matches[index].Id, out Guid itemId))
         {
             Logger.LogWarning("Invalid GUID format in disambiguation state: {Id}", matches[index].Id);
+            LogMiss("MediaNotFound", (IntentRequest)request);
             return Task.FromResult(ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale)));
         }
 
         BaseItem? item = _libraryManager.GetItemById(itemId);
         if (item == null)
         {
+            LogMiss("MediaNotFound", (IntentRequest)request);
             return Task.FromResult(ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale)));
         }
 
@@ -383,10 +385,24 @@ public class YesIntentHandler : BaseHandler
             // inside the arm's method, before its recursive unpaged MediaTypes=Audio
             // fetch, matching the asks' Layer-1 gate on the same stand-in index.
             DisambiguationHelper.MediaTypePlaylist => PlayPlaylist(item, jellyfinUser!, user, session, locale, context),
-            _ => ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale))
+            _ => MediaNotFoundTell(request, locale)
         };
 
         return Task.FromResult(response);
+    }
+
+    /// <summary>
+    /// JF-994: the disambiguation-confirm switch's default arm (an unknown
+    /// media type reaching the confirm), extracted so the miss line lands next
+    /// to the Tell it measures like every other miss site.
+    /// </summary>
+    /// <param name="request">The skill request (the confirming intent).</param>
+    /// <param name="locale">The request locale.</param>
+    /// <returns>The MediaNotFound Tell.</returns>
+    private SkillResponse MediaNotFoundTell(Request request, string locale)
+    {
+        LogMiss("MediaNotFound", (IntentRequest)request);
+        return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale));
     }
 
     /// <summary>

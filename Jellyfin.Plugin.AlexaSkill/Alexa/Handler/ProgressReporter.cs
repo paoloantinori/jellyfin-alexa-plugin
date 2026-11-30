@@ -1001,6 +1001,7 @@ public sealed class ProgressReporter
         if (!PlaybackLaunchBuilder.HasCurrentPlaybackEvidence(context, session))
         {
             _logger.LogDebug("{Label}: idle device (no token, no session item), returning the no-media tell", label);
+            BaseHandler.LogMiss(_logger, "NoMediaPlaying", (IntentRequest)request);
             return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
         }
 
@@ -1016,6 +1017,7 @@ public sealed class ProgressReporter
         BaseItem? item = _launch.ResolveCurrentPlayingItem(context, session, libraryManager, queueManager, label, allowLedgerTailAnswers: false);
         if (item == null)
         {
+            BaseHandler.LogMiss(_logger, "NoMediaPlaying", (IntentRequest)request);
             return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
         }
 

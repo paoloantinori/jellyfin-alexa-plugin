@@ -146,6 +146,7 @@ public class AddSongToPlaylistIntentHandler : PlaylistEditHandlerBase
                 && s.Name.Length >= 3);
         if (match == null)
         {
+            LogMiss("NotFoundSongByName", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundSongByName", locale, songName));
         }
 
@@ -166,6 +167,7 @@ public class AddSongToPlaylistIntentHandler : PlaylistEditHandlerBase
         if (playlist == null)
         {
             Logger.LogDebug("AddSongToPlaylist: playlist '{Playlist}' not found", playlistName);
+            LogMiss("NotFoundPlaylist", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundPlaylist", locale, playlistName));
         }
 

@@ -73,6 +73,7 @@ public class GoToChapterIntentHandler : BaseHandler
         if (session.FullNowPlayingItem == null)
         {
             Logger.LogDebug("GoToChapter: no media currently playing");
+            LogMiss("NoMediaPlaying", intentRequest);
             return Task.FromResult<SkillResponse>(ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale)));
         }
 
