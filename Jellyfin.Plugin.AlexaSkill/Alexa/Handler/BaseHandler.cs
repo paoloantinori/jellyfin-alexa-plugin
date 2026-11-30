@@ -1118,6 +1118,26 @@ public abstract class BaseHandler
         => Util.SlotValueHelper.GetSlotValue(request, slotName);
 
     /// <summary>
+    /// JF-994 phase 2: the miss keys that never carry the capability hint even with
+    /// <see cref="PluginConfiguration.MissCapabilityHints"/> on. They are STATE
+    /// errors, not content misses: NoMediaPlaying (nothing is playing, the open
+    /// session holds the stream paused), NoMediaToRestart (nothing to restart) and
+    /// LyricsNoSynced (the playing track lacks synced lyrics). Nothing constructive
+    /// exists for them, so suggesting capabilities there would be noise (the task's
+    /// hard-ban rule for the NoMediaPlaying family). Keys match exactly, because
+    /// they are the literal ResponseStrings keys the miss Tell speaks. The composed
+    /// suggestion paths (genre/decade/channel constructive Tells) are excluded by
+    /// construction: they emit raw <see cref="LogMiss(string, IntentRequest)"/> plus
+    /// their own speech, never this helper.
+    /// </summary>
+    private static readonly HashSet<string> CapabilityHintExcludedKeys = new(StringComparer.Ordinal)
+    {
+        "NoMediaPlaying",
+        "NoMediaToRestart",
+        "LyricsNoSynced"
+    };
+
+    /// <summary>
     /// JF-994: the ONE per-miss observability line. Miss-shaped Tells
     /// (not-found, did-not-catch, no-media state errors) reach the user as
     /// ordinary responses indistinguishable from success in the logs, so which
@@ -1177,6 +1197,13 @@ public abstract class BaseHandler
     /// session-ending Tell. The zero-argument form renders exactly like
     /// <c>ResponseStrings.Get(key, locale)</c> (the no-format overload); the
     /// argument form renders like <c>ResponseStrings.Get(key, locale, args)</c>.
+    /// JF-994 phase 2: when <see cref="PluginConfiguration.MissCapabilityHints"/>
+    /// is on AND the key names a plain content miss, ONE localized hint sentence
+    /// naming a few real capabilities is appended after the miss speech
+    /// (maintainer-approved, DEFAULT OFF: useful yet annoying). With the flag off
+    /// the speech is byte-identical to the pre-phase-2 render. State-error keys
+    /// (<see cref="CapabilityHintExcludedKeys"/>) and the composed suggestion
+    /// paths (which do not route through this helper) never carry the hint.
     /// </summary>
     /// <param name="key">The ResponseStrings key to log and speak.</param>
     /// <param name="intentRequest">The intent request whose slots name what the user said.</param>
@@ -1186,9 +1213,15 @@ public abstract class BaseHandler
     protected SkillResponse MissTell(string key, IntentRequest intentRequest, string locale, params object[] args)
     {
         LogMiss(key, intentRequest);
-        return ResponseBuilder.Tell(args.Length == 0
+        string speech = args.Length == 0
             ? ResponseStrings.Get(key, locale)
-            : ResponseStrings.Get(key, locale, args));
+            : ResponseStrings.Get(key, locale, args);
+        if (_config.MissCapabilityHints && !CapabilityHintExcludedKeys.Contains(key))
+        {
+            speech += " " + ResponseStrings.Get("MissCapabilityHint", locale);
+        }
+
+        return ResponseBuilder.Tell(speech);
     }
 
     /// <summary>

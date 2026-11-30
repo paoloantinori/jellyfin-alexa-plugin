@@ -255,6 +255,21 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public bool PauseKeepsSession { get; set; } = false;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether miss Tells append a one-line capability
+    /// hint naming a few things the skill can do (play an artist, a genre, an audiobook,
+    /// browse the library). JF-994 phase 2, maintainer-approved but DEFAULT OFF because
+    /// it is useful yet annoying: a plain miss already ends the session, so the hint is
+    /// the last sentence the user hears and repeating it on every miss reads as noise.
+    /// The hint rides <c>BaseHandler.MissTell</c> only: the composed suggestion Tells
+    /// (genre/decade) already speak real names and stay untouched, and state-error Tells
+    /// (NoMediaPlaying and family) are never hinted. V1 is a STATIC sentence naming
+    /// capabilities that exist regardless of the enabled media types or feature flags
+    /// (per-config adaptation is the accepted tradeoff of this phase; revisit only on a
+    /// real complaint). Success paths stay silent.
+    /// </summary>
+    public bool MissCapabilityHints { get; set; } = false;
+
     // Media type visibility — exclude content types from search and library queries
     public bool MusicEnabled { get; set; } = true;
     public bool VideosEnabled { get; set; } = true;
