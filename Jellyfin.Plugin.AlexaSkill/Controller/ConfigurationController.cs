@@ -630,6 +630,10 @@ public class ConfigurationController : ControllerBase
         if (req.TryGetValue("PauseKeepsSession", out var pauseKeepsToken) && pauseKeepsToken.Type == JTokenType.Boolean)
         { config.PauseKeepsSession = pauseKeepsToken.Value<bool>(); updated = true; }
 
+        // JF-994 phase 2: capability hint appended to miss Tells (live toggle, no redeploy).
+        if (req.TryGetValue("MissCapabilityHints", out var missHintsToken) && missHintsToken.Type == JTokenType.Boolean)
+        { config.MissCapabilityHints = missHintsToken.Value<bool>(); updated = true; }
+
         if (req.TryGetValue("NativeControlsForAudio", out var nativeControlsToken) && nativeControlsToken.Type == JTokenType.Boolean)
         { config.NativeControlsForAudio = nativeControlsToken.Value<bool>(); updated = true; }
 

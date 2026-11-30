@@ -96,6 +96,7 @@
   "DidNotCatchDecade": "Ik heb het decennium niet goed verstaan. Probeer iets als speel muziek uit de jaren tachtig.",
   "DecadeSuggestions": "Je kunt ook de jaren 60, de jaren 70 of de jaren 90 vragen.",
   "NotFoundDecade": "Sorry, ik kon geen muziek uit de {0} vinden in je bibliotheek.",
+  "MissCapabilityHint": "Je kunt me bijvoorbeeld vragen om een artiest, een genre of een audioboek af te spelen, of om je bibliotheek te doorzoeken.",
   "NoContinueWatching": "Je hebt geen media in behandeling. Probeer eerst iets af te spelen!",
   "NoChapters": "Deze media heeft geen hoofdstukken.",
   "ChapterNotFound": "Hoofdstuk {0} niet gevonden. Er zijn in totaal {1} hoofdstukken.",

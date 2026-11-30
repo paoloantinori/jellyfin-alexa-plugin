@@ -96,6 +96,7 @@
   "DidNotCatchDecade": "I didn't catch the decade. Please try saying something like play music from the eighties.",
   "DecadeSuggestions": "You can also ask for the sixties, the seventies, or the nineties.",
   "NotFoundDecade": "Sorry, I couldn't find any music from the {0} in your library.",
+  "MissCapabilityHint": "For example, you can ask me to play an artist, a genre, an audiobook, or browse your library.",
   "NoContinueWatching": "You don't have any media in progress. Try playing something first!",
   "NoChapters": "This media doesn't have chapters.",
   "ChapterNotFound": "Chapter {0} not found. There are {1} chapters total.",

@@ -241,6 +241,10 @@
                                 <div class="fieldDescription checkboxFieldDescription">Keep the Alexa session open when you pause, so a bare follow-up command like "play jazz" reaches this skill instead of the device's default music service. The window only lasts a few seconds after the pause, and only bare transport commands stay in-skill; fresh music requests still go to the default music service. Audio always stops either way; only the session stays open. Off by default: pause ends the session silently. "Stop" and "Cancel" always close the session regardless of this toggle.</div>
                             </div>
                             <div class="checkboxContainer checkboxContainer-withDescription">
+                                <label><input type="checkbox" is="emby-checkbox" id="MissCapabilityHints" /> <span>Capability Hint on Misses</span></label>
+                                <div class="fieldDescription checkboxFieldDescription">When Alexa cannot find what you asked for, append a short reminder of what the skill can do (play an artist, a genre, an audiobook, browse your library). Off by default: useful for discovering commands, but it repeats on every failed request, which many users find annoying. The hint never appears while something is playing or when the skill already suggests concrete alternatives.</div>
+                            </div>
+                            <div class="checkboxContainer checkboxContainer-withDescription">
                                 <label><input type="checkbox" is="emby-checkbox" id="ShuffleArtistSongs" /> <span>Shuffle Artist Songs</span></label>
                                 <div class="fieldDescription checkboxFieldDescription">Randomize song order when playing an artist. Off by default — songs play in popularity order (favorites, most played, highest rated, then alphabetical). This changes the initial queue for "play artist" requests; it does not affect "Alexa, shuffle" mid-session.</div>
                             </div>
@@ -568,6 +572,9 @@
 
                     // Pause session experiment (JF-482, default-false flag)
                     document.querySelector("#PauseKeepsSession").checked = config.PauseKeepsSession === true;
+
+                    // Capability hint on misses (JF-994 phase 2, default-false flag)
+                    document.querySelector("#MissCapabilityHints").checked = config.MissCapabilityHints === true;
 
                     // Playback preferences
                     document.querySelector("#InitialFetchSize").value = config.InitialFetchSize != null ? config.InitialFetchSize : 5;
@@ -1589,6 +1596,9 @@
                     // Pause session experiment (JF-482, default-false flag)
                     config.PauseKeepsSession = document.querySelector("#PauseKeepsSession").checked;
 
+                    // Capability hint on misses (JF-994 phase 2, default-false flag)
+                    config.MissCapabilityHints = document.querySelector("#MissCapabilityHints").checked;
+
                     // Playback preferences
                     var ifRaw = parseInt(document.querySelector("#InitialFetchSize").value);
                     config.InitialFetchSize = isNaN(ifRaw) ? 5 : ifRaw;
@@ -1660,6 +1670,7 @@
                         SeekEnabled: config.SeekEnabled,
                         PauseAnnouncePosition: config.PauseAnnouncePosition,
                         PauseKeepsSession: config.PauseKeepsSession,
+                        MissCapabilityHints: config.MissCapabilityHints,
                         NativeControlsForAudio: config.NativeControlsForAudio,
                         NativeControlsForBooks: config.NativeControlsForBooks,
                         MusicEnabled: config.MusicEnabled,

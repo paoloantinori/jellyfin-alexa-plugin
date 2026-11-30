@@ -49,6 +49,7 @@
   "NotFoundAlbumByNameAndArtist": "Lo siento, no he podido encontrar ningún álbum llamado {0} de {1}.",
   "NotFoundAlbumByName": "Lo siento, no he podido encontrar ningún álbum llamado {0}.",
   "NotFoundDecade": "Lo siento, no encontré música de los {0} en tu biblioteca.",
+  "MissCapabilityHint": "Por ejemplo, puedes pedirme que reproduzca un artista, un género, un audiolibro o que explore tu biblioteca.",
   "NoAlbumsByArtist": "No pude encontrar álbumes de {0}.",
   "AlbumsByArtistList": "Tienes {1} álbumes de {0}: {2}.",
   "AlbumsByArtistPartial": "Tienes {1} álbumes de {0}. Aquí están los primeros {2}: {3}.",

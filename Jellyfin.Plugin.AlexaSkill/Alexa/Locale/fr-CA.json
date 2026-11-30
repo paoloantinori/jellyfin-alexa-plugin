@@ -102,6 +102,7 @@
   "DidNotCatchDecade": "Je n'ai pas compris la décennie. Veuillez essayer en disant par exemple joue la musique des années quatre-vingts.",
   "DecadeSuggestions": "Vous pouvez aussi demander les années soixante, les années soixante-dix ou les années quatre-vingt-dix.",
   "NotFoundDecade": "Désolé, je n'ai pas trouvé de musique des {0} dans votre bibliothèque.",
+  "MissCapabilityHint": "Par exemple, vous pouvez me demander de jouer un artiste, un genre, un livre audio ou de parcourir votre bibliothèque.",
   "NoContinueWatching": "Vous n'avez aucun média en cours. Essayez de lire quelque chose d'abord!",
   "NoChapters": "Ce média n'a pas de chapitres.",
   "ChapterNotFound": "Chapitre {0} non trouvé. Il y a {1} chapitres au total.",

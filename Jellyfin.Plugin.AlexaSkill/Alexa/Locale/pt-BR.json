@@ -96,6 +96,7 @@
   "DidNotCatchDecade": "Não entendi a década. Tente dizer algo como tocar música dos anos oitenta.",
   "DecadeSuggestions": "Você também pode pedir os anos 60, os anos 70 ou os anos 90.",
   "NotFoundDecade": "Desculpe, não consegui encontrar música dos {0} na sua biblioteca.",
+  "MissCapabilityHint": "Por exemplo, você pode me pedir para tocar um artista, um gênero, um audiolivro ou navegar pela sua biblioteca.",
   "NoContinueWatching": "Você não tem mídia em andamento. Tente reproduzir algo primeiro!",
   "NoChapters": "Esta mídia não tem capítulos.",
   "ChapterNotFound": "Capítulo {0} não encontrado. Há {1} capítulos no total.",
