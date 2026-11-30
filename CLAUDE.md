@@ -11,7 +11,7 @@ C# Jellyfin plugin exposing an Alexa skill for media playback, search, and libra
 **/tmp per-user quota failure mode:** silent shell deaths (every command exit-1, no output) + a previously-green suite going mass-red = the per-user /tmp tmpfs quota (12.7G) is full. Check `quota -s` and `df -h /tmp` FIRST. Cause class: dispatched workers each exporting their own NuGet cache copy (~414-535M each). Dedupe down to the canonical `/tmp/nuget-pkgs`; never let a worker invent its own cache path. `/tmp` also holds other projects' artifacts (ML models, wt-* worktrees) - look before deleting.
 
 **Coverage caveat:**
-**Coverage caveat:** unit tests (below) and E2E tests (`run_e2e_tests.sh`) assert response *correctness*, not response *latency*. They will NOT catch a play-path regression that exceeds Alexa's ~8s response window (→ `INVALID_RESPONSE` on-device). The only guard for that is `RetryHelperTests.Sync_AlwaysTransient_StopsWithinTimeoutBudget` — it locks the invariant that `RetryAsync` stops retrying once its timeout budget (`AlexaRequestTimeoutMs`=6000) is exhausted, which is the mechanism that keeps throwing/slow play-path queries from blowing the Alexa budget (JF-358/JF-359). A live-timing E2E assertion is intentionally not used — it's flaky and environment-dependent.
+**Coverage caveat:** unit tests (below) and E2E tests (`run_e2e_tests.sh`) assert response *correctness*, not response *latency*. They will NOT catch a play-path regression that exceeds Alexa's ~8s response window (→ `INVALID_RESPONSE` on-device). The only guard for that is `RetryHelperTests.Sync_AlwaysTransient_StopsWithinTimeoutBudget`: it locks the invariant that `RetryAsync` stops retrying once its timeout budget (`AlexaRequestTimeoutMs`=6000) is exhausted, and the budget is PER CALL (each `RetryAsync` gets its own 6s, there is no request-level clock), which is the mechanism that keeps throwing/slow play-path queries from blowing the Alexa budget (JF-358/JF-359). A live-timing E2E assertion is intentionally not used — it's flaky and environment-dependent.
 
 ```bash
 dotnet build Jellyfin.Plugin.AlexaSkill.sln
@@ -129,7 +129,7 @@ Plugin source lives under `Jellyfin.Plugin.AlexaSkill/` (the C# project root) �
 - `Jellyfin.Plugin.AlexaSkill/Alexa/CustomerProfileService.cs` — Amazon customer profile lookups
 - `Jellyfin.Plugin.AlexaSkill/Alexa/SlotMappings.cs` — Slot name → type mappings (consistency enforcement)
 - `Jellyfin.Plugin.AlexaSkill/Alexa/FuzzyMatcher.cs` — Fuzzy string matching with configurable thresholds
-- `Jellyfin.Plugin.AlexaSkill/Alexa/RetryHelper.cs` — Exponential backoff retry with timeout budget (default 6s)
+- `Jellyfin.Plugin.AlexaSkill/Alexa/RetryHelper.cs`: exponential backoff retry with timeout budget (default 6s, per call)
 - `Jellyfin.Plugin.AlexaSkill/Alexa/Pipeline/` — Request routing pipeline
 - `Jellyfin.Plugin.AlexaSkill/Configuration/` — Plugin config DTO + Jellyfin config UI (`config.html`)
 - `Jellyfin.Plugin.AlexaSkill/Controller/` — ASP.NET API controllers (skill endpoint, config, simulator, health)
@@ -164,7 +164,7 @@ Handlers inherit `BaseHandler` and implement `CanHandle()` + `HandleAsync()`. `B
 - `Search.FuzzyMatch(query, candidates, selector)` — best-match via FuzzyStrings library with Double Metaphone phonetic pre-filter for improved non-English name matching (on the `Search` / SearchService collaborator since JF-315 batch 6)
 - `HandleFuzzyMiss()` — disambiguation with voice prompts; auto-plays near-exact matches (score >= 90) without qualifier
 - `GetStreamUrl()` / `GetVideoStreamUrl()`: `/Audio|Videos/{id}/stream?static=true` (on the `Launch` / PlaybackLaunchBuilder collaborator since JF-315 batch 4)
-- `RetryAsync(operation, label)` — retry with exponential backoff, 6s timeout budget
+- `RetryAsync(operation, label)`: retry with exponential backoff, 6s timeout budget PER CALL (`RetryHelper.AlexaRequestTimeoutMs`; the budget's Stopwatch lives inside each `ExecuteWithRetryAsync` invocation, so a request that makes several sequential retrying calls has NO overall request-level clock, and the ~8s Alexa window is not enforced anywhere today)
 - `IfFeatureDisabled()` — short-circuit on feature flags
 - `IfMediaTypeDisabled()`: entry gate for single-media-type handlers (speaks `MediaTypeNotAvailable`); JF-467/JF-466 use it on the music-only handlers (PlaySong, PlayAlbum, FindSong, PlayMoodMusic, PlayArtistSongs, PlayByGenre). Placement contract on the method doc: AFTER the empty-slot prompt, BEFORE the first query and the "searching" announcement. The shared cross-media fallbacks (`TryEntityFallbackAsync`, `TryAlbumFallbackAsync`) gate on `IsMusicEnabled` instead (null means no confident match)
 - `ApplyLibraryFilter()` / `FilterByContentAccess()` — per-user library and content type gating
