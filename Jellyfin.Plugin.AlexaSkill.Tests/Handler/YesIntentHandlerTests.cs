@@ -9,6 +9,7 @@ using Alexa.NET.Request.Type;
 using Alexa.NET.Assertions;
 using Alexa.NET.Response;
 using Alexa.NET.Response.Directive;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Apl;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 using Jellyfin.Plugin.AlexaSkill.Alexa;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Exceptions;
@@ -487,6 +488,62 @@ public class YesIntentHandlerTests : PluginTestBase
         var handler = CreateHandler();
         var response = await handler.HandleAsync(
             CreateYesIntentRequest(),
+            CreateContext(),
+            TestHelpers.CreateTestUser(),
+            CreateSession(),
+            attrs,
+            CancellationToken.None);
+
+        var speech = response.Tells<PlainTextOutputSpeech>();
+        Assert.Contains("could not find", speech.Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // JF-994 review fix: APL list taps confirm the disambiguation by driving
+    // _yesHandler.HandleAsync with the raw AplUserEventRequest, which is NOT an
+    // IntentRequest. The miss arms' former hard cast threw InvalidCastException
+    // there (a tap not-found answered a crash instead of the graceful
+    // MediaNotFound Tell); both tap-reachable arms are pinned here.
+    [Fact]
+    public async Task HandleAsync_AplTap_ItemNotFound_ReturnsMediaNotFound()
+    {
+        var songId = Guid.NewGuid();
+
+        _libraryManagerMock
+            .Setup(lm => lm.GetItemById(songId))
+            .Returns((BaseItem?)null);
+
+        var matchInfo = new DisambiguationHelper.MatchInfo { Id = songId.ToString(), Name = "Missing Song" };
+        var attrs = CreateDisambiguationAttrs(new List<DisambiguationHelper.MatchInfo> { matchInfo }, 0, "song");
+
+        var handler = CreateHandler();
+        var response = await handler.HandleAsync(
+            new AplUserEventRequest(),
+            CreateContext(),
+            TestHelpers.CreateTestUser(),
+            CreateSession(),
+            attrs,
+            CancellationToken.None);
+
+        var speech = response.Tells<PlainTextOutputSpeech>();
+        Assert.Contains("could not find", speech.Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task HandleAsync_AplTap_UnknownMediaType_ReturnsMediaNotFound()
+    {
+        var songId = Guid.NewGuid();
+        var song = new Audio { Id = songId, Name = "Existing Song" };
+
+        _libraryManagerMock
+            .Setup(lm => lm.GetItemById(songId))
+            .Returns(song);
+
+        var matchInfo = new DisambiguationHelper.MatchInfo { Id = songId.ToString(), Name = "Existing Song" };
+        var attrs = CreateDisambiguationAttrs(new List<DisambiguationHelper.MatchInfo> { matchInfo }, 0, "unknown-type");
+
+        var handler = CreateHandler();
+        var response = await handler.HandleAsync(
+            new AplUserEventRequest(),
             CreateContext(),
             TestHelpers.CreateTestUser(),
             CreateSession(),

@@ -158,6 +158,19 @@ public class GenreMissSuggestionTests : PluginTestBase
         Assert.Null(Vocabulary().SuggestNames());
     }
 
+    // AC#4e (JF-994 review fix): the picker enforces the name-dedup contract
+    // itself, case-insensitively, so a vocabulary handed duplicate entries
+    // (Genre and MusicGenre rows for the same tag) never speaks a name twice.
+    // The first occurrence wins (its casing is what gets spoken); the
+    // shortest-first order and the cap are unchanged.
+    [Fact]
+    public void SuggestNames_DedupsDuplicateNamesCaseInsensitively()
+    {
+        Assert.Equal(
+            "Jazz, Rock",
+            Vocabulary("Jazz", "jazz", "JAZZ", "Rock", "Rock").SuggestNames());
+    }
+
     private static GenreVocabulary Vocabulary(params string[] names)
     {
         var candidates = new List<BaseItem>();
