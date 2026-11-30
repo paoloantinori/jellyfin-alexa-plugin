@@ -1131,6 +1131,11 @@ public abstract class BaseHandler
     /// their own speech, never this helper. MAINTENANCE RULE: a future state-error
     /// key routed through <see cref="MissTell(string, IntentRequest, string, object[])"/>
     /// must be added here; MissCapabilityHintTests pins every member of this set.
+    /// MediaNotFound deliberately stays OUT of the set: it is the shared CONTENT-miss
+    /// key (YesIntent disambiguation, PlayFavorites/PlayLastAdded/FollowMe
+    /// deleted-item arms), and the deleted-item shape is the same one phase-1
+    /// answers with a graceful MediaNotFound Tell, so the flag-gated hint there is
+    /// accepted (2026-11-30 code-review round).
     /// </summary>
     private static readonly HashSet<string> CapabilityHintExcludedKeys = new(StringComparer.Ordinal)
     {

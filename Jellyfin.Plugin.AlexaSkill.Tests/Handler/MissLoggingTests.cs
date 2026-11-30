@@ -47,12 +47,7 @@ public class MissLoggingTests : PluginTestBase
     private List<string> MissLines()
         => MissRecords().Select(r => r.Message).ToList();
 
-    private void SetupEmptyLibrary()
-    {
-        _fx.SetupUserMock();
-        _fx.LibraryManager.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Returns(new List<BaseItem>());
-    }
+    private void SetupEmptyLibrary() => _fx.SetupEmptyLibrary();
 
     // AC#1: the static core logs ONE Information line with the key, the intent
     // name, and every filled slot as name=value.

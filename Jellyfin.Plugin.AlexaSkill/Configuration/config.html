@@ -242,7 +242,7 @@
                             </div>
                             <div class="checkboxContainer checkboxContainer-withDescription">
                                 <label><input type="checkbox" is="emby-checkbox" id="MissCapabilityHints" /> <span>Capability Hint on Misses</span></label>
-                                <div class="fieldDescription checkboxFieldDescription">When Alexa cannot find what you asked for, append a short reminder of what the skill can do (play an artist, a genre, an audiobook, browse your library). Off by default: useful for discovering commands, but it repeats on every failed request, which many users find annoying. The hint never appears while something is playing or when the skill already suggests concrete alternatives.</div>
+                                <div class="fieldDescription checkboxFieldDescription">When Alexa cannot find what you asked for, append a short reminder of what the skill can do (play an artist, a genre, an audiobook, browse your library). Off by default: useful for discovering commands, but it repeats on every failed request, which many users find annoying. The hint is skipped where the skill has nothing constructive to add (nothing playing, nothing to restart, no synced lyrics) and where it already suggests concrete alternatives; a content miss during active playback still carries the hint.</div>
                             </div>
                             <div class="checkboxContainer checkboxContainer-withDescription">
                                 <label><input type="checkbox" is="emby-checkbox" id="ShuffleArtistSongs" /> <span>Shuffle Artist Songs</span></label>

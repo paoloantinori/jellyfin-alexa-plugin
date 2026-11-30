@@ -37,9 +37,6 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Handler;
 public class MissCapabilityHintTests : PluginTestBase
 {
     private readonly HandlerTestFixture _fx = new();
-    private readonly List<(LogLevel Level, string Message)> _logs = new();
-
-    private ILoggerFactory CaptureFactory => TestCaptureLogger.CreateCaptureLoggerFactory(_logs);
 
     private static HandlerTestFixture FlagOnFixture()
         => new(configure: c => c.MissCapabilityHints = true);
@@ -77,7 +74,7 @@ public class MissCapabilityHintTests : PluginTestBase
         var fx = hintOn ? FlagOnFixture() : _fx;
         var handler = new PlayByGenreIntentHandler(
             fx.SessionManager.Object, fx.Config, fx.LibraryManager.Object,
-            fx.UserManager.Object, fx.UserDataManager.Object, CaptureFactory);
+            fx.UserManager.Object, fx.UserDataManager.Object, LoggerFactory.Create(b => { }));
         SkillResponse response = await handler.HandleAsync(
             TestHelpers.CreateSlotsIntent(IntentNames.PlayByGenre, new[] { ("genre", "  ") }, "es-ES"),
             fx.CreateContext(), fx.CreateUser(), fx.CreateSession(), CancellationToken.None);
@@ -103,7 +100,7 @@ public class MissCapabilityHintTests : PluginTestBase
 
         var handler = new PlayChannelIntentHandler(
             fx.SessionManager.Object, fx.Config, fx.LibraryManager.Object,
-            fx.UserManager.Object, new Mock<ILiveTvStreamResolver>().Object, CaptureFactory);
+            fx.UserManager.Object, new Mock<ILiveTvStreamResolver>().Object, LoggerFactory.Create(b => { }));
         SkillResponse response = await handler.HandleAsync(
             TestHelpers.CreateSlotsIntent(IntentNames.PlayChannel, new[] { ("channel", "rai uno") }, "it-IT"),
             fx.CreateContext(), fx.CreateUser(), fx.CreateSession(), CancellationToken.None);
@@ -128,7 +125,7 @@ public class MissCapabilityHintTests : PluginTestBase
 
         var handler = new PlayByGenreIntentHandler(
             fx.SessionManager.Object, fx.Config, fx.LibraryManager.Object,
-            fx.UserManager.Object, fx.UserDataManager.Object, CaptureFactory);
+            fx.UserManager.Object, fx.UserDataManager.Object, LoggerFactory.Create(b => { }));
         SkillResponse response = await handler.HandleAsync(
             TestHelpers.CreateSlotsIntent(IntentNames.PlayByGenre, new[] { ("genre", "xyzzyfoo") }, "es-ES"),
             fx.CreateContext(), fx.CreateUser(), fx.CreateSession(), CancellationToken.None);
@@ -151,7 +148,7 @@ public class MissCapabilityHintTests : PluginTestBase
 
         var handler = new PlayByDecadeIntentHandler(
             fx.SessionManager.Object, fx.Config, fx.LibraryManager.Object,
-            fx.UserManager.Object, CaptureFactory);
+            fx.UserManager.Object, LoggerFactory.Create(b => { }));
         SkillResponse response = await handler.HandleAsync(
             TestHelpers.CreateSlotsIntent(IntentNames.PlayByDecade, ("decade", "sometime last century")),
             fx.CreateContext(), fx.CreateUser(), fx.CreateSession(), CancellationToken.None);
@@ -171,7 +168,7 @@ public class MissCapabilityHintTests : PluginTestBase
 
         var handler = new MediaInfoIntentHandler(
             fx.SessionManager.Object, fx.Config, fx.LibraryManager.Object,
-            fx.UserManager.Object, CaptureFactory);
+            fx.UserManager.Object, LoggerFactory.Create(b => { }));
         SkillResponse response = await handler.HandleAsync(
             TestHelpers.CreateSlotsIntent(IntentNames.MediaInfo),
             fx.CreateContext(), fx.CreateUser(), fx.CreateSession(), CancellationToken.None);
@@ -194,7 +191,7 @@ public class MissCapabilityHintTests : PluginTestBase
         var handler = new StartOverIntentHandler(
             fx.SessionManager.Object, fx.Config, fx.LibraryManager.Object,
             fx.UserManager.Object, fx.UserDataManager.Object,
-            new Mock<ILiveTvStreamResolver>().Object, CaptureFactory);
+            new Mock<ILiveTvStreamResolver>().Object, LoggerFactory.Create(b => { }));
         SkillResponse response = await handler.HandleAsync(
             TestHelpers.CreateSlotsIntent(IntentNames.AmazonStartOver),
             fx.CreateContext(), fx.CreateUser(), fx.CreateSession(), CancellationToken.None);
@@ -219,7 +216,7 @@ public class MissCapabilityHintTests : PluginTestBase
 
         var handler = new ShowLyricsIntentHandler(
             fx.SessionManager.Object, fx.Config, fx.LibraryManager.Object,
-            new Mock<ILyricManager>().Object, CaptureFactory);
+            new Mock<ILyricManager>().Object, LoggerFactory.Create(b => { }));
         SkillResponse response = await handler.HandleAsync(
             TestHelpers.CreateSlotsIntent(IntentNames.ShowLyricsIntent),
             TestHelpers.CreateContextWithToken(videoId.ToString(), "test-device", "PLAYING"),

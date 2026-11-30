@@ -2154,8 +2154,10 @@ internal sealed class HandlerTestFixture
 
     /// <summary>
     /// Stubs the fixture's LibraryManager to answer every GetItemList with an EMPTY
-    /// library (the JF-994 miss-family fixtures: no playable items, no resume history).
-    /// Hoisted on the third copy the JF-994 phase-2 review round added; the
+    /// library (the JF-994 miss-family fixtures: no playable items, no resume history),
+    /// AND installs the standard <see cref="SetupUserMock"/> user stub as part of the
+    /// same call (the miss-family fixtures always resolve a user). Hoisted on the third
+    /// copy the JF-994 phase-2 review round added; the
     /// EnsurePluginInstance/AsReadOnly variant in KanaOriginEntityFallbackThreadingTests
     /// is deliberately NOT this shape.
     /// </summary>
