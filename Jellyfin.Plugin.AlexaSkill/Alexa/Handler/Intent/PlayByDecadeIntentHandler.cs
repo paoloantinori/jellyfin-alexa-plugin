@@ -112,13 +112,15 @@ public class PlayByDecadeIntentHandler : BaseHandler
 
         if (string.IsNullOrEmpty(decadeSlot))
         {
-            return ResponseBuilder.Tell(ResponseStrings.Get("DidNotCatchDecade", locale));
+            LogMiss("DidNotCatchDecade", intentRequest);
+            return ResponseBuilder.Tell(BuildDidNotCatchDecadeSpeech(locale));
         }
 
         int[]? years = ParseDecadeYears(decadeSlot);
         if (years == null)
         {
-            return ResponseBuilder.Tell(ResponseStrings.Get("DidNotCatchDecade", locale));
+            LogMiss("DidNotCatchDecade", intentRequest);
+            return ResponseBuilder.Tell(BuildDidNotCatchDecadeSpeech(locale));
         }
 
         RunFireAndForget(SendProgressiveResponse(context, request, ResponseStrings.Get("SearchingMedia", locale)));
@@ -186,6 +188,11 @@ public class PlayByDecadeIntentHandler : BaseHandler
 
         if (playableItems.Count == 0)
         {
+            // JF-994: this shape keeps the PLAIN Tell. The parse succeeded, so
+            // the spoken decade is valid model vocabulary; nothing in hand
+            // names which decades the library actually holds, and finding out
+            // would be a new library query after the miss.
+            LogMiss("NotFoundDecade", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundDecade", locale, decadeSpoken ?? decadeSlot!));
         }
 
@@ -204,6 +211,22 @@ public class PlayByDecadeIntentHandler : BaseHandler
         session.FullNowPlayingItem = playableItems[0];
         return response;
     }
+
+    /// <summary>
+    /// JF-994: the decade did-not-catch speech with the constructive tail
+    /// naming canonical decades. The decade set (1950s..2020s) is static
+    /// interaction-model data, so unlike the genre path no library state is
+    /// consulted: the appended sentence is a fixed per-locale key
+    /// (DecadeSuggestions, no format arg) naming decades phrased in the
+    /// model's own slot vocabulary so the follow-up utterance resolves. The
+    /// response STAYS a session-ending Tell (JF-299/JF-387/JF-987 evidence).
+    /// Shared by both DidNotCatchDecade sites (empty slot and parse failure);
+    /// the query-returned-nothing shape keeps the plain NotFoundDecade Tell.
+    /// </summary>
+    /// <param name="locale">The request locale.</param>
+    /// <returns>The miss speech.</returns>
+    internal static string BuildDidNotCatchDecadeSpeech(string locale)
+        => ResponseStrings.Get("DidNotCatchDecade", locale) + " " + ResponseStrings.Get("DecadeSuggestions", locale);
 
     /// <summary>
     /// Parse a decade string into an array of years for InternalItemsQuery.Years.

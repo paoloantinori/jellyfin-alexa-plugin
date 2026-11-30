@@ -96,7 +96,12 @@ public class ShowLyricsIntentHandler : BaseHandler
         if (current is not MediaBrowser.Controller.Entities.Audio.Audio song)
         {
             Logger.LogInformation("ShowLyricsIntent: no current song to show lyrics for (resolved: {ResolvedType})", current?.GetType().Name ?? "none");
-            return ResponseBuilder.Tell(ResponseStrings.Get(current == null ? "NoMediaPlaying" : "LyricsNoSynced", locale));
+            // JF-994: the logged key names what this Tell actually speaks, so the
+            // measurement distinguishes the no-media state error from the
+            // no-synced-lyrics limitation.
+            string missKey = current == null ? "NoMediaPlaying" : "LyricsNoSynced";
+            LogMiss(missKey, (IntentRequest)request);
+            return ResponseBuilder.Tell(ResponseStrings.Get(missKey, locale));
         }
 
         // The lyrics fetch must tolerate a host without the lyric manager.

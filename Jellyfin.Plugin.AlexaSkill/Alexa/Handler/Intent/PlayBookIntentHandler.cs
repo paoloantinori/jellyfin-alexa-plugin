@@ -226,6 +226,7 @@ public class PlayBookIntentHandler : BaseHandler
                     context, user, session, cancellationToken).ConfigureAwait(false);
             }
 
+            LogMiss("NotFoundBook", intentRequest);
             return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundBook", locale, book));
         }
 

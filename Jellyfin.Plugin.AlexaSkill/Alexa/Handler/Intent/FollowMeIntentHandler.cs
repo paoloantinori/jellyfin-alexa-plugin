@@ -116,6 +116,7 @@ public class FollowMeIntentHandler : BaseHandler
         if (item == null)
         {
             Logger.LogWarning("FollowMeIntent: could not find item {ItemId}", currentItemId);
+            LogMiss("MediaNotFound", (IntentRequest)request);
             return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale));
         }
 

@@ -88,6 +88,7 @@ public class ShuffleOnIntentHandler : BaseHandler
         if (!PlaybackLaunchBuilder.HasCurrentPlaybackEvidence(context, session))
         {
             Logger.LogDebug("ShuffleOn: idle device (no token, no session item), returning the no-media tell");
+            LogMiss("NoMediaPlaying", (IntentRequest)request);
             return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
         }
 

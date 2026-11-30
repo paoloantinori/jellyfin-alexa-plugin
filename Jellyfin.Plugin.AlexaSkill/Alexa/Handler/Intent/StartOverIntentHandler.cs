@@ -91,6 +91,7 @@ public class StartOverIntentHandler : BaseHandler
 
         if (session == null)
         {
+            LogMiss("NoMediaPlaying", (IntentRequest)request);
             return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
         }
 
@@ -163,6 +164,7 @@ public class StartOverIntentHandler : BaseHandler
 
             if (resumeItem == null)
             {
+                LogMiss("NoMediaToRestart", (IntentRequest)request);
                 return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaToRestart", locale));
             }
 

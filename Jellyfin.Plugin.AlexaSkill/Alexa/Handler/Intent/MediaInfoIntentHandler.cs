@@ -106,6 +106,7 @@ public class MediaInfoIntentHandler : BaseHandler
         if (!PlaybackLaunchBuilder.HasCurrentPlaybackEvidence(context, session))
         {
             Logger.LogInformation("MediaInfoIntent: no media currently playing");
+            LogMiss("NoMediaPlaying", (IntentRequest)request);
             return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
         }
 
@@ -117,6 +118,7 @@ public class MediaInfoIntentHandler : BaseHandler
         if (item == null)
         {
             Logger.LogInformation("MediaInfoIntent: no media currently playing");
+            LogMiss("NoMediaPlaying", (IntentRequest)request);
             return ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale));
         }
 

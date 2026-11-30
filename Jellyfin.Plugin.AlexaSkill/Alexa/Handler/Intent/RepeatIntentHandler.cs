@@ -110,6 +110,7 @@ public class RepeatIntentHandler : BaseHandler
 
         if (item == null)
         {
+            LogMiss("NoMediaPlaying", (IntentRequest)request);
             return Task.FromResult<SkillResponse>(ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale)));
         }
 

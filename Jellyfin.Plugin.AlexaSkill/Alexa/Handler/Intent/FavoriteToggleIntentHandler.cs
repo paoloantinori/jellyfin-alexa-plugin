@@ -110,6 +110,7 @@ public abstract class FavoriteToggleIntentHandler : BaseHandler
         if (!PlaybackLaunchBuilder.HasCurrentPlaybackEvidence(context, session))
         {
             Logger.LogDebug("FavoriteToggle ({IntentName}): idle device (no token, no session item), answering NoMediaPlaying", IntentName);
+            LogMiss("NoMediaPlaying", (IntentRequest)request);
             return Task.FromResult<SkillResponse>(ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale)));
         }
 
@@ -120,6 +121,7 @@ public abstract class FavoriteToggleIntentHandler : BaseHandler
         if (item == null)
         {
             Logger.LogDebug("FavoriteToggle ({IntentName}): no resolvable current item, answering NoMediaPlaying", IntentName);
+            LogMiss("NoMediaPlaying", (IntentRequest)request);
             return Task.FromResult<SkillResponse>(ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale)));
         }
 

@@ -184,6 +184,7 @@ public class PlayPodcastIntentHandler : BaseHandler
             }
             else
             {
+                LogMiss("NotFoundPodcast", intentRequest);
                 return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundPodcast", locale, podcastName));
             }
         }

@@ -1001,6 +1001,7 @@ internal static class MultiValueErDisambiguation
                     null, new List<Guid>(), null, joined.Songs, joined.Query);
             }
 
+            BaseHandler.LogMiss(logger, "NotFoundSongByArtist", request);
             return new SongMusicianGateResult(
                 ResponseBuilder.Tell(ResponseStrings.Get("NotFoundSongByArtist", locale, musicianSpeechValue)),
                 new List<Guid>(),

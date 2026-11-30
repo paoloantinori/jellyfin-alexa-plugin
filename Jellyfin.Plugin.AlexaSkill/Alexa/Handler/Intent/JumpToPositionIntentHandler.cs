@@ -64,6 +64,7 @@ public class JumpToPositionIntentHandler : BaseHandler
         if (session.FullNowPlayingItem == null)
         {
             Logger.LogDebug("JumpToPosition: no media playing, returning Tell");
+            LogMiss("NoMediaPlaying", (IntentRequest)request);
             return Task.FromResult(ResponseBuilder.Tell(ResponseStrings.Get("NoMediaPlaying", locale)));
         }
 
