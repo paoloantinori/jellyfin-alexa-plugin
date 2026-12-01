@@ -108,6 +108,22 @@ public class DispatchRoutingTests : PluginTestBase
         Assert.Contains(services, d => d.ServiceType == typeof(Jellyfin.Plugin.AlexaSkill.Alexa.Handler.PlaySongIntentHandler));
     }
 
+    [Fact]
+    public void RealRegistrator_RegistersGenreVocabularyIndex_JF997()
+    {
+        // JF-997's production wiring guard, the JF-645 shape once more: the genre
+        // miss suggestion reads the background-warmed genre vocabulary index as
+        // an OPTIONAL ctor param, so a deleted registration silently returns the
+        // feature to its dead-for-non-kana-households state (plain Tell on every
+        // genre miss) while the whole suite stays green (handler tests inject the
+        // index explicitly or omit it; the harness fabricates its own). This pin
+        // fails on the deleted or retyped index registration.
+        var services = RunRegistrator();
+
+        Assert.Contains(services, d => d.ServiceType == typeof(Jellyfin.Plugin.AlexaSkill.Alexa.IGenreVocabularyIndex));
+        Assert.Contains(services, d => d.ServiceType == typeof(Jellyfin.Plugin.AlexaSkill.Alexa.GenreVocabularyIndexService));
+    }
+
     // JF-876 through the full harness path (composition-level, code-review F5):
     // a misrouted song ask that arrives as PlayMovieIntent with the song
     // carrier bled into the movie slot fill must dispatch to the PlayVideo
