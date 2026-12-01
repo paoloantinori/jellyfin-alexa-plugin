@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Alexa.NET.Request;
 using Alexa.NET.Request.Type;
 using Alexa.NET.Response;
 using Jellyfin.Plugin.AlexaSkill.Alexa;
@@ -22,7 +23,8 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Handler;
 
 /// <summary>
 /// JF-994 phase 2: the feature-flagged capability hint on miss Tells. The hint
-/// rides <see cref="BaseHandler.MissTell"/> only, behind
+/// rides <see cref="BaseHandler.MissTell"/> (and, since JF-999, the song
+/// not-found cascade tail through the shared BaseHandler append helper), behind
 /// <see cref="PluginConfiguration.MissCapabilityHints"/> (DEFAULT OFF: useful yet
 /// annoying, maintainer decision 2026-11-30). Flag OFF must leave the miss speech
 /// byte-identical; flag ON appends ONE localized hint sentence after the miss
@@ -159,6 +161,37 @@ public class MissCapabilityHintTests : PluginTestBase
         Assert.True(response.Response.ShouldEndSession);
     }
 
+    // AC: the song not-found CASCADE tail (JF-999: the highest-frequency content
+    // miss, raw LogMiss + Tell in JF-994 because its Tell is built for any
+    // request type) carries the hint through the REAL production path the
+    // maintainer hit on device: PlayLibrarySongIntent is served by
+    // PlaySongIntentHandler (its CanHandle names the twin), the garbage title
+    // fills the librarySong slot, and the empty library misses every tier.
+    // Flag ON: miss + " " + hint, the equality pinning the exactly-once
+    // occurrence (miss and hint are distinct locale sentences); flag OFF: the
+    // exact plain NotFoundSongByName render.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CascadeTail_PlayLibrarySongMiss_AppendsHintOnlyWhenFlagOn(bool hintOn)
+    {
+        var fx = hintOn ? FlagOnFixture() : _fx;
+        fx.SetupEmptyLibrary();
+
+        var handler = new RecordingPlaySongHandler(fx);
+        SkillResponse response = await handler.HandleAsync(
+            TestHelpers.CreateSlotsIntent(
+                IntentNames.PlayLibrarySong, new[] { (IntentNames.Slots.LibrarySong, "xyzzyfoo") }, "it-IT"),
+            fx.CreateContext(), fx.CreateUser(), fx.CreateSession(), CancellationToken.None);
+
+        string miss = ResponseStrings.Get("NotFoundSongByName", "it-IT", "xyzzyfoo");
+        string hint = ResponseStrings.Get("MissCapabilityHint", "it-IT");
+        string speech = TestHelpers.GetSpeechText(response);
+
+        Assert.Equal(hintOn ? miss + " " + hint : miss, speech);
+        Assert.True(response.Response.ShouldEndSession);
+    }
+
     // AC: state errors are NEVER hinted, even with the flag ON: MediaInfo with
     // no playback evidence answers the exact NoMediaPlaying sentence.
     [Fact]
@@ -226,5 +259,29 @@ public class MissCapabilityHintTests : PluginTestBase
         Assert.Equal(ResponseStrings.Get("LyricsNoSynced", "en-US"), speech);
         Assert.DoesNotContain(ResponseStrings.Get("MissCapabilityHint", "en-US"), speech, StringComparison.Ordinal);
         Assert.True(response.Response.ShouldEndSession);
+    }
+
+    /// <summary>
+    /// The JF-501 test seam for the cascade facts (the CrossMediaVideoFallbackTests
+    /// shape): captures the "searching" progressive ping so the miss run never
+    /// touches the Alexa API.
+    /// </summary>
+    private sealed class RecordingPlaySongHandler : PlaySongIntentHandler
+    {
+        public ProgressiveSpeechCapture Progressive { get; } = new();
+
+        public RecordingPlaySongHandler(HandlerTestFixture fx)
+            : base(
+                fx.SessionManager.Object,
+                fx.Config,
+                fx.LibraryManager.Object,
+                fx.UserManager.Object,
+                fx.UserDataManager.Object,
+                fx.LoggerFactory)
+        {
+        }
+
+        protected override Task<bool> SendProgressiveResponse(Context context, Request request, string message)
+            => Progressive.Record(context, request, message);
     }
 }

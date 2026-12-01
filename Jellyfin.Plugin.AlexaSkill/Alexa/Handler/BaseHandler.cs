@@ -1211,6 +1211,10 @@ public abstract class BaseHandler
     /// the speech is byte-identical to the pre-phase-2 render. State-error keys
     /// (<see cref="CapabilityHintExcludedKeys"/>) and the composed suggestion
     /// paths (which do not route through this helper) never carry the hint.
+    /// JF-999: the append itself lives in <see cref="AppendCapabilityHint"/>, the
+    /// ONE shared definition, so the raw cascade tail
+    /// (<see cref="RunSongMissCascadeAsync"/>) carries the same hint without
+    /// needing the IntentRequest this helper's log line consumes.
     /// </summary>
     /// <param name="key">The ResponseStrings key to log and speak.</param>
     /// <param name="intentRequest">The intent request whose slots name what the user said.</param>
@@ -1223,12 +1227,37 @@ public abstract class BaseHandler
         string speech = args.Length == 0
             ? ResponseStrings.Get(key, locale)
             : ResponseStrings.Get(key, locale, args);
+        return ResponseBuilder.Tell(AppendCapabilityHint(speech, locale, key));
+    }
+
+    /// <summary>
+    /// JF-999: the ONE capability-hint append behind
+    /// <see cref="PluginConfiguration.MissCapabilityHints"/>. Returns
+    /// <paramref name="speech"/> unchanged unless the flag is on AND the key
+    /// names a plain content miss (not in <see cref="CapabilityHintExcludedKeys"/>),
+    /// in which case ONE localized hint sentence is appended after the miss speech
+    /// (single-allocation concat). The append needs only the flag, the key and
+    /// the locale: it is request-type-agnostic by design, so miss tails whose
+    /// Tell is built for ANY request type (the song cascade tail in
+    /// <see cref="RunSongMissCascadeAsync"/>, raw in JF-994 exactly because
+    /// <see cref="MissTell(string, IntentRequest, string, object[])"/> requires
+    /// the IntentRequest for its log line) carry the hint without reshaping
+    /// their response construction. With the flag off every caller's speech is
+    /// byte-identical to the plain render. Callers keep their own
+    /// <see cref="LogMiss(string, IntentRequest)"/>: the log line never changes.
+    /// </summary>
+    /// <param name="speech">The miss speech already rendered for the response.</param>
+    /// <param name="locale">The request locale.</param>
+    /// <param name="key">The ResponseStrings key the miss speaks (the denylist key).</param>
+    /// <returns>The speech with the hint appended, or the speech unchanged.</returns>
+    private string AppendCapabilityHint(string speech, string locale, string key)
+    {
         if (_config.MissCapabilityHints && !CapabilityHintExcludedKeys.Contains(key))
         {
-            speech = speech + " " + ResponseStrings.Get("MissCapabilityHint", locale);
+            return speech + " " + ResponseStrings.Get("MissCapabilityHint", locale);
         }
 
-        return ResponseBuilder.Tell(speech);
+        return speech;
     }
 
     /// <summary>
@@ -1772,7 +1801,13 @@ public abstract class BaseHandler
             LogMiss("NotFoundSongByName", missIntentRequest);
         }
 
-        return ResponseBuilder.Tell(ResponseStrings.Get("NotFoundSongByName", locale, songQuery));
+        // JF-999: the shared hint append is request-type-agnostic, so the
+        // highest-frequency content miss carries the capability hint too. The
+        // site stayed raw in JF-994 because MissTell's log line needs the
+        // IntentRequest; the append does not, and the flag-off render stays
+        // byte-identical to the plain Tell.
+        return ResponseBuilder.Tell(AppendCapabilityHint(
+            ResponseStrings.Get("NotFoundSongByName", locale, songQuery), locale, "NotFoundSongByName"));
     }
 
     /// <summary>
