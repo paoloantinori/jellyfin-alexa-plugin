@@ -4,9 +4,10 @@ title: >-
   Genre suggestion arm dead for non-kana households: maintainer decision among
   annotate-only, bounded on-miss fetch, or a third background-warmed index
   service
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30 09:37'
+updated_date: '2026-12-01 11:51'
 labels:
   - design-decision
   - search
@@ -42,3 +43,9 @@ Recommendation: C is the only option that satisfies both the design constraint a
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+MAINTAINER DECISION 2026-12-01: option C (the third background-warmed index service). Implementation notes for the dispatch: the new index DERIVES from DebouncedLibraryIndexService (never copies the lifecycle); the genre miss tail becomes an ENRICHMENT-ONLY read (warming/disabled index degrades to the plain Tell via catch, it must NOT throw SkillWarmingUpException out of a miss that already ran its queries, and therefore NO new handler warming gate is added and the WarmingGateCoverageTests roster stays unchanged); GenreVocabularyCache stays untouched for its kana purpose (ResolveKanaGenreTagAsync), only the suggestion read switches to the warm index; the picker stays GenreVocabulary.SuggestNames.
+<!-- SECTION:NOTES:END -->
