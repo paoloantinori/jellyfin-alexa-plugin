@@ -154,8 +154,7 @@ public class YesIntentHandler : BaseHandler
                 LogMiss("MediaNotFound", missIntent);
             }
 
-            return Task.FromResult(ResponseBuilder.Tell(AppendCapabilityHint(
-                ResponseStrings.Get("MediaNotFound", locale), locale, "MediaNotFound")));
+            return Task.FromResult(MissTellAnyRequest("MediaNotFound", locale));
         }
 
         BaseItem? item = _libraryManager.GetItemById(itemId);
@@ -168,8 +167,7 @@ public class YesIntentHandler : BaseHandler
                 LogMiss("MediaNotFound", missIntent);
             }
 
-            return Task.FromResult(ResponseBuilder.Tell(AppendCapabilityHint(
-                ResponseStrings.Get("MediaNotFound", locale), locale, "MediaNotFound")));
+            return Task.FromResult(MissTellAnyRequest("MediaNotFound", locale));
         }
 
         var (jellyfinUser, userError) = ResolveJellyfinUser(_userManager, session.UserId, locale);
@@ -430,8 +428,7 @@ public class YesIntentHandler : BaseHandler
         // the capability hint with the flag on; these arms speak the same
         // sentence and must match (the append needs no IntentRequest, so the
         // APL-tap shape is preserved).
-        return ResponseBuilder.Tell(AppendCapabilityHint(
-            ResponseStrings.Get("MediaNotFound", locale), locale, "MediaNotFound"));
+        return MissTellAnyRequest("MediaNotFound", locale);
     }
 
     /// <summary>
@@ -465,7 +462,7 @@ public class YesIntentHandler : BaseHandler
         if (item == null)
         {
             Logger.LogWarning("ResumeConfirmation: could not find item {ItemId}", resumeState.ItemId);
-            return Task.FromResult(ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale)));
+            return Task.FromResult(MissTellAnyRequest("MediaNotFound", locale));
         }
 
         string itemId = item.Id.ToString();

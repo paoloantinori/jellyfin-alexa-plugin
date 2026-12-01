@@ -547,7 +547,7 @@ public class LaunchRequestHandler : BaseHandler
             BaseItem? item = _libraryManager.GetItemById(session.NowPlayingQueue[0].Id);
             if (item == null)
             {
-                return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", GetLocale(request)));
+                return MissTellAnyRequest("MediaNotFound", GetLocale(request));
             }
 
             string item_id = item.Id.ToString();

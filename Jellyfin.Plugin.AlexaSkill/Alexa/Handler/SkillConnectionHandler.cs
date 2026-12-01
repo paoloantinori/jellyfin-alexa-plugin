@@ -152,7 +152,7 @@ public class SkillConnectionHandler : BaseHandler
         BaseItem? firstItem = _libraryManager.GetItemById(favoriteItems[0].Id);
         if (firstItem == null)
         {
-            return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale));
+            return MissTellAnyRequest("MediaNotFound", locale);
         }
 
         string itemId = firstItem.Id.ToString();

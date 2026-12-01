@@ -554,11 +554,11 @@ public class YesIntentHandlerTests : PluginTestBase
             CancellationToken.None);
 
         var speech = response.Tells<PlainTextOutputSpeech>();
-        Assert.Contains("could not find", speech.Text, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(
-            Jellyfin.Plugin.AlexaSkill.Alexa.Locale.ResponseStrings.Get("MissCapabilityHint", "en-US"),
-            speech.Text,
-            StringComparison.Ordinal);
+        Assert.Equal(
+            Jellyfin.Plugin.AlexaSkill.Alexa.Locale.ResponseStrings.Get("MediaNotFound", "en-US")
+                + " "
+                + Jellyfin.Plugin.AlexaSkill.Alexa.Locale.ResponseStrings.Get("MissCapabilityHint", "en-US"),
+            speech.Text);
     }
 
     [Fact]

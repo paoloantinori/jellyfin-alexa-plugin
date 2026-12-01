@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Alexa.NET.Request;
 using Alexa.NET.Request.Type;
 using Alexa.NET.Response;
 using Jellyfin.Plugin.AlexaSkill.Alexa;
@@ -260,5 +259,4 @@ public class MissCapabilityHintTests : PluginTestBase
         Assert.DoesNotContain(ResponseStrings.Get("MissCapabilityHint", "en-US"), speech, StringComparison.Ordinal);
         Assert.True(response.Response.ShouldEndSession);
     }
-
 }

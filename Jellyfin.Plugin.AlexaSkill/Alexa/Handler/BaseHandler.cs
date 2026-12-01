@@ -1261,6 +1261,25 @@ public abstract class BaseHandler
     }
 
     /// <summary>
+    /// JF-999: the request-type-agnostic sibling of
+    /// <see cref="MissTell(string, IntentRequest, string, object[])"/> for miss
+    /// tails whose scope holds no IntentRequest (APL-tap arms, resume
+    /// confirmations, launch tails): speaks Get(key) plus the optional
+    /// capability hint, single-sourcing the key exactly like MissTell. The
+    /// per-miss LOG line stays the caller's own responsibility (pattern-match
+    /// the IntentRequest where one exists; some of these sites have none).
+    /// </summary>
+    /// <param name="key">The ResponseStrings key to speak (the denylist key).</param>
+    /// <param name="locale">The request locale.</param>
+    /// <param name="args">The speech format arguments, if any.</param>
+    /// <returns>The miss Tell.</returns>
+    protected SkillResponse MissTellAnyRequest(string key, string locale, params object[] args)
+        => ResponseBuilder.Tell(AppendCapabilityHint(
+            args.Length == 0 ? ResponseStrings.Get(key, locale) : ResponseStrings.Get(key, locale, args),
+            locale,
+            key));
+
+    /// <summary>
     /// Extract the locale from the request, defaulting to en-US if not available.
     /// Public version accessible from pipeline interceptors.
     /// </summary>
@@ -1803,8 +1822,7 @@ public abstract class BaseHandler
 
         // JF-999: the shared request-type-agnostic append (see
         // AppendCapabilityHint) lets this raw JF-994 site carry the hint.
-        return ResponseBuilder.Tell(AppendCapabilityHint(
-            ResponseStrings.Get("NotFoundSongByName", locale, songQuery), locale, "NotFoundSongByName"));
+        return MissTellAnyRequest("NotFoundSongByName", locale, songQuery);
     }
 
     /// <summary>
