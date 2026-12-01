@@ -22,9 +22,8 @@ Catches the failure modes that have caused broken models in the past:
     that locale's Decade slot type in templates/<locale>.yaml, and the
     sentence must keep at least two resolvable citations; a template
     edit renaming or removing a decade otherwise dead-ends the spoken
-    follow-up on device with no server-side signal. Hidden
-    --selftest-decade-guard mode runs the guard against the real tree
-    plus synthetic broken sentences.
+    follow-up on device with no server-side signal. The pure core's
+    broken-case battery lives in tests/scripts/test_decade_guard.py.
 
 WARNING-level checks (never affect the exit code; error-level checks do, and the
 CI validate-models job has been blocking on errors since JF-556):
@@ -96,7 +95,10 @@ from collections.abc import Callable
 import yaml
 from pathlib import Path
 
-from generate_interaction_model import MODELS_DIR  # the one layout owner
+from generate_interaction_model import (  # the one layout owner + its type-value grammar
+    MODELS_DIR,
+    build_type_value,
+)
 from nlu_static.normalize import SLOT_PLACEHOLDER_RE  # the one placeholder regex
 
 FIXTURES_DIR = Path(__file__).resolve().parent.parent / "tests" / "integration" / "fixtures"
@@ -1385,11 +1387,9 @@ def check_template_regen_equality() -> list[str] | None:
         return None
 
     try:
-        import yaml
-
         import generate_interaction_model as generator
     except ImportError as e:
-        print(f"  SKIP: cannot import generate_interaction_model or PyYAML ({e}); regen check not run")
+        print(f"  SKIP: cannot import generate_interaction_model ({e}); regen check not run")
         return None
 
     warnings: list[str] = []
@@ -1402,15 +1402,14 @@ def check_template_regen_equality() -> list[str] | None:
                 f"  [{locale}] has template {template_path.name} but no model_{locale}.json"
             )
             continue
-        with open(template_path) as f:
-            try:
-                config = yaml.safe_load(f)
-            except yaml.YAMLError as e:
-                warnings.append(
-                    f"  [{locale}] template {template_path.name} is not parseable "
-                    f"YAML: {e}"
-                )
-                continue
+        config = _template_config(locale)
+        if config is None:
+            # template_files comes from a glob, so an existing file parsing
+            # to None is an unparseable template; warn, never crash the phase
+            warnings.append(
+                f"  [{locale}] template {template_path.name} is not parseable YAML"
+            )
+            continue
         try:
             model = generator.build_model(config, locale=locale)
             regenerated = generator.serialize_model(model)
@@ -1712,17 +1711,19 @@ def check_play_episode_season_without_episode(all_models: dict[str, dict]) -> li
 # template.
 DECADE_SLOT_TYPE = "Decade"
 DECADE_SUGGESTIONS_KEY = "DecadeSuggestions"
+# Third copy of this path constant in the scripts tree (validate_locales.py:31,
+# validate_question_responses.py:39); a future move of Alexa/Locale updates all three.
 LOCALE_DIR = Path(__file__).resolve().parent.parent / "Jellyfin.Plugin.AlexaSkill" / "Alexa" / "Locale"
 
-# Citation-list separators: locale-neutral punctuation plus the "or"/"and"
-# words the 17 committed sentences actually use (ar أو, hi या, de oder, ...).
-# The CJK ideographic comma is load-bearing: ja-JP lists 60年代、70年代、90年代,
-# and without it the whole sentence stays one segment and the two-citation
-# floor in _decade_citation_errors fails a healthy locale.
+# Citation-list separators: a corpus-derived table, exactly the ones the 17
+# committed DecadeSuggestions sentences use (de ","+oder, en ","+or, es/it
+# ","+o, fr/pt ","+ou, nl ","+of, hi ","+या, ar أو, ja 、; scanned 2026-12-01;
+# ";" "，" " e " " and " " und " " y " " en " " و " are NOT used and are not
+# listed). Extend the table the same day a sentence starts using a new one,
+# or its citation list stays one segment and the two-citation floor in
+# _decade_citation_errors fails the healthy locale.
 DECADE_LIST_SEPARATORS = (
-    ",", ";", "、", "，",
-    " o ", " or ", " e ", " and ", " und ", " oder ", " ou ", " y ",
-    " of ", " en ", " و ", " أو ", " या ",
+    ",", "、", " o ", " or ", " oder ", " ou ", " of ", " या ", " أو ",
 )
 _DECADE_LIST_SEPARATOR_RE = re.compile("|".join(re.escape(s) for s in DECADE_LIST_SEPARATORS))
 # Trailing sentence punctuation (ASCII, CJK, Devanagari danda) never belongs
@@ -1739,68 +1740,106 @@ _DECADE_SEGMENT_TRIM = " .。;；!！?？।"
 _DECADE_ARTICLES = {"the", "die", "los", "les"}
 _DECADE_WORD_RE = re.compile(r"\w+")
 
+# Shared template parse (JF-996 simplify round): Phase 5 (regen equality)
+# and the decade vocabulary read the same templates/<locale>.yaml, so one
+# validator run no longer pays for the same yaml.safe_load twice.
+_TEMPLATE_CONFIG_CACHE: dict[str, dict | None] = {}
 
-def _decade_vocabulary(locale: str) -> tuple[list[str], list[str]] | None:
-    """(all phrases, canonical values) of the locale's Decade slot type.
+
+def _template_config(locale: str) -> dict | None:
+    """The parsed templates/<locale>.yaml, cached per locale.
+
+    ONE parse site shared by Phase 5 and _decade_vocabulary. Returns the
+    parsed document, or None when the template is absent, unreadable, or not
+    parseable YAML; the failure is cached too, so a broken template costs one
+    parse per run, not one per consumer.
+    """
+    if locale not in _TEMPLATE_CONFIG_CACHE:
+        config = None
+        template_path = MODELS_DIR / "templates" / f"{locale}.yaml"
+        if template_path.is_file():
+            try:
+                config = yaml.safe_load(template_path.read_text())
+            except (OSError, yaml.YAMLError):
+                config = None
+        _TEMPLATE_CONFIG_CACHE[locale] = config
+    return _TEMPLATE_CONFIG_CACHE[locale]
+
+
+def _decade_vocabulary(locale: str) -> tuple[list[str], str | None]:
+    """(normalized phrases, failure reason) of the locale's Decade slot type.
 
     Reads the TEMPLATE, the source of truth the committed model JSON
     regenerates from (Phase 5 keeps the two equal), so a vocabulary the
-    generator has not yet serialized is still guarded. Returns None when the
-    template is absent, unparseable, or declares no Decade type; the caller
-    reports which, because every one of those shapes is drift this guard
-    exists to catch. Phrases are values plus synonyms: a follow-up resolves
-    through either.
+    generator has not yet serialized is still guarded. Entries go through
+    the generator's own build_type_value (the ONE grammar owner for template
+    type values); an entry that grammar rejects is skipped, never crashed
+    on, preserving the phase's skip semantics. Phrases are values plus
+    synonyms (a follow-up resolves through either), each normalized here:
+    the ONE normalization point, so every consumer compares shape-only. The
+    reason is None on success, else names the failure (missing template /
+    unparseable YAML / no Decade type); every one of those shapes is drift
+    this guard reports, not skips.
     """
     template_path = MODELS_DIR / "templates" / f"{locale}.yaml"
     if not template_path.is_file():
-        return None
-    try:
-        config = yaml.safe_load(template_path.read_text())
-    except yaml.YAMLError:
-        return None
-    type_def = (config or {}).get("types", {}) if isinstance(config, dict) else {}
+        return [], (
+            f"no template {template_path.name}: the {DECADE_SLOT_TYPE} "
+            "vocabulary cannot be read"
+        )
+    config = _template_config(locale)
+    if config is None:
+        return [], (
+            f"templates/{locale}.yaml is not parseable YAML: the "
+            f"{DECADE_SLOT_TYPE} vocabulary cannot be read"
+        )
+    type_def = config.get("types", {}) if isinstance(config, dict) else {}
     type_def = type_def.get(DECADE_SLOT_TYPE) if isinstance(type_def, dict) else None
     if not isinstance(type_def, dict):
-        return None
-    values: list[str] = []
+        return [], (
+            f"templates/{locale}.yaml declares no '{DECADE_SLOT_TYPE}' slot "
+            "type, so no suggested decade can resolve"
+        )
     phrases: list[str] = []
     for entry in type_def.get("values", []) or []:
-        if isinstance(entry, str):
-            if entry.strip():
-                values.append(entry.strip())
-                phrases.append(entry.strip())
+        try:
+            built = build_type_value(entry)
+        except (TypeError, ValueError):
+            continue  # the generator's grammar rejects it; skip, never crash the phase
+        name_obj = built.get("name")
+        if not isinstance(name_obj, dict):
             continue
-        if not isinstance(entry, dict):
-            continue
-        value = entry.get("value")
+        value = name_obj.get("value")
         if isinstance(value, str) and value.strip():
-            values.append(value.strip())
-            phrases.append(value.strip())
-        for synonym in entry.get("synonyms") or []:
+            phrases.append(_lint_normalize(value))
+        for synonym in name_obj.get("synonyms") or []:
             if isinstance(synonym, str) and synonym.strip():
-                phrases.append(synonym.strip())
-    return phrases, values
+                phrases.append(_lint_normalize(synonym))
+    return phrases, None
 
 
 def _decade_cross_locale_sets(
     vocabularies: dict[str, list[str]],
 ) -> tuple[list[str], set[str]]:
-    """Phrases (normalized) and citation words owned by ANY locale's Decade type.
+    """Phrases and citation words owned by ANY locale's Decade type.
 
     A citation that drifted out of its own locale's vocabulary usually still
     names a decade in some locale's phrasing, and the digit-free shapes (nl
     'jaren zestig') are only catchable at word level, so the citation-look
     test draws on the union, not the local vocabulary. Pure-digit tokens are
     dropped (the contains-a-digit test already covers them exactly).
+    Vocabularies arrive pre-normalized (_decade_vocabulary is the ONE
+    normalization point); both outputs feed boolean membership scans only,
+    so no order is imposed on the phrase list.
     """
-    cross_phrases = sorted(
-        {_lint_normalize(p) for phrases in vocabularies.values() for p in phrases}
+    cross_phrases = list(
+        {p for phrases in vocabularies.values() for p in phrases if p}
     )
     cross_words = {
         token
         for phrases in vocabularies.values()
         for p in phrases
-        for token in _DECADE_WORD_RE.findall(_lint_normalize(p))
+        for token in _DECADE_WORD_RE.findall(p)
         if len(token) >= 3 and token not in _DECADE_ARTICLES and not token.isdigit()
     }
     return cross_phrases, cross_words
@@ -1810,7 +1849,6 @@ def _decade_citation_errors(
     locale: str,
     sentence: str,
     phrases: list[str],
-    values: list[str],
     cross_phrases: list[str],
     cross_words: set[str],
 ) -> list[str]:
@@ -1822,9 +1860,9 @@ def _decade_citation_errors(
     sentence stopped suggesting; (b) no segment that LOOKS like a decade
     citation (carries a digit, a phrase from any locale's Decade type, or a
     decade word from any locale's type) may resolve to nothing, else the
-    spoken follow-up dead-ends on device. Kept free of I/O so the hidden
-    self-test mode can drive synthetic broken sentences through the exact
-    code the validator phase runs.
+    spoken follow-up dead-ends on device. Kept free of I/O: phrases arrive
+    pre-normalized, and the broken-case battery in
+    tests/scripts/test_decade_guard.py drives this exact code the phase runs.
     """
     errors: list[str] = []
     segments = [
@@ -1835,10 +1873,9 @@ def _decade_citation_errors(
         )
         if stripped
     ]
-    normalized_phrases = [_lint_normalize(p) for p in phrases]
     resolvable = 0
     for segment in segments:
-        if any(p and p in segment for p in normalized_phrases):
+        if any(p and p in segment for p in phrases):
             resolvable += 1
             continue
         looks_like_citation = (
@@ -1847,12 +1884,12 @@ def _decade_citation_errors(
             or any(re.search(rf"\b{re.escape(w)}\b", segment) for w in cross_words)
         )
         if looks_like_citation:
-            hint = ", ".join(values[:6]) + ("..." if len(values) > 6 else "")
+            hint = ", ".join(phrases[:6]) + ("..." if len(phrases) > 6 else "")
             errors.append(
                 f"  [{locale}] {DECADE_SUGGESTIONS_KEY} cites '{segment}' but no "
                 f"value or synonym of the {DECADE_SLOT_TYPE} slot type in "
-                f"templates/{locale}.yaml contains it (values: {hint}); the spoken "
-                f"follow-up cannot resolve (JF-996)"
+                f"templates/{locale}.yaml contains it (vocabulary: {hint}); the "
+                f"spoken follow-up cannot resolve (JF-996)"
             )
     if resolvable < 2:
         preview = "; ".join(repr(s) for s in segments[:4]) + ("..." if len(segments) > 4 else "")
@@ -1876,27 +1913,22 @@ def check_decade_suggestions_drift(all_models: dict[str, dict]) -> list[str]:
     suggestion sentence, its Decade type, or its template is exactly the
     drift class this guard was filed for, and a skip would print an
     all-clear over unchecked parity.
+
+    Accepted tension: the citation-look arm is heuristic (separator
+    segmentation plus the cross-locale union), yet the check is ERROR-level,
+    deviating from Phase 5's warning-by-design doctrine, because the warning
+    channel is saturated (315 standing warnings, invisible in review) and
+    the missed class is a silent on-device dead-end with no server-side
+    signal. The escape levers on a false positive are rewording the locale
+    sentence or extending DECADE_LIST_SEPARATORS.
     """
     errors: list[str] = []
     vocabularies: dict[str, list[str]] = {}
-    values_by_locale: dict[str, list[str]] = {}
     for locale in sorted(all_models):
-        template_path = MODELS_DIR / "templates" / f"{locale}.yaml"
-        vocab = _decade_vocabulary(locale)
-        if vocab is None:
-            if not template_path.is_file():
-                errors.append(
-                    f"  [{locale}] no template {template_path.name}: the "
-                    f"{DECADE_SLOT_TYPE} vocabulary cannot be read (JF-996)"
-                )
-            else:
-                errors.append(
-                    f"  [{locale}] templates/{locale}.yaml declares no "
-                    f"'{DECADE_SLOT_TYPE}' slot type, so no suggested decade can "
-                    f"resolve (JF-996)"
-                )
+        phrases, reason = _decade_vocabulary(locale)
+        if reason is not None:
+            errors.append(f"  [{locale}] {reason} (JF-996)")
             continue
-        phrases, values = vocab
         if not phrases:
             errors.append(
                 f"  [{locale}] the '{DECADE_SLOT_TYPE}' slot type in "
@@ -1904,7 +1936,6 @@ def check_decade_suggestions_drift(all_models: dict[str, dict]) -> list[str]:
             )
             continue
         vocabularies[locale] = phrases
-        values_by_locale[locale] = values
 
     cross_phrases, cross_words = _decade_cross_locale_sets(vocabularies)
     for locale in sorted(vocabularies):
@@ -1934,96 +1965,11 @@ def check_decade_suggestions_drift(all_models: dict[str, dict]) -> list[str]:
                 locale,
                 sentence,
                 vocabularies[locale],
-                values_by_locale[locale],
                 cross_phrases,
                 cross_words,
             )
         )
     return errors
-
-
-def _selftest_decade_guard() -> int:
-    """Hidden --selftest-decade-guard mode: the guard against its own
-    regressions (JF-996).
-
-    The validator's checks have no unit-test harness, so this mode runs the
-    FULL real path (template vocabularies, locale JSON sentences, the pure
-    core) over the committed 17 and requires it clean, then drives synthetic
-    broken sentences through the same core and requires each to error with
-    the expected shape. A segmentation or matching regression fails here
-    loudly instead of passing silently on a tree that happens to be healthy.
-    Exits 0 only when the real set is clean AND every broken case fires.
-    """
-    print("DecadeSuggestions drift guard self-test (JF-996):")
-    template_files = sorted((MODELS_DIR / "templates").glob("*.yaml"))
-    if not template_files:
-        print("  FAIL: no templates found in", MODELS_DIR / "templates")
-        return 1
-    locales = [p.stem for p in template_files]
-    failures = 0
-
-    real_errors = check_decade_suggestions_drift({locale: {} for locale in locales})
-    if real_errors:
-        failures += 1
-        for e in real_errors:
-            print(f"  FAIL (real tree must be clean): {e.strip()}")
-    else:
-        print(f"  real tree: clean over {len(locales)} locales")
-
-    real_vocabularies: dict[str, list[str]] = {}
-    for locale in locales:
-        vocab = _decade_vocabulary(locale)
-        if vocab is None or not vocab[0]:
-            print(f"  FAIL: real vocabulary for {locale} unavailable")
-            return 1
-        real_vocabularies[locale] = vocab[0]
-    cross_phrases, cross_words = _decade_cross_locale_sets(real_vocabularies)
-    nl_phrases, nl_values = _decade_vocabulary("nl-NL") or ([], [])
-    en_phrases, en_values = _decade_vocabulary("en-US") or ([], [])
-
-    broken_cases: list[tuple[str, str, str, list[str], list[str], str]] = [
-        (
-            "cited decade absent from the vocabulary (spelled out; the nl-NL review class)",
-            "nl-NL",
-            "Je kunt ook de jaren zestig, de jaren 70 of de jaren 90 vragen.",
-            nl_phrases,
-            nl_values,
-            "cannot resolve",
-        ),
-        (
-            "cited decade absent from the vocabulary (digit shape)",
-            "en-US",
-            "You can also ask for the 40s, the sixties, or the nineties.",
-            en_phrases,
-            en_values,
-            "cannot resolve",
-        ),
-        (
-            "sentence stopped suggesting (fewer than two resolvable citations)",
-            "en-US",
-            "You can also ask for other decades.",
-            en_phrases,
-            en_values,
-            "stopped suggesting",
-        ),
-    ]
-    for description, locale, sentence, phrases, values, marker in broken_cases:
-        case_errors = _decade_citation_errors(
-            locale, sentence, phrases, values, cross_phrases, cross_words
-        )
-        if any(marker in e for e in case_errors):
-            print(f"  broken case caught ({description}): {case_errors[0].strip()}")
-        else:
-            failures += 1
-            print(
-                f"  FAIL: broken case NOT caught ({description}); errors={case_errors}"
-            )
-
-    if failures:
-        print(f"SELF-TEST FAIL: {failures} failure(s)")
-        return 1
-    print("SELF-TEST PASS: real tree clean, all broken cases caught")
-    return 0
 
 
 def print_phase_warnings(warnings: list[str], all_clear: str) -> None:
@@ -2066,8 +2012,6 @@ def run_warning_phase(
 
 
 def main() -> int:
-    if "--selftest-decade-guard" in sys.argv[1:]:
-        return _selftest_decade_guard()
     verbose = "--verbose" in sys.argv[1:]
     model_files = sorted(MODELS_DIR.glob("model_*.json"))
     if not model_files:
