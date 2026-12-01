@@ -1402,12 +1402,13 @@ def check_template_regen_equality() -> list[str] | None:
                 f"  [{locale}] has template {template_path.name} but no model_{locale}.json"
             )
             continue
-        config = _template_config(locale)
+        config, reason = _template_config(locale)
         if config is None:
-            # template_files comes from a glob, so an existing file parsing
-            # to None is an unparseable template; warn, never crash the phase
+            # template_files comes from a glob, so the file exists; a None
+            # config is an unreadable, unparseable, or empty template; warn
+            # with the loader's detail, never crash the phase
             warnings.append(
-                f"  [{locale}] template {template_path.name} is not parseable YAML"
+                f"  [{locale}] template {template_path.name} is {reason}"
             )
             continue
         try:
@@ -1593,6 +1594,46 @@ def lint_voice_commands_rows(
 # sibling). Marker tokens per language prefix, matched case-insensitively inside
 # a sample; triage gaps as JF-551-class extensions or accepted.
 
+# Shared template parse (JF-996 simplify round; review round widened it):
+# Phase 5 (regen equality), _decade_vocabulary, and _it_markers read the same
+# templates/<locale>.yaml, so one validator run pays each yaml.safe_load once.
+# Lives above _it_markers because WRAPPER_MARKERS calls it at import time,
+# before the decade section below executes.
+_TEMPLATE_CONFIG_CACHE: dict[str, tuple[dict | None, str | None]] = {}
+
+
+def _template_config(locale: str) -> tuple[dict | None, str | None]:
+    """(parsed templates/<locale>.yaml, failure reason), cached per locale.
+
+    ONE parse site shared by Phase 5, _decade_vocabulary, and _it_markers.
+    Returns the parsed document and None on success, or None and a reason
+    ("unreadable: <errno text>", "unparseable YAML: <parser message with
+    line info>", "no template file", "empty YAML document"); the PAIR is
+    cached too, so a broken template costs one parse per run, not one per
+    consumer, and every consumer quotes the same detail instead of guessing
+    a blanket "not parseable".
+    """
+    if locale not in _TEMPLATE_CONFIG_CACHE:
+        config: dict | None = None
+        reason: str | None = None
+        template_path = MODELS_DIR / "templates" / f"{locale}.yaml"
+        if not template_path.is_file():
+            reason = "no template file"
+        else:
+            try:
+                config = yaml.safe_load(template_path.read_text())
+            except OSError as e:
+                config, reason = None, f"unreadable: {e}"
+            except yaml.YAMLError as e:
+                # one line: MarkedYAMLError carries its line/column in a
+                # multi-line message
+                config, reason = None, "unparseable YAML: " + " ".join(str(e).split())
+            if config is None and reason is None:
+                reason = "empty YAML document"
+        _TEMPLATE_CONFIG_CACHE[locale] = (config, reason)
+    return _TEMPLATE_CONFIG_CACHE[locale]
+
+
 def _it_markers() -> list[str]:
     """JF-615: the it bare-infinitive markers DERIVED from the template's own
     vocabulary.infinitive list (entry minus the 'Di ' prefix, lowercased,
@@ -1603,14 +1644,20 @@ def _it_markers() -> list[str]:
     truncations), plus the two live-probed exceptions the vocabulary cannot
     express: 'aggiungere ' (the trainer does NOT generalize aggiungi->
     aggiungere, live FallbackIntent 2026-09-22; the twin is load-bearing) and
-    'leggere ' (JF-551's PlayBook family, not in the core verb vocabulary)."""
+    'leggere ' (JF-551's PlayBook family, not in the core verb vocabulary).
+    Reads the template through _template_config (the shared cached parse),
+    never its own yaml.safe_load."""
     di_stems = ["di riprodu", "di suona", "di metti", "di ascolta", "di pleia", "di fammi"]
+    fallback = di_stems + ["riprodurre ", "suonare ", "mettere ", "ascoltare ",
+                           "aggiungere ", "leggere "]
+    config, reason = _template_config("it-IT")
+    if config is None:
+        print(f"  WARNING: could not derive it markers from template ({reason}); "
+              "falling back to the hand list")
+        return fallback
     derived: list[str] = []
-    template = MODELS_DIR / "templates" / "it-IT.yaml"
     try:
-        with open(template) as f:
-            vocab = (yaml.safe_load(f) or {}).get("vocabulary") or {}
-        for entry in vocab.get("infinitive") or []:
+        for entry in (config.get("vocabulary") or {}).get("infinitive") or []:
             bare = entry.strip()
             if bare.lower().startswith("di "):
                 bare = bare[3:]
@@ -1620,8 +1667,7 @@ def _it_markers() -> list[str]:
     except Exception as e:  # noqa: BLE001 - degrade loudly, never block the check
         print(f"  WARNING: could not derive it markers from template ({e}); "
               "falling back to the hand list")
-        return di_stems + ["riprodurre ", "suonare ", "mettere ", "ascoltare ",
-                           "aggiungere ", "leggere "]
+        return fallback
     return di_stems + derived + ["aggiungere ", "leggere "]
 
 
@@ -1740,34 +1786,89 @@ _DECADE_SEGMENT_TRIM = " .。;；!！?？।"
 _DECADE_ARTICLES = {"the", "die", "los", "les"}
 _DECADE_WORD_RE = re.compile(r"\w+")
 
-# Shared template parse (JF-996 simplify round): Phase 5 (regen equality)
-# and the decade vocabulary read the same templates/<locale>.yaml, so one
-# validator run no longer pays for the same yaml.safe_load twice.
-_TEMPLATE_CONFIG_CACHE: dict[str, dict | None] = {}
+# Boundary-anchored phrase matching (review round): a vocabulary phrase must
+# sit on token boundaries to count, so "50s" no longer matches inside
+# "2050s" and "soixante" no longer matches inside "soixante-neuf" (hyphen
+# and apostrophe are continuation characters on BOTH sides). CJK characters
+# are word characters that do NOT continue a phrase: Japanese writes without
+# spaces, so "90年代" inside "90年代などを..." is still the nineties citation,
+# and demanding a non-word neighbor there would break the healthy ja-JP
+# sentence (verified over all 17 committed sentences).
+_CJK_NEIGHBOR = "぀-ヿ㐀-䶿一-鿿豈-﫿"
+_DECADE_PHRASE_RE_CACHE: dict[str, "re.Pattern[str]"] = {}
 
 
-def _template_config(locale: str) -> dict | None:
-    """The parsed templates/<locale>.yaml, cached per locale.
+def _decade_phrase_pattern(phrase: str) -> "re.Pattern[str]":
+    """The boundary-anchored, case-insensitive matcher for one phrase.
 
-    ONE parse site shared by Phase 5 and _decade_vocabulary. Returns the
-    parsed document, or None when the template is absent, unreadable, or not
-    parseable YAML; the failure is cached too, so a broken template costs one
-    parse per run, not one per consumer.
+    ONE compile point: patterns are cached per phrase, so a vocabulary's
+    matchers are built once and reused across every segment, every locale,
+    and the hint table below.
     """
-    if locale not in _TEMPLATE_CONFIG_CACHE:
-        config = None
-        template_path = MODELS_DIR / "templates" / f"{locale}.yaml"
-        if template_path.is_file():
-            try:
-                config = yaml.safe_load(template_path.read_text())
-            except (OSError, yaml.YAMLError):
-                config = None
-        _TEMPLATE_CONFIG_CACHE[locale] = config
-    return _TEMPLATE_CONFIG_CACHE[locale]
+    pattern = _DECADE_PHRASE_RE_CACHE.get(phrase)
+    if pattern is None:
+        pattern = re.compile(
+            r"(?:(?<=[" + _CJK_NEIGHBOR + r"])|(?<![\w'-]))"
+            + re.escape(phrase)
+            + r"(?:(?=[" + _CJK_NEIGHBOR + r"])|(?![\w'-]))",
+            re.IGNORECASE,
+        )
+        _DECADE_PHRASE_RE_CACHE[phrase] = pattern
+    return pattern
+
+# Per-language decade words 20s-90s (review round): the citation-look arm's
+# digit/phrase/word signals give "forties" and "quarante" nothing to fire on,
+# because no shipped Decade type owns a 20s/30s/40s entry. Entries marked
+# vocabulary-derived below were verified by extraction over templates/*.yaml
+# (whole phrases or tokens of them); the rest are the language's standard
+# decade words, whose provenance the JF-996 review report records per
+# language. A locale whose language has no entry (ja: decade citations are
+# numeral+年代 compounds the digit arm already covers; kanji-numeral shapes
+# are a documented residual) simply has no hint arm.
+_DECADE_WORD_HINTS: dict[str, frozenset[str]] = {
+    # fifties..nineties vocabulary-derived (en synonyms); twenties is a token
+    # of the 2020s "twenty twenties"; thirties/forties standard English.
+    "en": frozenset({"twenties", "thirties", "forties", "fifties", "sixties",
+                     "seventies", "eighties", "nineties"}),
+    # cinquanta..novanta vocabulary-derived (it values); venti is a token of
+    # the 2020s "anni venti"; trenta/quaranta standard Italian.
+    "it": frozenset({"venti", "trenta", "quaranta", "cinquanta", "sessanta",
+                     "settanta", "ottanta", "novanta"}),
+    # cinquante..quatre-vingt-dix vocabulary-derived (fr values); vingt is a
+    # token of "deux mille vingt"; trente/quarante standard French.
+    "fr": frozenset({"vingt", "trente", "quarante", "cinquante", "soixante",
+                     "soixante-dix", "quatre-vingts", "quatre-vingt-dix"}),
+    # cincuenta..noventa vocabulary-derived (es values); veinte is a token of
+    # "dos mil veinte"; treinta/cuarenta standard Spanish.
+    "es": frozenset({"veinte", "treinta", "cuarenta", "cincuenta", "sesenta",
+                     "setenta", "ochenta", "noventa"}),
+    # sessenta..noventa vocabulary-derived (pt synonyms); vinte is a token of
+    # "dois mil e vinte"; trinta/quarenta/cinquenta standard Portuguese (the
+    # shipped 50s form is the nonstandard "cinquententa").
+    "pt": frozenset({"vinte", "trinta", "quarenta", "cinquenta", "sessenta",
+                     "setenta", "oitenta", "noventa"}),
+    # fünfziger..neunziger and zwanziger vocabulary-derived (de synonyms,
+    # zwanziger shipped on the 2020s); dreißiger/vierziger standard German.
+    "de": frozenset({"zwanziger", "dreißiger", "vierziger", "fünfziger",
+                     "sechziger", "siebziger", "achtziger", "neunziger"}),
+    # vijftig..negentig vocabulary-derived (inside the "-er jaren" synonyms),
+    # twintig inside the shipped "twintigers"; dertig/veertig standard Dutch.
+    "nl": frozenset({"twintig", "dertig", "veertig", "vijftig", "zestig",
+                     "zeventig", "tachtig", "negentig"}),
+    # पचास..नब्बे vocabulary-derived (inside the "दशक" phrases); बीस a token
+    # of "दो हज़ार बीस"; तीस/चालीस standard Hindi numerals.
+    "hi": frozenset({"बीस", "तीस", "चालीस", "पचास", "साठ", "सत्तर", "अस्सी", "नब्बे"}),
+    # الخمسينيات..التسعينيات and العشرينيات vocabulary-derived (ar values;
+    # العشرينيات is shipped as the 2010s value, العشرينات as the 2020s);
+    # الثلاثينيات/الأربعينيات standard Arabic decade pattern.
+    "ar": frozenset({"العشرينيات", "الثلاثينيات", "الأربعينيات", "الخمسينيات",
+                     "الستينيات", "السبعينيات", "الثمانينيات", "التسعينيات"}),
+}
 
 
-def _decade_vocabulary(locale: str) -> tuple[list[str], str | None]:
-    """(normalized phrases, failure reason) of the locale's Decade slot type.
+def _decade_vocabulary(locale: str) -> tuple[list[str], str | None, list[str]]:
+    """(normalized phrases, failure reason, malformed-entry errors) of the
+    locale's Decade slot type.
 
     Reads the TEMPLATE, the source of truth the committed model JSON
     regenerates from (Phase 5 keeps the two equal), so a vocabulary the
@@ -1778,29 +1879,34 @@ def _decade_vocabulary(locale: str) -> tuple[list[str], str | None]:
     synonyms (a follow-up resolves through either), each normalized here:
     the ONE normalization point, so every consumer compares shape-only. The
     reason is None on success, else names the failure (missing template /
-    unparseable YAML / no Decade type); every one of those shapes is drift
-    this guard reports, not skips.
+    unreadable or unparseable YAML, quoting the shared loader's detail /
+    no Decade type); every one of those shapes is drift this guard reports,
+    not skips. A non-list synonyms (build_type_value passes a scalar through
+    verbatim) lands in malformed instead of being iterated character by
+    character: the neutered shape once turned one broken entry into a wall
+    of single-letter phrases that anchor-matched almost anything.
     """
     template_path = MODELS_DIR / "templates" / f"{locale}.yaml"
     if not template_path.is_file():
         return [], (
             f"no template {template_path.name}: the {DECADE_SLOT_TYPE} "
             "vocabulary cannot be read"
-        )
-    config = _template_config(locale)
+        ), []
+    config, loader_reason = _template_config(locale)
     if config is None:
         return [], (
-            f"templates/{locale}.yaml is not parseable YAML: the "
+            f"templates/{locale}.yaml is {loader_reason}: the "
             f"{DECADE_SLOT_TYPE} vocabulary cannot be read"
-        )
+        ), []
     type_def = config.get("types", {}) if isinstance(config, dict) else {}
     type_def = type_def.get(DECADE_SLOT_TYPE) if isinstance(type_def, dict) else None
     if not isinstance(type_def, dict):
         return [], (
             f"templates/{locale}.yaml declares no '{DECADE_SLOT_TYPE}' slot "
             "type, so no suggested decade can resolve"
-        )
+        ), []
     phrases: list[str] = []
+    malformed: list[str] = []
     for entry in type_def.get("values", []) or []:
         try:
             built = build_type_value(entry)
@@ -1812,10 +1918,21 @@ def _decade_vocabulary(locale: str) -> tuple[list[str], str | None]:
         value = name_obj.get("value")
         if isinstance(value, str) and value.strip():
             phrases.append(_lint_normalize(value))
-        for synonym in name_obj.get("synonyms") or []:
+        synonyms = name_obj.get("synonyms")
+        if synonyms is None:
+            continue
+        if not isinstance(synonyms, list):
+            malformed.append(
+                f"the '{DECADE_SLOT_TYPE}' entry '{value}' carries a malformed "
+                f"synonyms ({type(synonyms).__name__}: {synonyms!r:.60}), not a "
+                "list; those synonyms are dropped from the guard instead of "
+                "being iterated as characters"
+            )
+            continue
+        for synonym in synonyms:
             if isinstance(synonym, str) and synonym.strip():
                 phrases.append(_lint_normalize(synonym))
-    return phrases, None
+    return phrases, None, malformed
 
 
 def _decade_cross_locale_sets(
@@ -1856,11 +1973,16 @@ def _decade_citation_errors(
 
     Segments the sentence's citation list, then enforces both halves of the
     handler contract: (a) at least two segments must each contain a local
-    vocabulary phrase verbatim (case-insensitive substring), else the
-    sentence stopped suggesting; (b) no segment that LOOKS like a decade
-    citation (carries a digit, a phrase from any locale's Decade type, or a
-    decade word from any locale's type) may resolve to nothing, else the
-    spoken follow-up dead-ends on device. Kept free of I/O: phrases arrive
+    vocabulary phrase on token boundaries (boundary-anchored, case
+    insensitive, so "50s" inside "2050s" and "soixante" inside
+    "soixante-neuf" do not count), else the sentence stopped suggesting;
+    (b) no segment that LOOKS like a decade citation may resolve to nothing,
+    else the spoken follow-up dead-ends on device. Citation-look draws on
+    four signals: a digit, a phrase from any locale's Decade type, a decade
+    word from any locale's type, or a decade word from the locale language's
+    _DECADE_WORD_HINTS entry (the "forties"/"quarante" class no shipped
+    vocabulary owns); a decade word outside those four sets is the check's
+    documented residual bound. Kept free of I/O: phrases arrive
     pre-normalized, and the broken-case battery in
     tests/scripts/test_decade_guard.py drives this exact code the phase runs.
     """
@@ -1873,15 +1995,21 @@ def _decade_citation_errors(
         )
         if stripped
     ]
+    local_patterns = [_decade_phrase_pattern(p) for p in phrases if p]
+    hint_patterns = [
+        _decade_phrase_pattern(w)
+        for w in _DECADE_WORD_HINTS.get(locale.split("-")[0], frozenset())
+    ]
     resolvable = 0
     for segment in segments:
-        if any(p and p in segment for p in phrases):
+        if any(pat.search(segment) for pat in local_patterns):
             resolvable += 1
             continue
         looks_like_citation = (
             any(ch.isdigit() for ch in segment)
             or any(p in segment for p in cross_phrases)
             or any(re.search(rf"\b{re.escape(w)}\b", segment) for w in cross_words)
+            or any(pat.search(segment) for pat in hint_patterns)
         )
         if looks_like_citation:
             hint = ", ".join(phrases[:6]) + ("..." if len(phrases) > 6 else "")
@@ -1919,16 +2047,20 @@ def check_decade_suggestions_drift(all_models: dict[str, dict]) -> list[str]:
     deviating from Phase 5's warning-by-design doctrine, because the warning
     channel is saturated (315 standing warnings, invisible in review) and
     the missed class is a silent on-device dead-end with no server-side
-    signal. The escape levers on a false positive are rewording the locale
-    sentence or extending DECADE_LIST_SEPARATORS.
+    signal. The contract covers digit-bearing citations, cross-locale
+    phrases, cross-words, and the languages in _DECADE_WORD_HINTS; a decade
+    word outside those four sets (e.g. a kanji-numeral ja citation) is the
+    documented residual bound. The escape levers on a false positive are
+    rewording the locale sentence or extending DECADE_LIST_SEPARATORS.
     """
     errors: list[str] = []
     vocabularies: dict[str, list[str]] = {}
     for locale in sorted(all_models):
-        phrases, reason = _decade_vocabulary(locale)
+        phrases, reason, malformed = _decade_vocabulary(locale)
         if reason is not None:
             errors.append(f"  [{locale}] {reason} (JF-996)")
             continue
+        errors.extend(f"  [{locale}] {m} (JF-996)" for m in malformed)
         if not phrases:
             errors.append(
                 f"  [{locale}] the '{DECADE_SLOT_TYPE}' slot type in "
