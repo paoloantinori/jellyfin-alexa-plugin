@@ -41,9 +41,18 @@ public sealed record GenreVocabulary(
     /// twice), keeping the first occurrence of each name.
     /// </summary>
     /// <returns>The joined names, or null when nothing survives the filters.</returns>
-    public string? SuggestNames()
+    public string? SuggestNames() => SuggestNames(Candidates);
+
+    /// <summary>
+    /// The static form of the picker for callers that hold a scoped candidate
+    /// list without a vocabulary record (the JF-997 index read): the pick has
+    /// this ONE definition either way.
+    /// </summary>
+    /// <param name="candidates">The candidate items to pick from.</param>
+    /// <returns>The joined names, or null when nothing survives the filters.</returns>
+    public static string? SuggestNames(IReadOnlyList<BaseItem> candidates)
     {
-        List<string> picked = Candidates
+        List<string> picked = candidates
             .Select(c => c.Name)
             .Where(n => !string.IsNullOrWhiteSpace(n) && n.Length <= MaxSuggestionNameLength)
             .GroupBy(n => n, StringComparer.OrdinalIgnoreCase)

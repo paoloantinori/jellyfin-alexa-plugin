@@ -1,4 +1,3 @@
-#nullable enable
 using System;
 
 namespace Jellyfin.Plugin.AlexaSkill.Alexa;
@@ -29,7 +28,7 @@ public interface IGenreVocabularyIndex
 
     /// <summary>
     /// The constructive-miss suggestion for one request scope: up to three genre
-    /// names picked by <see cref="Cache.GenreVocabulary.SuggestNames"/> over the
+    /// names picked by the SuggestNames picker on <see cref="Cache.GenreVocabulary"/> over the
     /// candidates visible in <paramref name="topParentIds"/> (null or empty:
     /// every indexed genre). Memory-only. Throws
     /// <see cref="Exceptions.SkillWarmingUpException"/> while the index is

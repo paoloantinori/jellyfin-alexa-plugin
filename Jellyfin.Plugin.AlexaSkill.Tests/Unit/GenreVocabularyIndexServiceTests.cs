@@ -39,18 +39,7 @@ public class GenreVocabularyIndexServiceTests : PluginTestBase
     }
 
     private GenreVocabularyIndexService CreateService(List<BaseItem>? genres = null)
-    {
-        _libraryManagerMock
-            .Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Returns(genres ?? new List<BaseItem>());
-
-        // Default: GetItemById returns null (no parent resolution)
-        _libraryManagerMock
-            .Setup(l => l.GetItemById(It.IsAny<Guid>()))
-            .Returns((Guid id) => null as BaseItem);
-
-        return new GenreVocabularyIndexService(_libraryManagerMock.Object, _logger);
-    }
+        => IndexServiceTestSetup.Create(_libraryManagerMock, lm => new GenreVocabularyIndexService(lm, _logger), genres);
 
     /// <summary>
     /// Service over a controllable load function, with a fast retry interval so
@@ -58,19 +47,11 @@ public class GenreVocabularyIndexServiceTests : PluginTestBase
     /// CreateServiceWithLoad shape).
     /// </summary>
     private GenreVocabularyIndexService CreateServiceWithLoad(Func<List<BaseItem>> load, TimeSpan? retryInterval = null)
-    {
-        _libraryManagerMock
-            .Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Returns(() => load());
-
-        _libraryManagerMock
-            .Setup(l => l.GetItemById(It.IsAny<Guid>()))
-            .Returns((Guid id) => null as BaseItem);
-
-        var service = new GenreVocabularyIndexService(_libraryManagerMock.Object, _logger);
-        service.FailedLoadRetryInterval = retryInterval ?? TimeSpan.FromMilliseconds(50);
-        return service;
-    }
+        => IndexServiceTestSetup.CreateWithLoad(
+            _libraryManagerMock,
+            lm => new GenreVocabularyIndexService(lm, _logger),
+            load,
+            s => s.FailedLoadRetryInterval = retryInterval ?? TimeSpan.FromMilliseconds(50));
 
     [Fact]
     public async Task StartAsync_LoadsGenreVocabulary_AndSuggestsShortestNames()

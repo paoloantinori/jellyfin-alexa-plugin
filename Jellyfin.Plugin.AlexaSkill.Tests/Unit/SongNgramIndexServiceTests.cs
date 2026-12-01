@@ -56,19 +56,11 @@ public class SongNgramIndexServiceTests : PluginTestBase
     /// interval so the recovery tests run in milliseconds.
     /// </summary>
     private SongNgramIndexService CreateServiceWithLoad(Func<List<BaseItem>> load, TimeSpan? retryInterval = null)
-    {
-        _libraryManagerMock
-            .Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Returns(() => load());
-
-        _libraryManagerMock
-            .Setup(l => l.GetItemById(It.IsAny<Guid>()))
-            .Returns((Guid id) => null as BaseItem);
-
-        var service = new SongNgramIndexService(_libraryManagerMock.Object, _logger);
-        service.FailedLoadRetryInterval = retryInterval ?? TimeSpan.FromMilliseconds(50);
-        return service;
-    }
+        => IndexServiceTestSetup.CreateWithLoad(
+            _libraryManagerMock,
+            lm => new SongNgramIndexService(lm, _logger),
+            load,
+            s => s.FailedLoadRetryInterval = retryInterval ?? TimeSpan.FromMilliseconds(50));
 
     // --- JF-419.3: failed-load self-recovery (mirrors ArtistIndexServiceTests) ---
 

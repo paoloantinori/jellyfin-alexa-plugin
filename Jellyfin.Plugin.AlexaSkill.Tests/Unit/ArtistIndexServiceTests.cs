@@ -29,18 +29,7 @@ public class ArtistIndexServiceTests : PluginTestBase
     }
 
     private ArtistIndexService CreateService(List<BaseItem>? artists = null)
-    {
-        _libraryManagerMock
-            .Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Returns(artists ?? new List<BaseItem>());
-
-        // Default: GetItemById returns null (no parent resolution)
-        _libraryManagerMock
-            .Setup(l => l.GetItemById(It.IsAny<Guid>()))
-            .Returns((Guid id) => null as BaseItem);
-
-        return new ArtistIndexService(_libraryManagerMock.Object, _logger);
-    }
+        => IndexServiceTestSetup.Create(_libraryManagerMock, lm => new ArtistIndexService(lm, _logger), artists);
 
     [Fact]
     public async Task StartAsync_LoadsArtists()

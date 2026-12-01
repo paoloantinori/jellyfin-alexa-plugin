@@ -51,6 +51,8 @@ internal static class IndexWarmingGate
     /// gate rides on this index).
     /// </summary>
     /// <param name="genreIndex">The genre vocabulary index (null in test/minimal setups: no gate; disabled: degrade, no gate).</param>
+    // Hoist trigger: a FOURTH index overload here is the point to generalize
+    // the family into one generic EnsureReady over a common readiness shape.
     public static void EnsureReady(IGenreVocabularyIndex? genreIndex)
     {
         if (genreIndex != null && !genreIndex.IsReady && !genreIndex.IsDisabled)

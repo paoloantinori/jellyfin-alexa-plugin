@@ -40,15 +40,6 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa;
 /// </summary>
 public class GenreVocabularyIndexService : DebouncedLibraryIndexService<GenreVocabularyIndexSnapshot>, IGenreVocabularyIndex
 {
-    /// <summary>
-    /// The phonetic-code map handed to the scoped <see cref="GenreVocabulary"/> view:
-    /// the suggestion picker never reads codes (they belong to the kana tier's own
-    /// vocabulary path, untouched by this index), so one shared empty instance serves
-    /// every read instead of per-load dead weight.
-    /// </summary>
-    private static readonly IReadOnlyDictionary<Guid, (string Primary, string? Alternate)> NoPhoneticCodes =
-        new Dictionary<Guid, (string Primary, string? Alternate)>();
-
     /// <inheritdoc />
     protected override string IndexName => "genre vocabulary";
 
@@ -91,10 +82,9 @@ public class GenreVocabularyIndexService : DebouncedLibraryIndexService<GenreVoc
         IReadOnlyList<BaseItem> scoped = FilterByLibraryScope(
             snapshot.Candidates, g => g.Id, snapshot.TopParentMap, topParentIds);
 
-        // The picker stays GenreVocabulary.SuggestNames (the JF-997 constraint): the
-        // scoped candidates are wrapped in the record so that one definition keeps
-        // owning the pick.
-        return scoped.Count == 0 ? null : new GenreVocabulary(scoped, NoPhoneticCodes).SuggestNames();
+        // The picker stays GenreVocabulary.SuggestNames (the JF-997 constraint),
+        // its static form over the scoped candidates.
+        return scoped.Count == 0 ? null : Cache.GenreVocabulary.SuggestNames(scoped);
     }
 
     /// <inheritdoc />
