@@ -43,4 +43,19 @@ internal static class IndexWarmingGate
             throw new SkillWarmingUpException("song n-gram");
         }
     }
+
+    /// <summary>
+    /// Throws when the genre vocabulary index exists but is still loading. JF-997:
+    /// the only caller is the genre miss tail's ENRICHMENT-ONLY suggestion read,
+    /// which catches the refusal and degrades to the plain Tell (no Layer-1 handler
+    /// gate rides on this index).
+    /// </summary>
+    /// <param name="genreIndex">The genre vocabulary index (null in test/minimal setups: no gate; disabled: degrade, no gate).</param>
+    public static void EnsureReady(IGenreVocabularyIndex? genreIndex)
+    {
+        if (genreIndex != null && !genreIndex.IsReady && !genreIndex.IsDisabled)
+        {
+            throw new SkillWarmingUpException("genre vocabulary");
+        }
+    }
 }

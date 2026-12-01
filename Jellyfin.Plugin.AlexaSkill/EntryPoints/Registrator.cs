@@ -73,6 +73,12 @@ public class Registrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<ISongNgramIndex>(sp => sp.GetRequiredService<SongNgramIndexService>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<SongNgramIndexService>());
 
+        // In-memory genre vocabulary index (JF-997: the genre miss suggestion's warm
+        // read; also registered as hosted service for startup loading)
+        serviceCollection.AddSingleton<GenreVocabularyIndexService>();
+        serviceCollection.AddSingleton<IGenreVocabularyIndex>(sp => sp.GetRequiredService<GenreVocabularyIndexService>());
+        serviceCollection.AddHostedService(sp => sp.GetRequiredService<GenreVocabularyIndexService>());
+
         // Scheduled tasks (visible in Jellyfin dashboard)
         serviceCollection.AddSingleton<TokenRefreshTask>();
         serviceCollection.AddSingleton<CacheCleanupTask>();

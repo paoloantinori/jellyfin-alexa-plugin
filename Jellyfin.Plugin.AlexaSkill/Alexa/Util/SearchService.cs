@@ -612,9 +612,11 @@ public sealed class SearchService
     /// genre tags are low-cardinality (dozens to low hundreds), so 500 rows covers
     /// every realistic library; a pathological auto-tagging library beyond the cap
     /// resolves to not-found, the tier's no-match outcome. Moved from
-    /// PlayByGenreIntentHandler with the tier (JF-645 item 2).
+    /// PlayByGenreIntentHandler with the tier (JF-645 item 2). JF-997: also the
+    /// load bound of the background-warmed GenreVocabularyIndexService (the same
+    /// vocabulary definition, single-sourced here so the two cannot drift).
     /// </summary>
-    private const int MaxGenreVocabulary = 500;
+    internal const int MaxGenreVocabulary = 500;
 
     /// <summary>
     /// JF-643 kana genre-resolution tier, ONE definition on this collaborator

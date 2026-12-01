@@ -34,6 +34,7 @@ public class PlayByGenreIntentHandler : BaseHandler
     private readonly IArtistIndex? _artistIndex;
     private readonly DeviceQueueManager? _queueManager;
     private readonly Cache.GenreVocabularyCache? _genreVocabularyCache;
+    private readonly IGenreVocabularyIndex? _genreVocabularyIndex;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PlayByGenreIntentHandler"/> class.
@@ -47,6 +48,7 @@ public class PlayByGenreIntentHandler : BaseHandler
     /// <param name="artistIndex">Optional in-memory artist index for fast search.</param>
     /// <param name="queueManager">Optional per-device queue manager for crash recovery.</param>
     /// <param name="genreVocabularyCache">Optional TTL cache for the JF-643 kana genre-resolution tier's vocabulary (JF-645 item 3).</param>
+    /// <param name="genreVocabularyIndex">Optional background-warmed genre vocabulary index for the constructive miss suggestion (JF-997); null keeps the plain Tell.</param>
     public PlayByGenreIntentHandler(
         ISessionManager sessionManager,
         PluginConfiguration config,
@@ -56,7 +58,8 @@ public class PlayByGenreIntentHandler : BaseHandler
         ILoggerFactory loggerFactory,
         IArtistIndex? artistIndex = null,
         DeviceQueueManager? queueManager = null,
-        Cache.GenreVocabularyCache? genreVocabularyCache = null) : base(sessionManager, config, loggerFactory)
+        Cache.GenreVocabularyCache? genreVocabularyCache = null,
+        IGenreVocabularyIndex? genreVocabularyIndex = null) : base(sessionManager, config, loggerFactory)
     {
         _libraryManager = libraryManager;
         _userManager = userManager;
@@ -64,6 +67,7 @@ public class PlayByGenreIntentHandler : BaseHandler
         _artistIndex = artistIndex;
         _queueManager = queueManager;
         _genreVocabularyCache = genreVocabularyCache;
+        _genreVocabularyIndex = genreVocabularyIndex;
     }
 
     /// <inheritdoc/>
@@ -208,7 +212,7 @@ public class PlayByGenreIntentHandler : BaseHandler
 
             LogMiss("NotFoundGenre", intentRequest);
             Guid[]? libraryScope = Util.LibraryFilter.ResolveForUser(user, _libraryManager);
-            return ResponseBuilder.Tell(BuildGenreMissSpeech(locale, genreSlot, TryBuildCachedGenreSuggestions(jellyfinUser!.Id, libraryScope)));
+            return ResponseBuilder.Tell(BuildGenreMissSpeech(locale, genreSlot, TryBuildIndexedGenreSuggestions(libraryScope)));
         }
 
         List<QueueItem> queueItems = new List<QueueItem>();
@@ -229,13 +233,13 @@ public class PlayByGenreIntentHandler : BaseHandler
 
     /// <summary>
     /// JF-994: the genre miss speech, constructively naming up to three
-    /// genres when the request path has in-hand data (the cached genre
-    /// vocabulary; <see cref="TryBuildCachedGenreSuggestions"/>), and the
-    /// unchanged plain Tell otherwise. Appending a second locale sentence
-    /// (GenreSuggestions, taking the joined names as its one format arg)
-    /// keeps the plain NotFoundGenre key untouched for every no-suggestion
-    /// path. The response STAYS a session-ending Tell: no Ask, no session
-    /// state, per the JF-299/JF-387/JF-987 evidence.
+    /// genres when the request path has in-hand data (the background-warmed
+    /// genre vocabulary index; <see cref="TryBuildIndexedGenreSuggestions"/>),
+    /// and the unchanged plain Tell otherwise. Appending a second locale
+    /// sentence (GenreSuggestions, taking the joined names as its one format
+    /// arg) keeps the plain NotFoundGenre key untouched for every
+    /// no-suggestion path. The response STAYS a session-ending Tell: no Ask,
+    /// no session state, per the JF-299/JF-387/JF-987 evidence.
     /// </summary>
     /// <param name="locale">The request locale.</param>
     /// <param name="genreSlot">The user's spoken genre (the plain Tell's arg).</param>
@@ -250,28 +254,35 @@ public class PlayByGenreIntentHandler : BaseHandler
     }
 
     /// <summary>
-    /// JF-994: the in-hand genre suggestions, cache-read ONLY. The miss path
-    /// may not issue a new library query (no request-level clock exists
-    /// against Alexa's ~8s window), so the one legal source is a vocabulary a
-    /// PREVIOUS request already built and cached (the JF-643 kana tier's
-    /// GenreVocabularyCache, 30-minute TTL, shared by all its consumers); on a
-    /// cache miss the answer is null and the caller keeps the plain Tell. The
-    /// library scope arrives as a parameter: the caller resolves it once next
-    /// to the miss tail (the same in-memory top-parent walk this request's
-    /// ApplyLibraryFilter call already performed).
+    /// JF-997: the in-hand genre suggestions, warm-index read ONLY. The miss path
+    /// may not issue a new library query (no request-level clock exists against
+    /// Alexa's ~8s window), so the one legal source is the background-warmed genre
+    /// vocabulary index (a pure in-memory read, available to every household: the
+    /// cache this arm used to read is populated only behind the kana gate, which
+    /// left the suggestion dead for all non-kana households, the JF-997 filing);
+    /// on a null the caller keeps the plain Tell. The read is ENRICHMENT-ONLY:
+    /// the miss already ran its item queries and the artist fallback, so a
+    /// warming index degrades to null here (the MediaInfo precedent) instead of
+    /// refusing the answer, and an absent or disabled index and an empty
+    /// vocabulary degrade the same way.
     /// </summary>
-    /// <param name="jellyfinUserId">The Jellyfin user (cache key).</param>
-    /// <param name="libraryScope">The resolved library scope (cache key).</param>
-    /// <returns>The joined suggestion names, or null when no cached vocabulary exists.</returns>
-    private string? TryBuildCachedGenreSuggestions(Guid jellyfinUserId, Guid[]? libraryScope)
+    /// <param name="libraryScope">The resolved library scope (the index read's per-request filter).</param>
+    /// <returns>The joined suggestion names, or null when nothing is in hand.</returns>
+    private string? TryBuildIndexedGenreSuggestions(Guid[]? libraryScope)
     {
-        if (_genreVocabularyCache == null)
+        if (_genreVocabularyIndex == null)
         {
             return null;
         }
 
-        return _genreVocabularyCache.TryGet(jellyfinUserId, libraryScope, out Cache.GenreVocabulary? vocabulary)
-            ? vocabulary!.SuggestNames()
-            : null;
+        try
+        {
+            return _genreVocabularyIndex.SuggestGenreNames(libraryScope);
+        }
+        catch (Exceptions.SkillWarmingUpException)
+        {
+            Logger.LogDebug("PlayByGenre: skipping genre suggestions during genre vocabulary index warm-up");
+            return null;
+        }
     }
 }
