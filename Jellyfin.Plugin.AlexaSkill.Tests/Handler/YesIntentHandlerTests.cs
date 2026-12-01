@@ -528,6 +528,39 @@ public class YesIntentHandlerTests : PluginTestBase
         Assert.Contains("could not find", speech.Text, StringComparison.OrdinalIgnoreCase);
     }
 
+    // JF-999 consistency pin: with MissCapabilityHints on, the MediaNotFound
+    // arms of this handler carry the same hint the MissTell sites speak for
+    // the same key (the APL-tap shape is preserved: still a plain Tell).
+    [Fact]
+    public async Task HandleAsync_AplTap_ItemNotFound_MediaNotFoundCarriesHintWhenFlagOn()
+    {
+        _config.MissCapabilityHints = true;
+        var songId = Guid.NewGuid();
+
+        _libraryManagerMock
+            .Setup(lm => lm.GetItemById(songId))
+            .Returns((BaseItem?)null);
+
+        var matchInfo = new DisambiguationHelper.MatchInfo { Id = songId.ToString(), Name = "Missing Song" };
+        var attrs = CreateDisambiguationAttrs(new List<DisambiguationHelper.MatchInfo> { matchInfo }, 0, "song");
+
+        var handler = CreateHandler();
+        var response = await handler.HandleAsync(
+            new AplUserEventRequest(),
+            CreateContext(),
+            TestHelpers.CreateTestUser(),
+            CreateSession(),
+            attrs,
+            CancellationToken.None);
+
+        var speech = response.Tells<PlainTextOutputSpeech>();
+        Assert.Contains("could not find", speech.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            Jellyfin.Plugin.AlexaSkill.Alexa.Locale.ResponseStrings.Get("MissCapabilityHint", "en-US"),
+            speech.Text,
+            StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task HandleAsync_AplTap_UnknownMediaType_ReturnsMediaNotFound()
     {

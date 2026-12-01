@@ -49,24 +49,7 @@ public class CrossMediaVideoFallbackTests : PluginTestBase
     private readonly HandlerTestFixture _fx = new();
     private readonly List<InternalItemsQuery> _videoQueries = new();
 
-    private sealed class RecordingPlaySongHandler : PlaySongIntentHandler
-    {
-        public ProgressiveSpeechCapture Progressive { get; } = new();
-
-        public RecordingPlaySongHandler(HandlerTestFixture fx)
-            : base(
-                fx.SessionManager.Object,
-                fx.Config,
-                fx.LibraryManager.Object,
-                fx.UserManager.Object,
-                fx.UserDataManager.Object,
-                fx.LoggerFactory)
-        {
-        }
-
-        protected override Task<bool> SendProgressiveResponse(Context context, Request request, string message)
-            => Progressive.Record(context, request, message);
-    }
+    // RecordingPlaySongHandler is the shared JF-501 seam (RecordingPlaySongHandler.cs).
 
     private static IntentRequest CreateSongIntent(string song, string locale = "en-US")
     {

@@ -261,27 +261,4 @@ public class MissCapabilityHintTests : PluginTestBase
         Assert.True(response.Response.ShouldEndSession);
     }
 
-    /// <summary>
-    /// The JF-501 test seam for the cascade facts (the CrossMediaVideoFallbackTests
-    /// shape): captures the "searching" progressive ping so the miss run never
-    /// touches the Alexa API.
-    /// </summary>
-    private sealed class RecordingPlaySongHandler : PlaySongIntentHandler
-    {
-        public ProgressiveSpeechCapture Progressive { get; } = new();
-
-        public RecordingPlaySongHandler(HandlerTestFixture fx)
-            : base(
-                fx.SessionManager.Object,
-                fx.Config,
-                fx.LibraryManager.Object,
-                fx.UserManager.Object,
-                fx.UserDataManager.Object,
-                fx.LoggerFactory)
-        {
-        }
-
-        protected override Task<bool> SendProgressiveResponse(Context context, Request request, string message)
-            => Progressive.Record(context, request, message);
-    }
 }

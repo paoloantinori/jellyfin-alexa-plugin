@@ -1250,7 +1250,7 @@ public abstract class BaseHandler
     /// <param name="locale">The request locale.</param>
     /// <param name="key">The ResponseStrings key the miss speaks (the denylist key).</param>
     /// <returns>The speech with the hint appended, or the speech unchanged.</returns>
-    private string AppendCapabilityHint(string speech, string locale, string key)
+    protected string AppendCapabilityHint(string speech, string locale, string key)
     {
         if (_config.MissCapabilityHints && !CapabilityHintExcludedKeys.Contains(key))
         {
@@ -1801,11 +1801,8 @@ public abstract class BaseHandler
             LogMiss("NotFoundSongByName", missIntentRequest);
         }
 
-        // JF-999: the shared hint append is request-type-agnostic, so the
-        // highest-frequency content miss carries the capability hint too. The
-        // site stayed raw in JF-994 because MissTell's log line needs the
-        // IntentRequest; the append does not, and the flag-off render stays
-        // byte-identical to the plain Tell.
+        // JF-999: the shared request-type-agnostic append (see
+        // AppendCapabilityHint) lets this raw JF-994 site carry the hint.
         return ResponseBuilder.Tell(AppendCapabilityHint(
             ResponseStrings.Get("NotFoundSongByName", locale, songQuery), locale, "NotFoundSongByName"));
     }

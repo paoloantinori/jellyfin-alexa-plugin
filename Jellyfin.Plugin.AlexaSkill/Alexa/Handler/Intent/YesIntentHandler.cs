@@ -153,7 +153,9 @@ public class YesIntentHandler : BaseHandler
             {
                 LogMiss("MediaNotFound", missIntent);
             }
-            return Task.FromResult(ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale)));
+
+            return Task.FromResult(ResponseBuilder.Tell(AppendCapabilityHint(
+                ResponseStrings.Get("MediaNotFound", locale), locale, "MediaNotFound")));
         }
 
         BaseItem? item = _libraryManager.GetItemById(itemId);
@@ -165,7 +167,9 @@ public class YesIntentHandler : BaseHandler
             {
                 LogMiss("MediaNotFound", missIntent);
             }
-            return Task.FromResult(ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale)));
+
+            return Task.FromResult(ResponseBuilder.Tell(AppendCapabilityHint(
+                ResponseStrings.Get("MediaNotFound", locale), locale, "MediaNotFound")));
         }
 
         var (jellyfinUser, userError) = ResolveJellyfinUser(_userManager, session.UserId, locale);
@@ -422,7 +426,12 @@ public class YesIntentHandler : BaseHandler
             LogMiss("MediaNotFound", missIntent);
         }
 
-        return ResponseBuilder.Tell(ResponseStrings.Get("MediaNotFound", locale));
+        // JF-999 consistency: the MissTell sites that speak MediaNotFound carry
+        // the capability hint with the flag on; these arms speak the same
+        // sentence and must match (the append needs no IntentRequest, so the
+        // APL-tap shape is preserved).
+        return ResponseBuilder.Tell(AppendCapabilityHint(
+            ResponseStrings.Get("MediaNotFound", locale), locale, "MediaNotFound"));
     }
 
     /// <summary>
