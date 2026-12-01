@@ -53,9 +53,14 @@ public sealed record GenreVocabulary(
     /// <returns>The joined names, or null when nothing survives the filters.</returns>
     public static string? SuggestNames(IReadOnlyList<BaseItem> candidates)
     {
+        // Quality gate (live 2026-12-01: the first real probe spoke "A, ---, 254",
+        // tag noise from file metadata; the shortest-first pick needs it now that
+        // the arm is live in every household): a speakable name carries at least
+        // one letter and at least two characters.
         List<string> picked = candidates
-            .Select(c => c.Name)
-            .Where(n => !string.IsNullOrWhiteSpace(n) && n.Length <= MaxSuggestionNameLength)
+            .Select(c => c.Name?.Trim())
+            .Where(n => !string.IsNullOrWhiteSpace(n) && n!.Length >= 2 && n.Length <= MaxSuggestionNameLength && n.Any(char.IsLetter))
+            .Select(n => n!)
             .GroupBy(n => n, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.First())
             .OrderBy(n => n.Length)

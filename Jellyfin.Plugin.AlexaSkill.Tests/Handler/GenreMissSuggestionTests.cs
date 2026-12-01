@@ -255,6 +255,14 @@ public class GenreMissSuggestionTests : PluginTestBase
 
     // AC#5d: nothing survives the filters means no suggestion (null), the
     // caller's plain-Tell arm.
+    // The quality gate (live 2026-12-01: "A", "---", "254" are real tag noise).
+    [Fact]
+    public void SuggestNames_RejectsTagNoise_LetterlessOrSingleChar()
+    {
+        var names = Vocabulary("A", "---", "254", "Jazz", "Rock");
+        Assert.Equal("Jazz, Rock", GenreVocabulary.SuggestNames(names.Candidates));
+    }
+
     [Fact]
     public void SuggestNames_NothingSurvives_ReturnsNull()
     {
