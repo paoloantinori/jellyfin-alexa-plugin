@@ -68,7 +68,7 @@ public class GenreVocabularyIndexServiceTests : PluginTestBase
         await service.StartAsync(CancellationToken.None);
 
         Assert.True(service.IsReady);
-        Assert.Equal("Jazz, Rock, Blues", service.SuggestGenreNames(null));
+        Assert.Equal("Jazz, Rock, Blues", service.SuggestGenreNames());
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class GenreVocabularyIndexServiceTests : PluginTestBase
         await service.StartAsync(CancellationToken.None);
 
         Assert.True(service.IsReady);
-        Assert.Null(service.SuggestGenreNames(null));
+        Assert.Null(service.SuggestGenreNames());
     }
 
     // The kana tier's build contract, mirrored by the index load: Genre and
@@ -100,23 +100,24 @@ public class GenreVocabularyIndexServiceTests : PluginTestBase
         await service.StartAsync(CancellationToken.None);
 
         Assert.Equal(2, service.CurrentSnapshot.Candidates.Count);
-        Assert.Equal("Jazz, Rock", service.SuggestGenreNames(null));
+        Assert.Equal("Jazz, Rock", service.SuggestGenreNames());
     }
 
-    // The per-request scope filter (the data-shape decision): the load is
-    // server-wide, and the read keeps only the genres whose resolved top parent
-    // is in the caller's scope; a null scope passes everything.
+    // The GLOBAL read (the 2026-12-01 code-review decision): genre rows carry
+    // no top parent in Jellyfin's layout (production-verified 359/359), so any
+    // library-scope filter would empty the vocabulary for scoped users; the
+    // read ignores scopes and the retry query enforces access.
     [Fact]
-    public async Task SuggestGenreNames_WithTopParentIds_FiltersToScope()
+    public async Task SuggestGenreNames_IsGlobal_RegardlessOfParentShape()
     {
         var folderId1 = Guid.NewGuid();
         var folderId2 = Guid.NewGuid();
-        var scopedGenre = new MusicGenre { Name = "Jazz", Id = Guid.NewGuid(), ParentId = folderId1 };
-        var otherGenre = new MusicGenre { Name = "Rock", Id = Guid.NewGuid(), ParentId = folderId2 };
+        var parentedGenre = new MusicGenre { Name = "Jazz", Id = Guid.NewGuid(), ParentId = folderId1 };
+        var parentlessGenre = new MusicGenre { Name = "Rock", Id = Guid.NewGuid() };
 
         _libraryManagerMock
             .Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Returns(new List<BaseItem> { scopedGenre, otherGenre });
+            .Returns(new List<BaseItem> { parentedGenre, parentlessGenre });
         _libraryManagerMock
             .Setup(l => l.GetItemById(folderId1))
             .Returns(new Folder { Id = folderId1 });
@@ -127,10 +128,8 @@ public class GenreVocabularyIndexServiceTests : PluginTestBase
         var service = new GenreVocabularyIndexService(_libraryManagerMock.Object, _logger);
         await service.StartAsync(CancellationToken.None);
 
-        Assert.Equal("Jazz", service.SuggestGenreNames(new[] { folderId1 }));
-        Assert.Equal("Rock", service.SuggestGenreNames(new[] { folderId2 }));
-        Assert.Equal("Jazz, Rock", service.SuggestGenreNames(null));
-        Assert.Equal("Jazz, Rock", service.SuggestGenreNames(Array.Empty<Guid>()));
+        // Parented and parentless candidates alike: the picker sees them all.
+        Assert.Equal("Jazz, Rock", service.SuggestGenreNames());
     }
 
     // The Layer-2 choke point: a present-but-cold index THROWS (the one caller
@@ -142,7 +141,7 @@ public class GenreVocabularyIndexServiceTests : PluginTestBase
         var service = CreateService();
         Assert.False(service.IsReady);
 
-        Assert.Throws<SkillWarmingUpException>(() => service.SuggestGenreNames(null));
+        Assert.Throws<SkillWarmingUpException>(() => service.SuggestGenreNames());
     }
 
     // The give-up path: a self-disabled index degrades to null instead of
@@ -159,7 +158,7 @@ public class GenreVocabularyIndexServiceTests : PluginTestBase
                 await WaitUntilAsync(() => service.IsDisabled),
                 "index should disable itself after the failed-load give-up threshold");
             Assert.False(service.IsReady);
-            Assert.Null(service.SuggestGenreNames(null)); // no throw, no suggestion
+            Assert.Null(service.SuggestGenreNames()); // no throw, no suggestion
         }
         finally
         {
@@ -192,7 +191,7 @@ public class GenreVocabularyIndexServiceTests : PluginTestBase
             Assert.True(
                 await WaitUntilAsync(() => service.IsReady),
                 "index should recover via background retry");
-            Assert.Equal("Jazz", service.SuggestGenreNames(null));
+            Assert.Equal("Jazz", service.SuggestGenreNames());
         }
         finally
         {
@@ -217,7 +216,8 @@ public class GenreVocabularyIndexServiceTests : PluginTestBase
 
         Assert.NotNull(seenQuery);
         Assert.Equal(SearchService.MaxGenreVocabulary, seenQuery!.Limit);
-        Assert.Contains(BaseItemKind.Genre, seenQuery.IncludeItemTypes);
+        // MusicGenre ONLY: the audio-side kind (the video-side Genre rows speak tags the audio retry cannot play).
+        Assert.Equal(new[] { BaseItemKind.MusicGenre }, seenQuery.IncludeItemTypes);
         Assert.Contains(BaseItemKind.MusicGenre, seenQuery.IncludeItemTypes);
     }
 
@@ -271,10 +271,10 @@ public class GenreVocabularyIndexServiceTests : PluginTestBase
         var genres = new List<BaseItem> { new MusicGenre { Name = "Jazz", Id = Guid.NewGuid() } };
         var service = CreateService(genres);
         await service.StartAsync(CancellationToken.None);
-        Assert.Equal("Jazz", service.SuggestGenreNames(null));
+        Assert.Equal("Jazz", service.SuggestGenreNames());
 
         genres.Add(new MusicGenre { Name = "Rock", Id = Guid.NewGuid() });
 
-        Assert.Equal("Jazz", service.SuggestGenreNames(null)); // frozen copy, not a view of the loader's list
+        Assert.Equal("Jazz", service.SuggestGenreNames()); // frozen copy, not a view of the loader's list
     }
 }

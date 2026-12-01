@@ -172,7 +172,7 @@ public class GenreMissSuggestionTests : PluginTestBase
         var index = new Mock<IGenreVocabularyIndex>();
         index.SetupGet(i => i.IsReady).Returns(false);
         index.SetupGet(i => i.IsDisabled).Returns(true);
-        index.Setup(i => i.SuggestGenreNames(It.IsAny<Guid[]?>())).Returns((string?)null);
+        index.Setup(i => i.SuggestGenreNames()).Returns((string?)null);
 
         var handler = CreateHandler(index.Object);
         SkillResponse response = await handler.HandleAsync(

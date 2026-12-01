@@ -64,7 +64,7 @@ public class GenreVocabularyIndexService : DebouncedLibraryIndexService<GenreVoc
     }
 
     /// <inheritdoc />
-    public string? SuggestGenreNames(Guid[]? topParentIds)
+    public string? SuggestGenreNames()
     {
         // Layer-2 choke point (see IndexWarmingGate): a present-but-cold index throws
         // so no caller can silently treat warming as "no suggestions". The ONE caller
@@ -77,27 +77,28 @@ public class GenreVocabularyIndexService : DebouncedLibraryIndexService<GenreVoc
             return null;
         }
 
-        // Capture once: the candidates and the parent map must come from the same publish
-        GenreVocabularyIndexSnapshot snapshot = CurrentSnapshot;
-        IReadOnlyList<BaseItem> scoped = FilterByLibraryScope(
-            snapshot.Candidates, g => g.Id, snapshot.TopParentMap, topParentIds);
-
-        // The picker stays GenreVocabulary.SuggestNames (the JF-997 constraint),
-        // its static form over the scoped candidates.
-        return scoped.Count == 0 ? null : Cache.GenreVocabulary.SuggestNames(scoped);
+        // The suggestion is GLOBAL by design (2026-12-01 code-review decision,
+        // production-verified: 359/359 genre rows carry NO TopParentId, so any
+        // library-scope filter would drop every candidate for every user with a
+        // configured scope and kill the feature again, the exact JF-997 class;
+        // the same fail-closed shape exists in the kana tier's TopParentIds
+        // query). The leak is names only: the retry query still enforces the
+        // user's library access.
+        return Cache.GenreVocabulary.SuggestNames(CurrentSnapshot.Candidates);
     }
 
     /// <inheritdoc />
     protected override async Task LoadAsync(CancellationToken cancellationToken)
     {
-        // Same vocabulary definition the kana tier's GetGenreVocabularyAsync loads
-        // (both item kinds, the shared MaxGenreVocabulary bound), minus the
-        // request-scoped User/library filter: this is the server-wide load, and the
-        // per-request scope is applied at read time through the top-parent map.
+        // MusicGenre ONLY (2026-12-01 code-review fix, production-verified: the
+        // audio-side tags are MusicGenre rows and the video-side ones are plain
+        // Genre rows; loading both let the shortest-name picker speak video-only
+        // tags the audio-filtered retry can never play). The shared
+        // MaxGenreVocabulary bound is the kana tier's own.
         var query = new InternalItemsQuery
         {
             Recursive = true,
-            IncludeItemTypes = new[] { BaseItemKind.Genre, BaseItemKind.MusicGenre },
+            IncludeItemTypes = new[] { BaseItemKind.MusicGenre },
             Limit = SearchService.MaxGenreVocabulary,
             // All fields (QueryAllItemsAsync's DtoOptions(true)): the top-parent walk
             // below needs ParentId, which the kana tier's lighter DtoOptions(false)

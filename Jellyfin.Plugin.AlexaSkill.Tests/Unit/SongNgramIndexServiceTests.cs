@@ -38,18 +38,7 @@ public class SongNgramIndexServiceTests : PluginTestBase
     }
 
     private SongNgramIndexService CreateService(List<BaseItem>? songs = null)
-    {
-        _libraryManagerMock
-            .Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Returns(songs ?? new List<BaseItem>());
-
-        // Default: GetItemById returns null (no parent resolution)
-        _libraryManagerMock
-            .Setup(l => l.GetItemById(It.IsAny<Guid>()))
-            .Returns((Guid id) => null as BaseItem);
-
-        return new SongNgramIndexService(_libraryManagerMock.Object, _logger);
-    }
+        => IndexServiceTestSetup.Create(_libraryManagerMock, lm => new SongNgramIndexService(lm, _logger), songs);
 
     /// <summary>
     /// JF-419.3: service over a controllable load function, with a fast retry

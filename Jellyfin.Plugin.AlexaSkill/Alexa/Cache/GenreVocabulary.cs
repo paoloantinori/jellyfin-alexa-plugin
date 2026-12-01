@@ -41,6 +41,7 @@ public sealed record GenreVocabulary(
     /// twice), keeping the first occurrence of each name.
     /// </summary>
     /// <returns>The joined names, or null when nothing survives the filters.</returns>
+    // Test-only surface since JF-997 moved production to the static form (the index read); kept for the kana-tier record shape.
     public string? SuggestNames() => SuggestNames(Candidates);
 
     /// <summary>

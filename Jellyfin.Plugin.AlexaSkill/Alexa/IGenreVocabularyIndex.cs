@@ -27,15 +27,16 @@ public interface IGenreVocabularyIndex
     bool IsDisabled { get; }
 
     /// <summary>
-    /// The constructive-miss suggestion for one request scope: up to three genre
-    /// names picked by the SuggestNames picker on <see cref="Cache.GenreVocabulary"/> over the
-    /// candidates visible in <paramref name="topParentIds"/> (null or empty:
-    /// every indexed genre). Memory-only. Throws
+    /// The constructive-miss suggestion: up to three audio-genre names picked
+    /// by the SuggestNames picker on <see cref="Cache.GenreVocabulary"/> over
+    /// the indexed candidates. GLOBAL by design (genre rows carry no top parent
+    /// in Jellyfin's layout, so a library-scope filter would empty the
+    /// vocabulary for every scoped user; the retry query still enforces
+    /// access). Memory-only. Throws
     /// <see cref="Exceptions.SkillWarmingUpException"/> while the index is
     /// present but still loading, so an enrichment-only caller can degrade
     /// instead of silently reading warming state as "no suggestions".
     /// </summary>
-    /// <param name="topParentIds">Resolved library scope (the LibraryFilter.ResolveForUser id space), or null when unrestricted.</param>
     /// <returns>The joined suggestion names, or null when nothing survives the filters.</returns>
-    string? SuggestGenreNames(Guid[]? topParentIds);
+    string? SuggestGenreNames();
 }

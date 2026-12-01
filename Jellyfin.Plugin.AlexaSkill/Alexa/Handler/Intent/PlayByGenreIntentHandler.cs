@@ -211,8 +211,7 @@ public class PlayByGenreIntentHandler : BaseHandler
             }
 
             LogMiss("NotFoundGenre", intentRequest);
-            Guid[]? libraryScope = Util.LibraryFilter.ResolveForUser(user, _libraryManager);
-            return ResponseBuilder.Tell(BuildGenreMissSpeech(locale, genreSlot, TryBuildIndexedGenreSuggestions(libraryScope)));
+            return ResponseBuilder.Tell(BuildGenreMissSpeech(locale, genreSlot, TryBuildIndexedGenreSuggestions()));
         }
 
         List<QueueItem> queueItems = new List<QueueItem>();
@@ -266,9 +265,8 @@ public class PlayByGenreIntentHandler : BaseHandler
     /// refusing the answer, and an absent or disabled index and an empty
     /// vocabulary degrade the same way.
     /// </summary>
-    /// <param name="libraryScope">The resolved library scope (the index read's per-request filter).</param>
     /// <returns>The joined suggestion names, or null when nothing is in hand.</returns>
-    private string? TryBuildIndexedGenreSuggestions(Guid[]? libraryScope)
+    private string? TryBuildIndexedGenreSuggestions()
     {
         if (_genreVocabularyIndex == null)
         {
@@ -277,7 +275,7 @@ public class PlayByGenreIntentHandler : BaseHandler
 
         try
         {
-            return _genreVocabularyIndex.SuggestGenreNames(libraryScope);
+            return _genreVocabularyIndex.SuggestGenreNames();
         }
         catch (Exceptions.SkillWarmingUpException)
         {
