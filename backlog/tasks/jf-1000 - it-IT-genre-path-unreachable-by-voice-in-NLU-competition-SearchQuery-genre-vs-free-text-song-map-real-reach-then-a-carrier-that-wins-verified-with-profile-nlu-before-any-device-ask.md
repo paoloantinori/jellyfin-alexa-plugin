@@ -1,0 +1,41 @@
+---
+id: JF-1000
+title: >-
+  it-IT genre path unreachable by voice in NLU competition (SearchQuery genre vs
+  free-text song): map real reach, then a carrier that wins, verified with
+  profile-nlu before any device ask
+status: To Do
+assignee: []
+created_date: '2026-12-01 20:29'
+labels:
+  - nlu
+  - search
+  - i18n
+dependencies: []
+references:
+  - JF-997
+  - JF-994
+  - JF-642
+priority: medium
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Filed 2026-12-01 from the JF-997 device-round preparation: the genre constructive-suggestion arm is live and verified (simulator + unit tests), but reaching PlayByGenreIntent BY VOICE on it-IT could not be done with ANY test phrase. profile-nlu evidence (development stage, it-IT): "suonare la musica pippoxyz" -> PlayMoodMusicIntent; "suonare pippoxyz" -> no selection (considered radio/song/mood); "mettere genere pippoxyz" and "suonare genere pippoxyz" -> PlaySongIntent with the free-text song slot eating "genere pippoxyz"; real words too: "suona liscio" -> none, "riprodurre gospel" -> PlaySongIntent, "metti blues" -> PlayArtistSongsIntent, "suona la musica liscio/klasik/disco" -> PlayMoodMusicIntent. Structural cause: the it-IT genre slot is AMAZON.SearchQuery, so the "Suona {genre}" samples compete head-on with PlaySong's free-text song slot, and the genre path only wins where entity resolution already has a strong match (dynamic-entities genre vocabulary at turn 2+, or the catalog-backed shapes in other locales).
+SCOPE: (1) map how PlayByGenre is reached TODAY on it-IT by real usage (the miss-logging now measures it: check the Skill miss log lines for NotFoundGenre over the next days; if real users reach it, capture the phrase shape from the logged slots); (2) determine whether it-IT needs a dedicated genre carrier that beats the competition (e.g. a catalog/dynamic-backed genre type like ja-JP's GenreType, or a noun-carrier verified with profile-nlu BEFORE any device ask; respect the JF-642 deferred decision on genre slot types for the other 16 locales); (3) same-day verification loop: profile-nlu on candidate tails until one selects PlayByGenre with the slot filled, only then a device round. Related: the JF-994 miss logging is the measurement layer; the nlu-debug-protocol gates any model change.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 dotnet build passes with 0 errors
+- [ ] #2 dotnet test passes
+- [ ] #3 No new compiler warnings introduced
+- [ ] #4 Session attributes use proper DTOs not raw ValueTuples for serialization
+- [ ] #5 HttpClient instances are not shared across calls that modify BaseAddress
+- [ ] #6 NLU test fixtures updated if interaction model changed
+- [ ] #7 E2E test added for new intent or handler logic
+- [ ] #8 Locale response strings added to all 17 locales
+- [ ] #9 /simplify passed (no blocking cleanups remaining)
+- [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
+<!-- DOD:END -->
