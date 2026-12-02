@@ -391,7 +391,8 @@ public class YesIntentHandler : BaseHandler
                     user,
                     locale,
                     _queueManager,
-                    action));
+                    action,
+                    action == DisambiguationHelper.ActionEnqueue ? "YesEnqueue" : "YesPlayNext"));
             }
 
             // JF-802 (shape a, gate-only): a BOOK-shaped payload can arrive under

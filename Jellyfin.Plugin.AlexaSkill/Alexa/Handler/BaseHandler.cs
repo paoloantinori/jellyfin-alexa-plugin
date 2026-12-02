@@ -703,16 +703,18 @@ public abstract class BaseHandler
         Entities.User user,
         string locale,
         DeviceQueueManager? queueManager,
-        string action)
+        string action,
+        string logLabel)
     {
-        // JF-1001 simplify: the placement/confirm-key/log-label triple is derived
-        // from the one action axis, so a mismatched combination is unrepresentable.
+        // JF-1001 simplify: the placement/confirm-key triple is derived from the
+        // one action axis, so a mismatched combination is unrepresentable; the
+        // LOG label stays the caller's own (the yes-confirm says YesEnqueue, the
+        // direct intents keep AddToQueue/PlayNext: the log-triage anchors).
         bool enqueue = action == DisambiguationHelper.ActionEnqueue;
         DeviceQueueManager.QueueInsertPlacement placement = enqueue
             ? DeviceQueueManager.QueueInsertPlacement.End
             : DeviceQueueManager.QueueInsertPlacement.AfterCurrent;
         string confirmKey = enqueue ? "AddedToQueue" : "PlayNextConfirmed";
-        string logLabel = enqueue ? "YesEnqueue" : "YesPlayNext";
         // JF-921 review F1: refuse BEFORE any queue or now-playing write (the
         // JF-699 derive-then-commit ordering): a blocked song would otherwise land
         // in both queue stores while the pipeline answers the refusal, leaving

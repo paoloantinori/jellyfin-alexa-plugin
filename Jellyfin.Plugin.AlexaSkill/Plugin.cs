@@ -16,6 +16,7 @@ using Jellyfin.Plugin.AlexaSkill.Diagnostics;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller.Library;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
 using Microsoft.Extensions.DependencyInjection;
@@ -57,6 +58,13 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         logger.LogInformation("AlexaSkill plugin loaded v{Version}", Util.GetVersion());
 
         ResponseStrings.SetLogger(loggerFactory.CreateLogger("Jellyfin.Plugin.AlexaSkill.Alexa.Locale.ResponseStrings"));
+
+        // JF-1001 review: the unrecognized disambig_action warning rides the real
+        // log channel (the static helper owns no logger; the host wires it once).
+        var disambigLogger = loggerFactory.CreateLogger("Jellyfin.Plugin.AlexaSkill.Alexa.Handler.DisambiguationHelper");
+        DisambiguationHelper.OnUnrecognizedAction = value => disambigLogger.LogWarning(
+            "Unrecognized disambig_action '{Value}' in session state, falling back to play (a producer typo would silently misroute confirms)",
+            value);
 
         if (!RequestConverter.RequestConverters.Any(c => c is AplUserEventRequestConverter))
         {

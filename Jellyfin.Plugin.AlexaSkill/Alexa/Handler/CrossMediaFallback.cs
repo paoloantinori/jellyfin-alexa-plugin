@@ -398,8 +398,17 @@ public sealed class CrossMediaFallback
             (DisambiguationHelper.AttrCrossmediaType, notFoundMediaType));
 
         // JF-398: activating a cross-media offer (a disambiguation flavor)
-        // supersedes any other flow's state.
-        ConversationalFlows.MarkOthersInactive(response, ConversationalFlows.DisambiguationKeys);
+        // supersedes any other flow's state. JF-1001 review: the play-compat
+        // rule applies here too (the offer writes no action key, so a stale
+        // enqueue/play_next action from an earlier ask must be superseded).
+        var offerActiveKeys = DisambiguationHelper.ActiveKeysForAction(DisambiguationHelper.ActionPlay)
+            .Concat(new[]
+            {
+                DisambiguationHelper.AttrCrossmediaQuery,
+                DisambiguationHelper.AttrCrossmediaType
+            })
+            .ToArray();
+        ConversationalFlows.MarkOthersInactive(response, offerActiveKeys);
 
         _logger.LogDebug(
             "{LogLabel}: offering {MediaType} '{ItemName}' for not-found query='{Query}' (decline type={Type})",

@@ -263,6 +263,7 @@ public class AddToQueueIntentHandler : BaseHandler
         BaseItem song = songs[0];
         return CompleteConfirmedQueueAdd(
             session, context, song, user, locale, _queueManager,
-            DisambiguationHelper.ActionEnqueue);
+            DisambiguationHelper.ActionEnqueue,
+            "AddToQueue");
     }
 }

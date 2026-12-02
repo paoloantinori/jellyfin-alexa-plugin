@@ -68,6 +68,13 @@ internal static class DisambiguationHelper
     /// </summary>
     internal const string AttrSongSuggestionQuery = "song_suggestion_query";
 
+    /// <summary>
+    /// JF-1001 review: the unrecognized-action warning channel. The static owns no
+    /// logger, so the host wires this once at startup to LogWarning; null means
+    /// silent (tests and any host that never wires it).
+    /// </summary>
+    public static Action<object?>? OnUnrecognizedAction;
+
     public const string MediaTypeSong = "song";
     public const string MediaTypeAlbum = "album";
     public const string MediaTypeArtist = "artist";
@@ -188,7 +195,7 @@ internal static class DisambiguationHelper
                 .ToList();
 
             var directive = AplHelper.BuildCarouselDirective(
-                ResponseStrings.Get("DisambiguateCarouselTitle", locale),
+                ResponseStrings.Get(TitleKeyForAction(action), locale),
                 carouselItems,
                 "disambiguation",
                 context);
@@ -289,12 +296,11 @@ internal static class DisambiguationHelper
             }
 
             // Absent is the normal play shape on every no-cycle re-ask and stays
-            // silent; a PRESENT but unrecognized value is a producer typo that
-            // would silently replay the JF-1001 misroute, so it warns.
-            if (value is string unrecognized && !string.IsNullOrEmpty(unrecognized))
-            {
-                System.Diagnostics.Debug.WriteLine($"DisambiguationHelper.ReadAction: unrecognized disambig_action '{unrecognized}', falling back to play");
-            }
+            // silent; any PRESENT but unrecognized value (typo'd string, non-string)
+            // is a producer error that would silently replay the JF-1001 misroute.
+            // This static owns no logger: the warning rides the same channel the
+            // Skill miss lines use via the caller-side hook below.
+            OnUnrecognizedAction?.Invoke(value);
         }
 
         return ActionPlay;
@@ -306,6 +312,21 @@ internal static class DisambiguationHelper
     /// enqueue/play_next speak an action-appropriate question. Single
     /// definition shared by both AskFirstMatch overloads.
     /// </summary>
+    /// <summary>
+    /// JF-1001 review: the APL surface title for an ask's action (the tappable
+    /// list and the carousel both speak this title): an enqueue/play_next ask
+    /// must not show the listen-flavored "Did you mean..." while the spoken
+    /// question names the queue action. Falls back to the shared title for play
+    /// (byte-identical to the pre-JF-1001 render).
+    /// </summary>
+    private static string TitleKeyForAction(string action)
+        => action switch
+        {
+            ActionEnqueue => "DisambiguateEnqueuePrompt",
+            ActionPlayNext => "DisambiguatePlayNextPrompt",
+            _ => "DisambiguateCarouselTitle"
+        };
+
     private static (string SsmlKey, string TextKey, string RepromptKey) PromptKeysForAction(string action)
         => action switch
         {
@@ -570,11 +591,12 @@ internal static class DisambiguationHelper
             return false;
         }
 
-        // DisambiguateCarouselTitle ("Did you mean..."/"Intendevi...") is the
-        // disambiguation prompt title key; the text list reuses it rather than
-        // minting a 17-locale duplicate of the same sentence.
+        // The title is action-aware (JF-1001 review): an enqueue/play_next ask
+        // reuses its own spoken prompt as the title rather than the
+        // listen-flavored "Did you mean...", so the screen asks the same
+        // question the voice asks. Play stays on the shared carousel title.
         var directive = AplHelper.BuildDisambiguationListDirective(
-            ResponseStrings.Get("DisambiguateCarouselTitle", locale),
+            ResponseStrings.Get(TitleKeyForAction(action), locale),
             items(),
             action);
 
