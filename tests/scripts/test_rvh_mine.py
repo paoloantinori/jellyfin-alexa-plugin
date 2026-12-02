@@ -762,6 +762,38 @@ def test_mixed_epoch_and_iso_dates_sort_correctly(tmp_path):
     assert clusters[0].date_range() == f"2026-11-20T10:00:00 .. {expected}"
 
 
+def test_same_day_mixed_kind_dates_do_not_reverse(tmp_path):
+    # Review finding: normalized epoch values use a space separator while
+    # pass-through ISO keeps "T", and on the SAME calendar day " " sorts
+    # before "T", so a raw sort reversed the range. The canonicalized
+    # sort key must order the later instant last regardless of kind.
+    later = datetime.datetime(2026, 12, 4, 23, 30)
+    rows = [
+        _rvh_row("suona i pink floyd", intent="AMAZON.FallbackIntent", skill="", timestamp="2026-12-04T01:00:00"),
+        _native_rvh_row(
+            "suona i pink floyd", intent="AMAZON.FallbackIntent", creation_ts=int(later.timestamp() * 1000)
+        ),
+    ]
+    path = _write_jsonl(tmp_path, "rvh.jsonl", rows)
+    result = rvh_mine.parse_dump(path)
+    clusters = rvh_mine.build_clusters(result.rows, rvh_mine.DEFAULT_HEAD_PATTERNS)
+    expected = later.isoformat(sep=" ", timespec="seconds")
+    assert clusters[0].date_range() == f"2026-12-04T01:00:00 .. {expected}"
+
+
+def test_non_object_json_line_counts_as_skipped(tmp_path):
+    # Review finding: a line that parses as valid JSON but is not an
+    # object used to vanish from every count; it must reach the
+    # truncation warning like any other lost line.
+    path = tmp_path / "mixed.jsonl"
+    good = json.dumps(_rvh_row("suona i beatles", skill=""))
+    path.write_text(good + "\n[1,2]\n", encoding="utf-8")
+    result = rvh_mine.parse_dump(str(path))
+    assert result.shape == "jsonl"
+    assert len(result.rows) == 1
+    assert result.warning is not None and "1 unparseable line" in result.warning
+
+
 def test_locale_run_counts_only_the_locale_population(tmp_path):
     # Every row-level summary count describes the same post-locale
     # population: noise and other-skill rows from OTHER locales must not

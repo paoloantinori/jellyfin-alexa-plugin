@@ -500,6 +500,12 @@ def parse_dump(path):
                     continue
                 if isinstance(obj, dict):
                     objects.append(obj)
+                else:
+                    # Valid JSON but not an object: a lost line all the
+                    # same, counted so line-vs-row discrepancies surface
+                    # in the truncation warning instead of silently
+                    # vanishing (review finding).
+                    skipped += 1
             rows, no_transcript, native = _collect_rows(objects, path)
             if rows or no_transcript:
                 warning = None
@@ -578,7 +584,15 @@ class _Cluster:
         self.head_stripped = head_stripped
         self.classes = sorted({cluster_class(row) for row, _t, _s in all_rows})
         self.intents = sorted({row.intent for row, _t, _s in all_rows if row.intent})
-        self.dates = sorted((row.timestamp or "") for row, _t, _s in all_rows)
+        # Sort on a separator-canonicalized key: ingestion-normalized epoch
+        # values use a space ("2026-12-04 23:30:00") while pass-through ISO
+        # timestamps keep "T", and on the same calendar day " " sorts before
+        # "T", so a raw sort could reverse a mixed-kind range (review
+        # finding; the values themselves keep their native rendering).
+        self.dates = sorted(
+            (row.timestamp or "" for row, _t, _s in all_rows),
+            key=lambda d: d.replace("T", " "),
+        )
         self.samples = [row.text for row, _t, _s in all_rows]
 
     def date_range(self):
