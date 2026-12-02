@@ -145,10 +145,15 @@ def normalize_text(text):
 def strip_head(tokens, head_patterns):
     """Remove leading wake/invocation heads when patterns match them.
 
-    Patterns are applied to the normalized string, one match each per
-    pass, and passes repeat while any pattern removes something, bounded
-    at 3 passes, so a chained head ("chiedi a mia collezione di ...")
-    strips to the bare tail. Returns (tokens_after_head, head_was_stripped).
+    Patterns are applied to the normalized string anchored at the START
+    only (re.match), one match each per pass, and passes repeat while any
+    pattern removes something, bounded at 3 passes, so a chained head
+    ("chiedi a mia collezione di ...") strips to the bare tail while an
+    interior token that merely resembles a head word ("metti ask la
+    musica jazz") is preserved. A user-supplied pattern that already
+    carries a leading ^ anchor has it stripped here (the tool anchors
+    every pattern itself; a doubled ^ is harmless but noisy). Returns
+    (tokens_after_head, head_was_stripped).
     """
     if not tokens:
         return tokens, False
@@ -157,12 +162,16 @@ def strip_head(tokens, head_patterns):
     for _pass in range(3):
         changed = False
         for pattern in head_patterns:
+            if pattern.startswith("^"):
+                pattern = pattern[1:]
             try:
-                stripped = re.sub(pattern, " ", current, count=1, flags=re.IGNORECASE)
+                match = re.match(pattern, current, flags=re.IGNORECASE)
             except re.error as exc:
                 print(f"warning: bad head pattern {pattern!r}: {exc}", file=sys.stderr)
                 continue
-            remainder = WS_RE.sub(" ", stripped).strip()
+            if match is None:
+                continue
+            remainder = WS_RE.sub(" ", current[match.end():]).strip()
             if remainder and remainder != current:
                 current = remainder
                 changed = True
@@ -205,7 +214,14 @@ def classify(row):
 def row_is_interesting(row, include_all):
     if include_all:
         return True
-    if classify(row) is not None:
+    kind = classify(row)
+    if kind == "fallback":
+        # The unmatched tail is interesting at ANY length: a 1-2-token
+        # fallback row ("pink floyd" after the head stripped) is exactly
+        # the phrase this tool exists to find. The token floor is a steal
+        # class concept only (below).
+        return True
+    if kind == "steal":
         tokens = normalize_text(row.text).split()
         return is_content_shaped(tokens)
     return False
@@ -326,6 +342,7 @@ def parse_file(path):
             probe = None
         if isinstance(probe, dict):
             rows = []
+            skipped = 0
             for line in stripped.splitlines():
                 line = line.strip()
                 if not line:
@@ -333,13 +350,20 @@ def parse_file(path):
                 try:
                     obj = json.loads(line)
                 except json.JSONDecodeError:
+                    skipped += 1
                     continue
                 if isinstance(obj, dict):
                     rec = record_from_obj(obj, path)
                     if rec is not None:
                         rows.append(rec)
             if rows:
-                return rows, "jsonl", None
+                warning = None
+                if skipped:
+                    warning = (
+                        f"{skipped} unparseable line{'s' if skipped != 1 else ''} "
+                        "skipped (possible truncation)"
+                    )
+                return rows, "jsonl", warning
             # JSON-shaped but no recognizable text field: unknown, never
             # let JSON rows degrade into text utterances.
             return [], "unknown", "JSON rows carry no known text field"
@@ -356,6 +380,7 @@ def parse_file(path):
         "," in first_lower
         and sum(1 for alias in header_names if alias in first_lower) >= 3
     )
+    texts = None
     if looks_like_header:
         header_row = next(csv.reader([lines[0]]))
         text_idx = None
@@ -363,15 +388,20 @@ def parse_file(path):
             if cell.strip().lower() in FIELD_ALIASES["text"]:
                 text_idx = idx
                 break
-        if text_idx is None:
-            return [], "unknown", "header row names no known text column"
-        texts = []
-        for line in lines[1:]:
-            fields = next(csv.reader([line]), None)
-            if fields and len(fields) > text_idx and fields[text_idx].strip():
-                texts.append(fields[text_idx].strip())
-    else:
-        texts = lines
+        if text_idx is not None:
+            texts = []
+            for line in lines[1:]:
+                fields = next(csv.reader([line]), None)
+                if fields and len(fields) > text_idx and fields[text_idx].strip():
+                    texts.append(fields[text_idx].strip())
+        # text_idx still None: the line LOOKS like a header (an alias
+        # appears as a substring) but no cell maps exactly to a text
+        # column, so headered parsing is impossible. Fall through to the
+        # plain per-line utterance path rather than losing the dump; the
+        # header line itself is EXCLUDED (it IS a header), the rest are
+        # read verbatim.
+    if texts is None:
+        texts = lines[1:] if looks_like_header else lines
     rows = [
         Row(text=t, timestamp=None, intent=None, skill=None, device=None, locale=None, source=path)
         for t in texts
@@ -466,15 +496,19 @@ def render_report(per_locale, shapes, warnings, min_cluster, include_all):
     out.write("nlu-debug-protocol decide.\n\n")
 
     total = sum(c.count for clusters in per_locale.values() for c in clusters)
-    fallback_total = sum(
-        c.count
-        for clusters in per_locale.values()
-        for c in clusters
-        if "fallback" in c.classes
-    )
-    steal_total = sum(
-        c.count for clusters in per_locale.values() for c in clusters if "steal" in c.classes
-    )
+    # Per-class totals count ROWS, not clusters: a mixed cluster's full
+    # count must not land in both totals when one of its classes merely
+    # appears in cluster.classes alongside another.
+    fallback_total = 0
+    steal_total = 0
+    for clusters in per_locale.values():
+        for c in clusters:
+            for row, _t, _s in c.rows:
+                kind = classify(row)
+                if kind == "fallback":
+                    fallback_total += 1
+                elif kind == "steal":
+                    steal_total += 1
     cluster_total = sum(len(clusters) for clusters in per_locale.values())
 
     out.write("## Summary\n\n")
@@ -577,7 +611,9 @@ def main(argv=None):
             shapes.append((path, "unknown", 0, warning))
             continue
         readable += 1
-        shapes.append((path, shape, len(rows), ""))
+        shapes.append((path, shape, len(rows), warning or ""))
+        if warning is not None:
+            warnings.append(f"{path}: {warning}")
         all_rows.extend(rows)
 
     if readable == 0:

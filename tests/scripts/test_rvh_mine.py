@@ -328,3 +328,106 @@ def test_main_include_all(tmp_path):
     text = report.read_text(encoding="utf-8")
     assert "suona i beatles" in text and "metti la musica jazz" in text
     assert "classes: fallback" in text and "classes: other" in text
+
+
+# --- JF-995 review-fix round ---
+
+
+def test_short_fallback_rows_are_interesting():
+    # The unmatched tail is the tool's target: a 1-2-token fallback row
+    # (head stripped off "chiedi a mia collezione pink floyd") must not
+    # be dropped by the content-token floor.
+    two = _make_row("pink floyd", intent="AMAZON.FallbackIntent", skill="")
+    one = _make_row("beatles", intent="AMAZON.FallbackIntent", skill="")
+    assert rvh_mine.row_is_interesting(two, include_all=False)
+    assert rvh_mine.row_is_interesting(one, include_all=False)
+    assert rvh_mine.cluster_class(two) == "fallback"
+
+
+def test_short_transport_rows_stay_filtered_out():
+    row = _make_row("la musica", intent="AMAZON.PauseIntent", skill="Jellyfin")
+    assert not rvh_mine.row_is_interesting(row, include_all=False)
+
+
+def test_head_stripping_is_start_anchored():
+    # An interior token that resembles a head word must survive: the old
+    # re.sub removed the FIRST match anywhere in the string.
+    tokens, stripped = rvh_mine.strip_head(
+        "metti ask la musica jazz".split(), rvh_mine.DEFAULT_HEAD_PATTERNS
+    )
+    assert not stripped
+    assert tokens == ["metti", "ask", "la", "musica", "jazz"]
+
+
+def test_head_stripping_still_strips_chained_heads():
+    tokens, stripped = rvh_mine.strip_head(
+        "chiedi a mia collezione pink floyd".split(), rvh_mine.DEFAULT_HEAD_PATTERNS
+    )
+    assert stripped
+    assert tokens == ["pink", "floyd"]
+
+
+def test_head_pattern_leading_anchor_is_stripped_not_doubled():
+    # A user-supplied pattern that already anchors at ^ keeps working:
+    # the tool strips the leading ^ before applying its own start anchor.
+    tokens, stripped = rvh_mine.strip_head("per favore suona i beatles".split(), [r"^per\s+favore"])
+    assert stripped
+    assert tokens == ["suona", "i", "beatles"]
+
+
+def test_decorated_header_falls_through_to_utterances(tmp_path):
+    # An alias SUBSTRING in the header makes looks_like_header fire, but
+    # no cell maps EXACTLY to a text column; the dump must survive as
+    # plain per-line utterances (header excluded), not be lost as unknown.
+    dump = tmp_path / "dump.csv"
+    dump.write_text(
+        "timestamp,transcriptions,device\n"
+        "2026-12-01,chiedi a mia collezione suona i beatles,flex\n",
+        encoding="utf-8",
+    )
+    rows, shape, warning = rvh_mine.parse_file(str(dump))
+    assert warning is None
+    assert shape == "text-csv"
+    texts = [r.text for r in rows]
+    assert texts == ["2026-12-01,chiedi a mia collezione suona i beatles,flex"]
+    assert "timestamp,transcriptions,device" not in texts
+
+
+def test_jsonl_truncated_line_is_counted_in_warning(tmp_path):
+    # A JSONL cut mid-object must lose that line LOUDLY: the parse
+    # succeeds for the intact lines and the warning names the skip count.
+    path = tmp_path / "cut.jsonl"
+    good = json.dumps(_rvh_row("suona i beatles", skill=""))
+    bad = json.dumps(_rvh_row("metti la musica jazz", skill=""))[:20]
+    path.write_text(good + "\n" + bad + "\n", encoding="utf-8")
+    rows, shape, warning = rvh_mine.parse_file(str(path))
+    assert shape == "jsonl"
+    assert len(rows) == 1
+    assert warning is not None and "1 unparseable line" in warning and "possible truncation" in warning
+
+
+def test_jsonl_warning_reaches_the_report(tmp_path):
+    path = tmp_path / "cut.jsonl"
+    good = json.dumps(_rvh_row("suona i beatles", skill=""))
+    path.write_text(good + "\n" + '{"timestamp": "2026-1', encoding="utf-8")
+    report = tmp_path / "out.md"
+    code = rvh_mine.main(["--input", str(path), "--report", str(report)])
+    assert code == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "unparseable line" in text
+
+
+def test_summary_counts_rows_per_class_not_cluster_class_presence():
+    # A mixed cluster (one fallback row + one PlaySong row merging on the
+    # near-duplicate key) must not double-count: matched-nothing = 1.
+    rows = [
+        _make_row("metti la musica jazz", intent="AMAZON.FallbackIntent", skill=""),
+        _make_row("metti la musica blues", intent="PlaySongIntent", skill="Jellyfin"),
+    ]
+    clusters = rvh_mine.build_clusters(rows, rvh_mine.DEFAULT_HEAD_PATTERNS)
+    per_locale = {"it": clusters}
+    report = rvh_mine.render_report(per_locale, [], [], min_cluster=2, include_all=True)
+    assert "| interesting rows | 2 |" in report
+    assert "| matched-nothing rows | 1 |" in report
+    assert "| steal-suspect rows | 0 |" in report
+    assert "classes: fallback, other" in report
