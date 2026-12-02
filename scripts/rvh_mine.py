@@ -58,9 +58,10 @@ Usage:
     python3 scripts/rvh_mine.py --input pasted.txt --locale it
     python3 scripts/rvh_mine.py --input dump.json --all --min-cluster 2
 """
+
 import argparse
-import glob
 import csv
+import glob
 import io
 import json
 import re
@@ -191,12 +192,20 @@ def is_fallback_row(row):
     return False
 
 
+def classify(row):
+    """One of 'fallback', 'steal', or None (the single classification source;
+    row_is_interesting and cluster_class both derive from it)."""
+    if is_fallback_row(row):
+        return "fallback"
+    if row.intent in BUILT_IN_STEAL_INTENTS:
+        return "steal"
+    return None
+
+
 def row_is_interesting(row, include_all):
     if include_all:
         return True
-    if is_fallback_row(row):
-        return True
-    if row.intent in BUILT_IN_STEAL_INTENTS:
+    if classify(row) is not None:
         tokens = normalize_text(row.text).split()
         return is_content_shaped(tokens)
     return False
@@ -204,11 +213,7 @@ def row_is_interesting(row, include_all):
 
 def cluster_class(row):
     """One of 'fallback', 'steal', or 'other' (only reached with --all)."""
-    if is_fallback_row(row):
-        return "fallback"
-    if row.intent in BUILT_IN_STEAL_INTENTS:
-        return "steal"
-    return "other"
+    return classify(row) or "other"
 
 
 def locale_key(row):
@@ -261,11 +266,9 @@ def record_from_obj(obj, source):
         if alias in obj:
             skill_raw = obj.get(alias)
             break
-    skill = "" if skill_raw is None else str(skill_raw).strip() if skill_raw else ""
     # Distinguish "field present but empty" (never reached a skill) from
     # "field absent": present-but-empty keeps "" so is_fallback_row sees it.
-    if skill_raw is None:
-        skill = None
+    skill = None if skill_raw is None else (str(skill_raw).strip() or "")
     return Row(
         text=text,
         timestamp=timestamp,
@@ -379,7 +382,7 @@ def parse_file(path):
 
 
 class _Cluster:
-    def __init__(self, members, variants, all_rows, head_patterns):
+    def __init__(self, members, variants, all_rows, head_stripped):
         self.variants = variants
         self.rows = all_rows
         self.count = len(all_rows)
@@ -390,16 +393,11 @@ class _Cluster:
             self.representative = " ".join(tokens[:2]) + " ..."
         else:
             self.representative = " ".join(tokens)
-        self.head_stripped = False
-        for row, _tokens in all_rows:
-            _t, stripped = strip_head(normalize_text(row.text).split(), head_patterns)
-            if stripped:
-                self.head_stripped = True
-                break
-        self.classes = sorted({cluster_class(row) for row, _t in all_rows})
-        self.intents = sorted({row.intent for row, _t in all_rows if row.intent})
-        self.dates = sorted((row.timestamp or "") for row, _t in all_rows)
-        self.samples = [row.text for row, _t in all_rows]
+        self.head_stripped = head_stripped
+        self.classes = sorted({cluster_class(row) for row, _t, _s in all_rows})
+        self.intents = sorted({row.intent for row, _t, _s in all_rows if row.intent})
+        self.dates = sorted((row.timestamp or "") for row, _t, _s in all_rows)
+        self.samples = [row.text for row, _t, _s in all_rows]
 
     def date_range(self):
         known = [d for d in self.dates if d]
@@ -437,12 +435,12 @@ def build_clusters(rows, head_patterns):
     """
     exact = defaultdict(list)
     for row in rows:
-        tokens = normalize_text(row.text).split()
-        tokens, _stripped = strip_head(tokens, head_patterns)
+        norm = normalize_text(row.text).split()
+        tokens, stripped = strip_head(norm, head_patterns)
         if not tokens:
-            tokens = normalize_text(row.text).split()
+            tokens = norm
         key = " ".join(tokens)
-        exact[key].append((row, tokens))
+        exact[key].append((row, tokens, stripped))
 
     near = defaultdict(list)
     for key, members in exact.items():
@@ -453,7 +451,9 @@ def build_clusters(rows, head_patterns):
 
     clusters = []
     for groups in near.values():
-        clusters.append(_Cluster(groups, [(k, len(g)) for k, g in groups], [r for _k, g in groups for r in g], head_patterns))
+        members = [r for _k, g in groups for r in g]
+        any_stripped = any(stripped for _k, g in groups for _r, _t, stripped in g)
+        clusters.append(_Cluster(groups, [(k, len(g)) for k, g in groups], members, any_stripped))
     clusters.sort(key=lambda c: (-c.count, c.representative))
     return clusters
 
@@ -518,7 +518,6 @@ def render_report(per_locale, shapes, warnings, min_cluster, include_all):
                 f"- classes: {', '.join(cluster.classes)}\n"
                 f"- intents seen: {', '.join(cluster.intents) or 'none'}\n"
                 f"- proposed action: {action}\n"
-                f"- sample transcription: {cluster.samples[0]}\n"
             )
             if len(cluster.variants) > 1:
                 variant_list = ", ".join(f"'{v}' x{n}" for v, n in cluster.variants)

@@ -82,6 +82,23 @@ def test_text_shape_one_utterance_per_line(tmp_path):
     assert [r.text for r in rows] == ["suona i pink floyd", "metti un film divertente"]
     assert rows[0].intent is None and rows[0].skill is None
 
+def test_headered_csv_maps_the_text_column(tmp_path):
+    # The headered-CSV shape: a header naming the text column (plus decoy
+    # columns) and one data row; the transcription must come from the mapped
+    # column only. Regression pin: the csv module import went missing and this
+    # branch was never executed by the suite until the JF-999-era review
+    # diagnostics caught it.
+    dump = tmp_path / "dump.csv"
+    dump.write_text(
+        "timestamp,utterance,device\n"
+        '2026-12-01,suona la musica pippoxyz,flex\n',
+        encoding="utf-8",
+    )
+    rows, shape, warning = rvh_mine.parse_file(str(dump))
+    assert warning is None
+    assert shape == "text-csv"
+    assert [r.text for r in rows] == ["suona la musica pippoxyz"]
+
 
 def test_text_shape_skips_header_line(tmp_path):
     path = tmp_path / "pasted.csv"
