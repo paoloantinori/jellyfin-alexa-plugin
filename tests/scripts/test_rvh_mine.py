@@ -533,10 +533,15 @@ def test_null_absent_or_unknown_intent_is_matched_nothing():
     # skillName is ALWAYS empty in RVH v2 dumps and no longer part of the
     # contract: intent alone decides. Absent/empty/Unknown intents (and
     # the intent-less text-shape rows) are the matched-nothing class.
-    null_intent = _make_row("suona i beatles", intent=None, skill="Jellyfin")
+    # JF-1003 review: a NON-EMPTY skillName is routing evidence (the row
+    # reached a skill), so null intent + skill set is NOT matched-nothing.
+    routed_fine = _make_row("suona i beatles", intent=None, skill="Jellyfin")
+    assert not rvh_mine.is_matched_nothing(routed_fine)
+    assert not rvh_mine.row_is_interesting(routed_fine, include_all=False)
     unknown = _make_row("suona i beatles", intent="Unknown", skill="")
     empty = _make_row("suona i beatles", intent="", skill="")
-    for row in (null_intent, unknown, empty):
+    null_no_skill = _make_row("suona i beatles", intent=None, skill="")
+    for row in (unknown, empty, null_no_skill):
         assert rvh_mine.is_matched_nothing(row)
         assert rvh_mine.classify(row) == "fallback"
         assert rvh_mine.row_is_interesting(row, include_all=False)
@@ -683,7 +688,7 @@ def test_profile_only_row_is_silent_no_transcript(tmp_path):
     code = rvh_mine.main(["--input", path, "--report", str(report)])
     assert code == rvh_mine.EXIT_OK
     text = report.read_text(encoding="utf-8")
-    assert "| no-transcript rows | 1 |" in text
+    assert "| no-transcript rows (all files, pre-locale-filter) | 1 |" in text
     assert "skipped (" not in text
 
 
@@ -726,7 +731,7 @@ def test_native_dump_end_to_end_report(tmp_path):
     assert code == rvh_mine.EXIT_OK
     text = report.read_text(encoding="utf-8")
     assert "native RVH v2" in text
-    assert "| no-transcript rows | 1 |" in text
+    assert "| no-transcript rows (all files, pre-locale-filter) | 1 |" in text
     assert "| interesting rows | 2 |" in text
     expected_lo = datetime.datetime.fromtimestamp(1793689800000 / 1000).isoformat(sep=" ", timespec="seconds")
     expected_hi = datetime.datetime.fromtimestamp(1793775600000 / 1000).isoformat(sep=" ", timespec="seconds")

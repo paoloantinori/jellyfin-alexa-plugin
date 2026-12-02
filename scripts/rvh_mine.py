@@ -142,6 +142,7 @@ BUILT_IN_STEAL_INTENTS = {
     "AMAZON.StartOverIntent",
     "AMAZON.StopIntent",
 }
+BUILT_IN_STEAL_INTENTS = {i.lower() for i in BUILT_IN_STEAL_INTENTS}
 
 DEFAULT_HEAD_PATTERNS = [
     r"mia\s+collezione",
@@ -162,9 +163,16 @@ LENGTH_BUCKET = 2
 
 PUNCT_RE = re.compile(r"[^\w\s]", re.UNICODE)
 WS_RE = re.compile(r"\s+")
-# Epoch-millis timestamp values (13 digits now, 12 from 2001 onwards).
-# Anything else passes through unchanged.
-EPOCH_MS_RE = re.compile(r"^\d{12,}$")
+def _looks_like_epoch_ms(value):
+    """Value-magnitude bound, not digit count: epoch-ms for 2001-2286 AD
+    spans 1e12 to 1e13, while compact YYYYMMDDHHMMSS dates (20261201103000)
+    sit at ~2e13, so the numeric range cleanly separates them where a
+    12-plus-digit regex cannot (both are 12-14 digits)."""
+    try:
+        v = int(value)
+    except (TypeError, ValueError):
+        return False
+    return 1e12 <= v < 1e13
 
 
 class Row:
@@ -210,7 +218,7 @@ def normalize_timestamp(value):
     built, so every stored timestamp is ISO-shaped, cluster date sorting
     is total across mixed dump kinds, and raw epoch millis never reach
     any user-facing output (JF-1003 fix 3 polish)."""
-    if value and EPOCH_MS_RE.match(value):
+    if value and str(value).strip().isdigit() and _looks_like_epoch_ms(value):
         try:
             return datetime.datetime.fromtimestamp(int(value) / 1000).isoformat(
                 sep=" ", timespec="seconds"
@@ -276,10 +284,18 @@ def is_matched_nothing(row):
     when its intent is null/absent/Unknown (text-shape pasted rows carry
     no intent data and land here) or when the intent contains
     "FallbackIntent" (the Echo.SDK fallback delivery)."""
+    # JF-1003 review: a NON-EMPTY skillName is routing evidence too (the
+    # flattened shape carries it; only the native RVH dumps have it always
+    # empty), so a row that reached a named skill with a null intent is NOT
+    # matched-nothing. Intent-only applies when skillName is empty/absent.
+    skill = (row.skill or "").strip()
     intent = (row.intent or "").strip()
-    if not intent or intent.lower() == "unknown":
+    lowered = intent.lower()
+    if skill:
+        return False
+    if not intent or lowered == "unknown":
         return True
-    return "FallbackIntent" in intent
+    return "fallbackintent" in lowered
 
 
 def classify(row, skill_scopes=()):
@@ -300,9 +316,10 @@ def classify(row, skill_scopes=()):
     traffic, and neither consumer distinguishes those two."""
     if is_matched_nothing(row):
         return "fallback"
-    if row.intent in BUILT_IN_STEAL_INTENTS:
+    lowered_intent = (row.intent or "").lower()
+    if lowered_intent in BUILT_IN_STEAL_INTENTS:
         return "steal"
-    if row.intent.lower() in skill_scopes:
+    if lowered_intent in skill_scopes:
         return None
     return "other-skill"
 
@@ -706,7 +723,7 @@ def render_report(
     else:
         out.write(f"| other-skill rows (excluded, pass --all to include) | {other_skill_rows} |\n")
     out.write(f"| wake-word-only rows | {wake_word_rows} |\n")
-    out.write(f"| no-transcript rows | {no_transcript_rows} |\n")
+    out.write(f"| no-transcript rows (all files, pre-locale-filter) | {no_transcript_rows} |\n")
     out.write(f"| clusters | {cluster_total} |\n")
     out.write(f"| min-cluster threshold | {min_cluster} |\n")
     out.write(f"| include-all mode | {'yes' if include_all else 'no'} |\n\n")
@@ -831,16 +848,26 @@ def main(argv=None):
     scoped_rows = all_rows
     if args.locale:
         want = args.locale.lower()
+        before_locale = len(scoped_rows)
         scoped_rows = [row for row in scoped_rows if locale_key(row) == want]
+        if before_locale > 0 and not scoped_rows:
+            warnings.append(
+                "--locale excluded every row (native RVH v2 and pasted rows "
+                "carry no locale field and bucket under unknown-locale); the "
+                "report is EMPTY by that filter, not by absence of data"
+            )
 
     # Wake-word noise next (JF-1003 fix 1): bare wake words are excluded
     # from clustering and from the interesting set even under --all. One
     # predicate pass partitions the rows; the count is the noise side.
-    wake_rows = []
+    wake_count = 0
     considered = []
     for row in scoped_rows:
-        (wake_rows if is_wake_word_only(row.text) else considered).append(row)
-    wake_word_count = len(wake_rows)
+        if is_wake_word_only(row.text):
+            wake_count += 1
+        else:
+            considered.append(row)
+    wake_word_count = wake_count
     if wake_word_count:
         warnings.append(
             f"{wake_word_count} wake-word-only row{'s' if wake_word_count != 1 else ''} "
