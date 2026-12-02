@@ -172,6 +172,32 @@ public class FallbackIntentHandlerTests : PluginTestBase
         Assert.DoesNotContain("Pink Floyd", speech);
     }
 
+    // JF-1001: the fallback re-ask carries the pending disambiguation origin
+    // action (threaded from the state like NoIntentHandler's cycle), so an
+    // unrecognized utterance mid-enqueue-disambiguation cannot downgrade the
+    // pending action to a play.
+    [Fact]
+    public async Task Fallback_WithDisambiguationState_KeepsTheOriginAction()
+    {
+        var handler = CreateHandler();
+        var request = FallbackRequest();
+        var attrs = TestHelpers.CreateDisambiguationAttrs(
+            new List<DisambiguationHelper.MatchInfo>
+            {
+                new() { Id = Guid.NewGuid().ToString(), Name = "Pink Floyd" },
+                new() { Id = Guid.NewGuid().ToString(), Name = "Pink" }
+            },
+            1,
+            "song",
+            DisambiguationHelper.ActionEnqueue);
+
+        SkillResponse response = await handler.HandleAsync(request, CreateContext(), CreateUser(), CreateSession(), attrs, CancellationToken.None);
+
+        Assert.False(response.Response.ShouldEndSession);
+        Assert.NotNull(response.SessionAttributes);
+        Assert.Equal(DisambiguationHelper.ActionEnqueue, response.SessionAttributes[DisambiguationHelper.AttrAction]);
+    }
+
     [Fact]
     public async Task Fallback_WithPaginationState_RePromptsShowMore()
     {

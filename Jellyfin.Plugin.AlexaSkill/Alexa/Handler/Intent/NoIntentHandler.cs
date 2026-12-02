@@ -182,7 +182,11 @@ public class NoIntentHandler : BaseHandler
         }
 
         Logger.LogDebug("NoIntent: advancing to next disambiguation match, mediaType={MediaType}, nextIndex={NextIndex}", mediaType, nextIndex);
-        return DisambiguationHelper.AskNextMatch(matches, nextIndex, mediaType, locale);
+        // JF-1001: the origin action rides the cycle exactly like the index does
+        // (the cycling AskNextMatch re-writes it from the state it was handed),
+        // so the "yes" that ends the cycling still runs the asking intent's
+        // completion instead of silently downgrading to a play.
+        return DisambiguationHelper.AskNextMatch(matches, nextIndex, mediaType, locale, DisambiguationHelper.ReadAction(sessionAttributes));
     }
 
     /// <summary>

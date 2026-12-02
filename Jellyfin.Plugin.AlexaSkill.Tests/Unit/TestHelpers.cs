@@ -849,12 +849,15 @@ internal static class TestHelpers
     /// <param name="matches">The candidate matches to store.</param>
     /// <param name="index">The cursor index of the match being presented.</param>
     /// <param name="type">The media type being disambiguated.</param>
+    /// <param name="action">The origin action a "yes" must run (JF-1001); the
+    /// default keeps the action key absent, the play-ask wire shape.</param>
     /// <returns>The session-attributes dictionary.</returns>
     internal static Dictionary<string, object> CreateDisambiguationAttrs(
         List<DisambiguationHelper.MatchInfo> matches,
         int index,
-        string type)
-        => DisambiguationHelper.BuildAttributes(matches, index, type);
+        string type,
+        string action = DisambiguationHelper.ActionPlay)
+        => DisambiguationHelper.BuildAttributes(matches, index, type, action);
 
     /// <summary>
     /// JF-562/JF-564: a context whose AudioPlayer carries the given stream token on a

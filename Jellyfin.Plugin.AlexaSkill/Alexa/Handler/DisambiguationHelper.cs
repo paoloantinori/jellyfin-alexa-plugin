@@ -24,6 +24,27 @@ internal static class DisambiguationHelper
     internal const string AttrType = "disambig_type";
 
     /// <summary>
+    /// JF-1001: the ORIGIN ACTION behind a disambiguation ask, so a "yes" runs the
+    /// completion the asking intent would have run ("aggiungi alla coda X" plus
+    /// "sì" enqueues instead of playing with ReplaceAll). Absent means "play":
+    /// every play ask keeps its attribute shape byte-identical (the
+    /// default-absent-compat rule, mirrored by <see cref="ReadAction"/> for
+    /// in-flight sessions across a deploy), and only the queue intents write it.
+    /// The key joins the <see cref="Pipeline.ConversationalFlows.DisambiguationKeys"/>
+    /// family, so any later flow's ask supersedes a stale action with the rest.
+    /// </summary>
+    internal const string AttrAction = "disambig_action";
+
+    /// <summary>The action value for every existing play ask (never written; the absent key).</summary>
+    public const string ActionPlay = "play";
+
+    /// <summary>The AddToQueue action: a confirmed match is appended to the queue (End placement).</summary>
+    public const string ActionEnqueue = "enqueue";
+
+    /// <summary>The PlayNext action: a confirmed match is inserted right after the current item (AfterCurrent placement).</summary>
+    public const string ActionPlayNext = "play_next";
+
+    /// <summary>
     /// JF-363 cross-media decline keys: carry the original not-found request so
     /// NoIntentHandler can decline to the right "song/album not found" instead of
     /// the generic "no more matches" (single definition: writer BaseHandler,
@@ -77,28 +98,33 @@ internal static class DisambiguationHelper
     /// <param name="matches">The list of candidate matches.</param>
     /// <param name="mediaType">The media type being disambiguated.</param>
     /// <param name="locale">The locale for localized responses.</param>
+    /// <param name="action">The origin action a "yes" must run (JF-1001); the
+    /// default keeps every existing play call site byte-compatible.</param>
     /// <returns>A disambiguation Ask response.</returns>
     public static SkillResponse AskFirstMatch(
         List<(Guid Id, string Name)> matches,
         string mediaType,
-        string locale)
+        string locale,
+        string action = ActionPlay)
     {
         var matchList = matches.Take(FirstMatchStateCap).Select(m => new MatchInfo { Id = m.Id.ToString(), Name = m.Name }).ToList();
         int index = 0;
 
+        var (ssmlKey, textKey, repromptKey) = PromptKeysForAction(action);
         SkillResponse response = SpeechBuilder.AskLocalized(
-            "DisambiguatePromptSsml", "DisambiguatePrompt", "DisambiguateReprompt", locale, matchList[index].Name);
+            ssmlKey, textKey, repromptKey, locale, matchList[index].Name);
 
-        response.SessionAttributes = BuildAttributes(matchList, index, mediaType);
+        response.SessionAttributes = BuildAttributes(matchList, index, mediaType, action);
 
         // JF-398: activating the disambiguation flow supersedes any other flow's state.
         // JF-690 review: mark ONLY the keys this builder writes, so the
         // cross-media OFFER flavor's decline keys (same disambig_* family, set by
         // the JF-363 offer ask) are superseded with the rest of the other flows:
         // a stale crossmedia_notfound_* surviving a plain artist ask made "no"
-        // answer the OLD song/album not-found instead of cycling.
-        ConversationalFlows.MarkOthersInactive(
-            response, AttrMatches, AttrIndex, AttrType);
+        // answer the OLD song/album not-found instead of cycling. JF-1001: the
+        // active set is action-conditional (ActiveKeysForAction), so a play ask
+        // also supersedes a stale enqueue/play_next action.
+        ConversationalFlows.MarkOthersInactive(response, ActiveKeysForAction(action));
         return response;
     }
 
@@ -114,29 +140,34 @@ internal static class DisambiguationHelper
     /// <param name="mediaType">The media type being disambiguated.</param>
     /// <param name="locale">The locale for localized responses.</param>
     /// <param name="context">The Alexa request context for APL capability detection, or null.</param>
+    /// <param name="action">The origin action a "yes" must run (JF-1001); the
+    /// default keeps every existing play call site byte-compatible.</param>
     /// <returns>A disambiguation Ask response, with carousel directive if APL is supported.</returns>
     public static SkillResponse AskFirstMatch(
         List<(Guid Id, string Name, string? ArtUrl)> matches,
         string mediaType,
         string locale,
-        Context? context = null)
+        Context? context = null,
+        string action = ActionPlay)
     {
         var matchList = matches.Take(FirstMatchStateCap).Select(m => new MatchInfo { Id = m.Id.ToString(), Name = m.Name, ArtUrl = m.ArtUrl }).ToList();
         int index = 0;
 
+        var (ssmlKey, textKey, repromptKey) = PromptKeysForAction(action);
         SkillResponse response = SpeechBuilder.AskLocalized(
-            "DisambiguatePromptSsml", "DisambiguatePrompt", "DisambiguateReprompt", locale, matchList[index].Name);
+            ssmlKey, textKey, repromptKey, locale, matchList[index].Name);
 
-        response.SessionAttributes = BuildAttributes(matchList, index, mediaType);
+        response.SessionAttributes = BuildAttributes(matchList, index, mediaType, action);
 
         // JF-398: activating the disambiguation flow supersedes any other flow's state.
         // JF-690 review: mark ONLY the keys this builder writes, so the
         // cross-media OFFER flavor's decline keys (same disambig_* family, set by
         // the JF-363 offer ask) are superseded with the rest of the other flows:
         // a stale crossmedia_notfound_* surviving a plain artist ask made "no"
-        // answer the OLD song/album not-found instead of cycling.
-        ConversationalFlows.MarkOthersInactive(
-            response, AttrMatches, AttrIndex, AttrType);
+        // answer the OLD song/album not-found instead of cycling. JF-1001: the
+        // active set is action-conditional (ActiveKeysForAction), so a play ask
+        // also supersedes a stale enqueue/play_next action.
+        ConversationalFlows.MarkOthersInactive(response, ActiveKeysForAction(action));
 
         // JF-624 item 3: flag on, the tappable AlexaTextList replaces the carousel
         // (the attach helper owns the whole gate: flag + visuals + APL device; the
@@ -178,26 +209,33 @@ internal static class DisambiguationHelper
     /// <param name="nextIndex">The index of the next match to present.</param>
     /// <param name="mediaType">The media type being disambiguated.</param>
     /// <param name="locale">The locale for localized responses.</param>
+    /// <param name="action">The origin action a later "yes" must run (JF-1001):
+    /// the cycling caller threads <see cref="ReadAction"/> of the state it is
+    /// cycling, so the action survives the "no" exactly like the index does.
+    /// The next-match prompt keys stay action-neutral (DisambiguateNext) by
+    /// design: the user already heard the action question on the first ask.</param>
     /// <returns>A disambiguation Ask response.</returns>
     public static SkillResponse AskNextMatch(
         List<MatchInfo> matches,
         int nextIndex,
         string mediaType,
-        string locale)
+        string locale,
+        string action = ActionPlay)
     {
         SkillResponse response = SpeechBuilder.AskLocalized(
             "DisambiguateNextSsml", "DisambiguateNext", "DisambiguateReprompt", locale, matches[nextIndex].Name);
 
-        response.SessionAttributes = BuildAttributes(matches, nextIndex, mediaType);
+        response.SessionAttributes = BuildAttributes(matches, nextIndex, mediaType, action);
 
         // JF-398: activating the disambiguation flow supersedes any other flow's state.
         // JF-690 review: mark ONLY the keys this builder writes, so the
         // cross-media OFFER flavor's decline keys (same disambig_* family, set by
         // the JF-363 offer ask) are superseded with the rest of the other flows:
         // a stale crossmedia_notfound_* surviving a plain artist ask made "no"
-        // answer the OLD song/album not-found instead of cycling.
-        ConversationalFlows.MarkOthersInactive(
-            response, AttrMatches, AttrIndex, AttrType);
+        // answer the OLD song/album not-found instead of cycling. JF-1001: the
+        // active set is action-conditional (ActiveKeysForAction), so a play ask
+        // also supersedes a stale enqueue/play_next action.
+        ConversationalFlows.MarkOthersInactive(response, ActiveKeysForAction(action));
         return response;
     }
 
@@ -232,20 +270,75 @@ internal static class DisambiguationHelper
     }
 
     /// <summary>
+    /// Read the disambiguation ORIGIN ACTION (JF-1001) from session attributes.
+    /// Absent, non-string, or unrecognized values answer <see cref="ActionPlay"/>:
+    /// play is the pre-JF-1001 behavior of every ask, so an in-flight session
+    /// created before a deploy (no action key) and any future producer writing an
+    /// unknown value both keep today's confirm semantics.
+    /// </summary>
+    /// <param name="sessionAttributes">The session attributes dictionary.</param>
+    /// <returns>The action the confirming/cycling turn must run.</returns>
+    public static string ReadAction(Dictionary<string, object>? sessionAttributes)
+    {
+        if (sessionAttributes != null
+            && sessionAttributes.TryGetValue(AttrAction, out object? value)
+            && value is string action
+            && (action == ActionEnqueue || action == ActionPlayNext))
+        {
+            return action;
+        }
+
+        return ActionPlay;
+    }
+
+    /// <summary>
+    /// The prompt/reprompt ResponseStrings keys for an ask's action (JF-1001):
+    /// the play action keeps the family's EXISTING keys byte-identically, while
+    /// enqueue/play_next speak an action-appropriate question. Single
+    /// definition shared by both AskFirstMatch overloads.
+    /// </summary>
+    private static (string SsmlKey, string TextKey, string RepromptKey) PromptKeysForAction(string action)
+        => action switch
+        {
+            ActionEnqueue => ("DisambiguateEnqueuePromptSsml", "DisambiguateEnqueuePrompt", "DisambiguateEnqueueReprompt"),
+            ActionPlayNext => ("DisambiguatePlayNextPromptSsml", "DisambiguatePlayNextPrompt", "DisambiguatePlayNextReprompt"),
+            _ => ("DisambiguatePromptSsml", "DisambiguatePrompt", "DisambiguateReprompt")
+        };
+
+    /// <summary>
+    /// The disambiguation flow's ACTIVE key set for an ask's action (the JF-690
+    /// discipline: mark ONLY the keys this ask writes). A play ask does not write
+    /// <see cref="AttrAction"/>, so a stale enqueue/play_next action from an
+    /// earlier ask is superseded with the rest of the other flows; an enqueue or
+    /// play_next ask keeps its own action live.
+    /// </summary>
+    private static string[] ActiveKeysForAction(string action)
+        => action == ActionPlay
+            ? new[] { AttrMatches, AttrIndex, AttrType }
+            : new[] { AttrMatches, AttrIndex, AttrType, AttrAction };
+
+    /// <summary>
     /// Build the disambiguation session-attribute dictionary: the serialized match list,
     /// the cursor index, and the media type, plus optional extra entries (e.g. the JF-363
     /// cross-media decline keys). Single definition of the attribute shape that call
-    /// sites used to hand-copy (JF-430).
+    /// sites used to hand-copy (JF-430). JF-1001: a non-play <paramref name="action"/>
+    /// also writes <see cref="AttrAction"/> so a confirming "yes" runs the origin
+    /// intent's completion; the play default writes NOTHING (the
+    /// default-absent-compat rule: every play ask's attribute shape stays
+    /// byte-identical, and an action-less key answers play in <see cref="ReadAction"/>).
     /// </summary>
     /// <param name="matches">The candidate matches to store.</param>
     /// <param name="index">The cursor index of the match being presented.</param>
     /// <param name="mediaType">The media type being disambiguated.</param>
+    /// <param name="action">The origin action a "yes" must run (JF-1001); the
+    /// default omits the action key entirely.</param>
     /// <param name="extraEntries">Additional session entries layered on top of the disambiguation state.</param>
     /// <returns>The session-attributes dictionary.</returns>
     internal static Dictionary<string, object> BuildAttributes(
         List<MatchInfo> matches,
         int index,
         string mediaType,
+        string action = ActionPlay,
         params (string Key, object Value)[] extraEntries)
     {
         var attributes = new Dictionary<string, object>
@@ -254,6 +347,11 @@ internal static class DisambiguationHelper
             [AttrIndex] = index,
             [AttrType] = mediaType
         };
+
+        if (action != ActionPlay)
+        {
+            attributes[AttrAction] = action;
+        }
 
         foreach ((string key, object value) in extraEntries)
         {
@@ -391,8 +489,13 @@ internal static class DisambiguationHelper
     /// enhanced flag is on and the device renders APL, a tappable AlexaTextList
     /// rides the ask so the user can tap instead of cycling yes/no. Null (the
     /// default for every pre-JF-624 caller) renders no document, today's shape.</param>
+    /// <param name="action">The origin action a "yes" must run (JF-1001); every
+    /// current caller keeps the play default (the queue intents are song-only,
+    /// and their musician-slot ER gates' artist asks are the DOCUMENTED
+    /// queue-operation-lost shift, see AddToQueueIntentHandler's gate comment),
+    /// so the parameter exists for state completeness, not for a live caller.</param>
     /// <returns>The Ask response carrying the disambiguation session state.</returns>
-    internal static SkillResponse AskMultipleArtists(List<MatchInfo> matches, string locale, Context? context = null)
+    internal static SkillResponse AskMultipleArtists(List<MatchInfo> matches, string locale, Context? context = null, string action = ActionPlay)
     {
         // Plain name list: the flow is yes/no cycling (yes plays the first, no
         // advances via DisambiguateNext), so no numbering.
@@ -405,14 +508,15 @@ internal static class DisambiguationHelper
         var response = ResponseBuilder.Ask(
             speech,
             new Reprompt(ResponseStrings.Get("DisambiguateReprompt", locale)));
-        response.SessionAttributes = BuildAttributes(matches, 0, MediaTypeArtist);
+        response.SessionAttributes = BuildAttributes(matches, 0, MediaTypeArtist, action);
         // JF-690 review: mark ONLY the keys this builder writes, so the
         // cross-media OFFER flavor's decline keys (same disambig_* family, set by
         // the JF-363 offer ask) are superseded with the rest of the other flows:
         // a stale crossmedia_notfound_* surviving a plain artist ask made "no"
-        // answer the OLD song/album not-found instead of cycling.
-        ConversationalFlows.MarkOthersInactive(
-            response, AttrMatches, AttrIndex, AttrType);
+        // answer the OLD song/album not-found instead of cycling. JF-1001: the
+        // active set is action-conditional (ActiveKeysForAction), so a play ask
+        // also supersedes a stale enqueue/play_next action.
+        ConversationalFlows.MarkOthersInactive(response, ActiveKeysForAction(action));
 
         // JF-624 item 3: the FULL match list renders (the speak cap is speech
         // only), so a tap reaches ranks the spoken list could not name in one

@@ -215,6 +215,10 @@ public class PlayNextIntentHandler : BaseHandler
             BaseItem? songMatch = null;
             // JF-776: scoring through the romaji reading (ScoringName), speech
             // keeps the display name (the JF-755 speechSelector seam).
+            // JF-1001: both disambiguation asks below carry the PLAY_NEXT action,
+            // so a confirming "yes" inserts after the current item instead of
+            // playing with ReplaceAll (YesIntentHandler routes on the stored
+            // action).
             var (missOutcome, missResponse) = await HandleFuzzyMiss(
                 songQuery,
                 songs,
@@ -228,7 +232,8 @@ public class PlayNextIntentHandler : BaseHandler
                     return Task.FromResult<SkillResponse>(null!);
                 },
                 user: user,
-                speechSelector: s => s.Name).ConfigureAwait(false);
+                speechSelector: s => s.Name,
+                disambiguationAction: DisambiguationHelper.ActionPlayNext).ConfigureAwait(false);
 
             if (missOutcome != FuzzyMissOutcome.NotFound)
             {
@@ -242,47 +247,20 @@ public class PlayNextIntentHandler : BaseHandler
             else
             {
                 var matches = songs.Take(3).Select(s => (s.Id, s.Name, (string?)Launch.GetImageUrl(s.Id.ToString("N"), user))).ToList();
-                return DisambiguationHelper.AskFirstMatch(matches, DisambiguationHelper.MediaTypeSong, locale, context);
+                return DisambiguationHelper.AskFirstMatch(
+                    matches, DisambiguationHelper.MediaTypeSong, locale, context, DisambiguationHelper.ActionPlayNext);
             }
         }
 
-        // JF-578: the same both-stores writer as AddToQueue, AfterCurrent
-        // placement: rehydrate a restart-wiped session queue first (the JF-577
-        // guard, rationale on the shared helper), resolve the current item
-        // (now-playing item first; the coherent playing token on the rehydrated
-        // shape), then insert right behind it in BOTH stores (the session-side
-        // fallback shapes: front when nothing is current or it is not queued,
-        // the former InsertAfterCurrent).
+        // JF-578/JF-424.1/JF-921/JF-1001: the insert lands right behind the
+        // current item in BOTH stores through the ONE confirmed-song queue-add
+        // completion (rehydrate a restart-wiped session queue first, refuse a
+        // blocked launch before any write, the AfterCurrent-placement insert
+        // with its JF-424.1 next-track invalidation, and the confirmed Tell;
+        // rationale on BaseHandler.CompleteConfirmedQueueAdd).
         BaseItem song = songs[0];
-
-        // JF-921 review F1: refuse BEFORE any queue or now-playing write (the
-        // JF-699 derive-then-commit ordering; the twin of AddToQueue's guard): a
-        // blocked song would otherwise land in both queue stores and displace the
-        // precomputed next-track entry while the pipeline answers the refusal.
-        if (PlaybackLaunchBuilder.IsBlockedAudioLaunch(song))
-        {
-            throw new Exceptions.UnplayableByAudioLaunchException(song.Id.ToString(), song.Name, song.GetType().Name, song.RunTimeTicks);
-        }
-
-        Guid? currentItemId = ProgressReporter.RehydrateAndEnqueueToBothStores(
-            _queueManager, session, context, song.Id, DeviceQueueManager.QueueInsertPlacement.AfterCurrent, Logger, "PlayNext");
-
-        // JF-424.1: the insertion displaced the item that follows the current one, so
-        // any pre-computed next-track entry for this device is stale by definition.
-        NextTrackPrecomputeCache.Invalidate(context.System.Device.DeviceID);
-
-        // If nothing is genuinely playing (no now-playing item and no coherent
-        // playing token), start playback; on the rehydrated shape there IS a
-        // current item, so the insert lands behind the live stream instead of a
-        // ReplaceAll launching the inserted song over it.
-        if (currentItemId == null)
-        {
-            session.FullNowPlayingItem = song;
-            string itemId = song.Id.ToString();
-            return Launch.BuildAudioPlayerResponse(PlayBehavior.ReplaceAll, Launch.GetStreamUrl(itemId, user), itemId, song, user, context);
-        }
-
-        Logger.LogInformation("PlayNext: {SongName} queued to play next", song.Name);
-        return ResponseBuilder.Tell(ResponseStrings.Get("PlayNextConfirmed", locale, song.Name));
+        return CompleteConfirmedQueueAdd(
+            session, context, song, user, locale, _queueManager,
+            DeviceQueueManager.QueueInsertPlacement.AfterCurrent, "PlayNextConfirmed", "PlayNext");
     }
 }

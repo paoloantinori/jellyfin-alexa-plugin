@@ -119,7 +119,12 @@ public class FallbackIntentHandler : BaseHandler
                     if (index >= 0 && index < matches.Count)
                     {
                         Logger.LogDebug("FallbackIntent: active disambiguation, re-asking current match (index={Index})", index);
-                        return Task.FromResult(DisambiguationHelper.AskNextMatch(matches, index, mediaType, locale));
+                        // JF-1001: the re-ask carries the ask's origin action
+                        // (threaded from the state like NoIntentHandler's cycle),
+                        // so an unrecognized utterance mid-enqueue-disambiguation
+                        // cannot downgrade the pending action to a play.
+                        return Task.FromResult(DisambiguationHelper.AskNextMatch(
+                            matches, index, mediaType, locale, DisambiguationHelper.ReadAction(sessionAttributes)));
                     }
                 }
             }

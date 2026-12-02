@@ -26,6 +26,7 @@ using MediaBrowser.Model.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Querying;
+using MediaBrowser.Model.Session;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Newtonsoft.Json;
@@ -613,6 +614,242 @@ public class YesIntentHandlerTests : PluginTestBase
         Assert.NotNull(session.NowPlayingQueue);
         Assert.Single(session.NowPlayingQueue);
         Assert.Equal(songId, session.NowPlayingQueue[0].Id);
+    }
+
+    // ========== JF-1001: the disambiguation confirm runs the ask's origin action ==========
+
+    /// <summary>
+    /// JF-1001 RED PROOF (the full round trip, the exact live incident shape):
+    /// "aggiungi alla coda X" with X ambiguous opens an AddToQueue ask whose
+    /// state is otherwise IDENTICAL to a PlaySong ask; the pre-fix "sì" played
+    /// the song with ReplaceAll and replaced the queue. The AddToQueue ask must
+    /// speak the enqueue prompt and store the enqueue action, and the confirm on
+    /// EXACTLY that ask's session attributes must append to both queue stores
+    /// and answer the AddedToQueue Tell.
+    /// </summary>
+    [Fact]
+    public async Task AddToQueueAmbiguous_AskStoresEnqueueAction_YesEnqueuesInsteadOfPlaying()
+    {
+        var currentId = Guid.NewGuid();
+        var songA = new Audio { Name = "Queued Song Alpha", Id = Guid.NewGuid() };
+        var songB = new Audio { Name = "Queued Song Beta", Id = Guid.NewGuid() };
+        _libraryManagerMock
+            .Setup(lm => lm.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem> { songA, songB });
+        _libraryManagerMock.Setup(lm => lm.GetItemById(songA.Id)).Returns(songA);
+
+        var session = CreateSession();
+        session.FullNowPlayingItem = new Audio { Id = currentId, Name = "Current Song" };
+        session.NowPlayingQueue = new List<QueueItem> { new() { Id = currentId } };
+
+        // The ask: an ambiguous, sub-suggestion-threshold title query ("xyzzy"
+        // matches nothing closely) routes AddToQueue to its AskFirstMatch leg.
+        var askRequest = new IntentRequest
+        {
+            Intent = new Intent
+            {
+                Name = "AddToQueueIntent",
+                Slots = new Dictionary<string, Slot>
+                {
+                    ["song"] = new Slot { Name = "song", Value = "xyzzy" },
+                    ["musician"] = new Slot { Name = "musician" } // no artist: read via the indexer, may be unfilled
+                }
+            },
+            Locale = "en-US",
+            RequestId = "jf1001-ask"
+        };
+
+        var queueHandler = new AddToQueueIntentHandler(
+            _sessionManagerMock.Object, _config, _libraryManagerMock.Object, _userManagerMock.Object, _loggerFactory);
+        SkillResponse ask = await queueHandler.HandleAsync(
+            askRequest, CreateContext(), TestHelpers.CreateTestUser(), session, CancellationToken.None);
+
+        // THE ASK: the enqueue action is stored and the prompt names the action.
+        Assert.Equal(DisambiguationHelper.ActionEnqueue, ask.SessionAttributes[DisambiguationHelper.AttrAction]);
+        string askSpeech = TestHelpers.GetSpeechText(ask);
+        Assert.Contains("queue", askSpeech, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(songA.Name, askSpeech, StringComparison.Ordinal);
+
+        // THE CONFIRM: "sì" on exactly the state the ask wrote.
+        using var queueManager = TestHelpers.CreateDeviceQueueManager("jf1001-roundtrip");
+        var context = CreateContext();
+        var yesHandler = CreateHandler(queueManager);
+        var confirm = await yesHandler.HandleAsync(
+            CreateYesIntentRequest(), context, TestHelpers.CreateTestUser(), session, ask.SessionAttributes, CancellationToken.None);
+
+        Assert.True(confirm.Response.Directives == null || confirm.Response.Directives.Count == 0,
+            "the confirm must carry no play directive (the pre-fix arm played with ReplaceAll)");
+        var confirmSpeech = confirm.Tells<PlainTextOutputSpeech>();
+        Assert.Contains("added", confirmSpeech.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, session.NowPlayingQueue.Count);
+        Assert.Equal(currentId, session.NowPlayingQueue[0].Id);
+        Assert.Equal(songA.Id, session.NowPlayingQueue[1].Id);
+        Assert.Contains(songA.Id.ToString(), queueManager.GetOrCreateQueue(context.System.Device.DeviceID!).ItemIds);
+    }
+
+    /// <summary>
+    /// JF-1001 RED PROOF (the enqueue arm): an ask opened by AddToQueue stores the
+    /// enqueue action in the disambiguation state, so a confirming "sì" must append
+    /// the song to the queue (both stores, End placement, the shared
+    /// CompleteConfirmedQueueAdd completion) and answer the AddedToQueue Tell. The
+    /// pre-fix MediaTypeSong arm always called PlaySong, so the confirmed song
+    /// PLAYED with ReplaceAll and replaced the queue instead of extending it.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_DisambiguationSongType_EnqueueAction_AppendsToQueueInsteadOfPlaying()
+    {
+        var currentId = Guid.NewGuid();
+        var songId = Guid.NewGuid();
+        var song = new Audio { Name = "Queued Song", Id = songId };
+        _libraryManagerMock.Setup(lm => lm.GetItemById(songId)).Returns(song);
+
+        var session = CreateSession();
+        session.FullNowPlayingItem = new Audio { Id = currentId, Name = "Current Song" };
+        session.NowPlayingQueue = new List<QueueItem> { new() { Id = currentId } };
+
+        using var queueManager = TestHelpers.CreateDeviceQueueManager("yes-enqueue-jf1001");
+        var context = CreateContext();
+        var attrs = TestHelpers.CreateDisambiguationAttrs(
+            new List<DisambiguationHelper.MatchInfo> { new() { Id = songId.ToString(), Name = song.Name } },
+            0, DisambiguationHelper.MediaTypeSong, DisambiguationHelper.ActionEnqueue);
+
+        var handler = CreateHandler(queueManager);
+        var response = await handler.HandleAsync(
+            CreateYesIntentRequest(), context, TestHelpers.CreateTestUser(), session, attrs, CancellationToken.None);
+
+        // No play directive: the confirmed song must not launch over the live stream.
+        Assert.True(response.Response.Directives == null || response.Response.Directives.Count == 0,
+            "the enqueue confirm must carry no play directive");
+        var speech = response.Tells<PlainTextOutputSpeech>();
+        Assert.Contains("added", speech.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(song.Name, speech.Text, StringComparison.Ordinal);
+
+        // The End-placement append: the session queue keeps the current item first
+        // and gains the confirmed song behind it.
+        Assert.Equal(2, session.NowPlayingQueue.Count);
+        Assert.Equal(currentId, session.NowPlayingQueue[0].Id);
+        Assert.Equal(songId, session.NowPlayingQueue[1].Id);
+
+        // The both-stores writer ran: the device queue holds the added item too.
+        Assert.Contains(songId.ToString(), queueManager.GetOrCreateQueue(context.System.Device.DeviceID!).ItemIds);
+    }
+
+    /// <summary>
+    /// JF-1001 (the play_next twin): an ask opened by PlayNext stores the
+    /// play_next action, so a confirming "sì" must insert the song right after
+    /// the current item (AfterCurrent placement) and answer the
+    /// PlayNextConfirmed Tell, including the JF-424.1 next-track precompute
+    /// invalidation the direct intent performs.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_DisambiguationSongType_PlayNextAction_InsertsAfterCurrentInsteadOfPlaying()
+    {
+        var currentId = Guid.NewGuid();
+        var oldNextId = Guid.NewGuid();
+        var songId = Guid.NewGuid();
+        var song = new Audio { Name = "Next Up Song", Id = songId };
+        _libraryManagerMock.Setup(lm => lm.GetItemById(songId)).Returns(song);
+
+        var session = CreateSession();
+        session.FullNowPlayingItem = new Audio { Id = currentId, Name = "Current Song" };
+        session.NowPlayingQueue = new List<QueueItem> { new() { Id = currentId }, new() { Id = oldNextId } };
+
+        string deviceId = "yes-playnext-jf1001-" + Guid.NewGuid().ToString("N");
+        var context = TestHelpers.CreateTestContext(deviceId);
+        NextTrackPrecomputeCache.Store(
+            deviceId, currentId.ToString(), oldNextId,
+            new Audio { Name = "Old Next", Id = oldNextId }, "https://stream/oldnext");
+
+        using var queueManager = TestHelpers.CreateDeviceQueueManager(deviceId);
+        var attrs = TestHelpers.CreateDisambiguationAttrs(
+            new List<DisambiguationHelper.MatchInfo> { new() { Id = songId.ToString(), Name = song.Name } },
+            0, DisambiguationHelper.MediaTypeSong, DisambiguationHelper.ActionPlayNext);
+
+        var handler = CreateHandler(queueManager);
+        var response = await handler.HandleAsync(
+            CreateYesIntentRequest(), context, TestHelpers.CreateTestUser(), session, attrs, CancellationToken.None);
+
+        Assert.True(response.Response.Directives == null || response.Response.Directives.Count == 0,
+            "the play-next confirm must carry no play directive");
+        var speech = response.Tells<PlainTextOutputSpeech>();
+        Assert.Contains("next", speech.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(song.Name, speech.Text, StringComparison.Ordinal);
+
+        // The AfterCurrent insert: the confirmed song sits between the current
+        // item and the displaced old next.
+        Assert.Equal(3, session.NowPlayingQueue.Count);
+        Assert.Equal(currentId, session.NowPlayingQueue[0].Id);
+        Assert.Equal(songId, session.NowPlayingQueue[1].Id);
+        Assert.Equal(oldNextId, session.NowPlayingQueue[2].Id);
+
+        // JF-424.1: the insertion displaced the old next, so the pre-computed
+        // next-track entry is stale and must be dropped.
+        Assert.False(NextTrackPrecomputeCache.TryGet(deviceId, currentId.ToString(), out _, out _, out _, out _));
+    }
+
+    /// <summary>
+    /// JF-1001 defensive pin: a non-play action cannot arise on a non-song media
+    /// type from today's call sites (the queue intents are song-only); when a
+    /// future producer breaks that contract the confirm falls through to the
+    /// play arm (with a warning), never into a song-shaped queue completion.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_DisambiguationVideoType_EnqueueAction_FallsThroughToThePlayArm()
+    {
+        var videoId = Guid.NewGuid();
+        var movie = new Movie { Name = "Test Movie", Id = videoId };
+        _libraryManagerMock.Setup(lm => lm.GetItemById(videoId)).Returns(movie);
+
+        var attrs = TestHelpers.CreateDisambiguationAttrs(
+            new List<DisambiguationHelper.MatchInfo> { new() { Id = videoId.ToString(), Name = movie.Name } },
+            0, DisambiguationHelper.MediaTypeVideo, DisambiguationHelper.ActionEnqueue);
+
+        var handler = CreateHandler();
+        var session = CreateSession();
+        var response = await handler.HandleAsync(
+            CreateYesIntentRequest(), CreateContext(), TestHelpers.CreateTestUser(), session, attrs, CancellationToken.None);
+
+        // The video play arm answered (the VideoApp launch), not a queue Tell.
+        response.HasDirective<Jellyfin.Plugin.AlexaSkill.Alexa.Directive.VideoAppLaunchDirective>();
+    }
+
+    /// <summary>
+    /// JF-1001 (the disabled axis, the JF-611/JF-795 confirm-must-match-ask
+    /// shape): an enqueue ask confirmed after an admin disabled queue management
+    /// must answer the feature-disabled Tell the asking intent gives at entry,
+    /// not enqueue through the confirm.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_DisambiguationSongType_EnqueueAction_QueueDisabled_AnswersFeatureDisabled()
+    {
+        var songId = Guid.NewGuid();
+        var song = new Audio { Name = "Test Song", Id = songId };
+        _libraryManagerMock.Setup(lm => lm.GetItemById(songId)).Returns(song);
+
+        var attrs = TestHelpers.CreateDisambiguationAttrs(
+            new List<DisambiguationHelper.MatchInfo> { new() { Id = songId.ToString(), Name = song.Name } },
+            0, DisambiguationHelper.MediaTypeSong, DisambiguationHelper.ActionEnqueue);
+
+        bool originalQueueEnabled = Plugin.Instance!.Configuration.QueueManagementEnabled;
+        Plugin.Instance!.Configuration.QueueManagementEnabled = false;
+        try
+        {
+            var handler = CreateHandler();
+            var session = CreateSession();
+            var response = await handler.HandleAsync(
+                CreateYesIntentRequest(), CreateContext(), TestHelpers.CreateTestUser(), session, attrs, CancellationToken.None);
+
+            Assert.True(response.Response.Directives == null || response.Response.Directives.Count == 0,
+                "the disabled Tell must carry no directives");
+            var speech = response.Tells<PlainTextOutputSpeech>();
+            Assert.Contains("disabled", speech.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.True(session.NowPlayingQueue == null || session.NowPlayingQueue.Count == 0,
+                "the disabled Tell must leave no queue");
+        }
+        finally
+        {
+            Plugin.Instance!.Configuration.QueueManagementEnabled = originalQueueEnabled;
+        }
     }
 
     [Fact]

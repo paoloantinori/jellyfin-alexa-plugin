@@ -391,6 +391,7 @@ public sealed class CrossMediaFallback
             matchInfos,
             0,
             disambigType,
+            DisambiguationHelper.ActionPlay,
             // JF-363: carry the original not-found request so NoIntentHandler can decline to
             // the right "song/album not found" instead of the generic "no more matches".
             (DisambiguationHelper.AttrCrossmediaQuery, query),
