@@ -6,6 +6,17 @@ on:
       - "*"
   workflow_dispatch:
 
+# JF-1004 layer 1 (concurrency guard): the 1.4.0.0 incident had a manual
+# dispatch and the original tag push run the SAME ref minutes apart; the late
+# run re-uploaded both zips (non-deterministic timestamps mean new MD5s, which
+# silently invalidated the checksums the first run had recorded in main's
+# manifest) and only then died on its non-fast-forward manifest push. One
+# pipeline per ref: a second trigger for the same tag cancels the in-flight
+# run instead of racing it.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -26,16 +37,48 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         run: if ! diff <(echo "${GITHUB_REF##*/}") <(echo "${{ steps.version.outputs.VERSION }}"); then exit 1; fi
 
+      # JF-1004 layer 2 (late-duplicate convergence): if an earlier run for
+      # this version already created the release with BOTH zips, this run must
+      # converge, never re-upload. Tag refs only: a dispatch on a branch ref
+      # keeps today's full-pipeline behavior. When release_complete is true,
+      # every build-side step below is skipped and the manifest reconciliation
+      # at the end computes its checksums from the EXISTING downloadable
+      # assets instead of freshly built (differently hashed) zips.
+      - name: "Release already complete? (JF-1004: a late duplicate run must never re-upload assets)"
+        id: release_check
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NAMES="$(gh release view "${{ steps.version.outputs.VERSION }}" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+          if [ -z "$NAMES" ]; then
+            echo "no existing release for ${{ steps.version.outputs.VERSION }}; running the full pipeline"
+            echo "release_complete=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "existing assets: $(echo "$NAMES" | tr '\n' ' ')"
+          if grep -qxF "AlexaSkill_${{ steps.version.outputs.VERSION }}.zip" <<<"$NAMES" \
+            && grep -qxF "AlexaSkill_${{ steps.version.outputs.VERSION }}.net10.zip" <<<"$NAMES"; then
+            echo "release_complete=true" >> "$GITHUB_OUTPUT"
+            echo "release already complete; skipping build/upload, manifest reconciliation only"
+          else
+            echo "release_complete=false" >> "$GITHUB_OUTPUT"
+          fi
+
       # JF-307 dual-target: SDK 10 builds both TFMs; 9.0.x provides the net9.0
       # testhost runtime. The zip step below packs BOTH publishes (one zip per
       # ABI line) and the manifest step writes both catalog entries.
       - name: Setup .NET (10.x SDK + 9.x runtime)
+        if: steps.release_check.outputs.release_complete != 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
             9.0.x
             10.0.x
 
+      # JF-1004: python setup and pyyaml stay UNCONDITIONAL because the
+      # manifest reconciliation needs them even on the late-duplicate path,
+      # where every build-side step above and below is skipped.
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -44,29 +87,37 @@ jobs:
         run: pip install pyyaml
 
       - name: Validate interaction models
+        if: steps.release_check.outputs.release_complete != 'true'
         run: python3 scripts/validate_interaction_models.py
 
       - name: Check generated voice-reference doc freshness
+        if: steps.release_check.outputs.release_complete != 'true'
         run: python3 scripts/generate_voice_reference.py --check
 
       - name: Validate locale strings
+        if: steps.release_check.outputs.release_complete != 'true'
         run: python3 scripts/validate_locales.py
 
       - name: Check version consistency
+        if: steps.release_check.outputs.release_complete != 'true'
         run: python3 scripts/validate_versions.py
 
       - name: Validate build.yaml
+        if: steps.release_check.outputs.release_complete != 'true'
         run: python3 scripts/validate_build_yaml.py
 
       - name: Build (per TFM; a solution-level publish fails NETSDK1129 on multi-targeted projects)
+        if: steps.release_check.outputs.release_complete != 'true'
         run: |
           dotnet publish Jellyfin.Plugin.AlexaSkill/Jellyfin.Plugin.AlexaSkill.csproj --configuration Release -f net9.0
           dotnet publish Jellyfin.Plugin.AlexaSkill/Jellyfin.Plugin.AlexaSkill.csproj --configuration Release -f net10.0
 
       - name: Test
+        if: steps.release_check.outputs.release_complete != 'true'
         run: dotnet test --verbosity normal
 
       - name: "Create zips (one per ABI line, net9.0 for 10.11 and net10.0 for 12.x)"
+        if: steps.release_check.outputs.release_complete != 'true'
         run: |
           DLLS="Alexa.NET.dll \
             Alexa.NET.Management.dll \
@@ -93,6 +144,7 @@ jobs:
           done
 
       - name: Create github release
+        if: steps.release_check.outputs.release_complete != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.VERSION }}
@@ -103,13 +155,50 @@ jobs:
           fail_on_unmatched_files: true
           prerelease: false
 
+      # JF-1004: on the late-duplicate path no local zips exist (the build
+      # steps were skipped), so download the EXISTING assets into the
+      # workspace root. gh release download preserves asset names, which are
+      # exactly the file names add_release_to_manifest.py computes from the
+      # zip basename (AlexaSkill_<v>.zip and AlexaSkill_<v>.net10.zip, the
+      # names live-verified on the 1.4.0.0 release), so the script runs
+      # unchanged and the recorded checksums describe the assets users can
+      # actually download.
+      - name: "Download existing release assets for manifest reconciliation (JF-1004)"
+        if: steps.release_check.outputs.release_complete == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ steps.version.outputs.VERSION }}" \
+            --pattern "AlexaSkill_${{ steps.version.outputs.VERSION }}.zip" \
+            --pattern "AlexaSkill_${{ steps.version.outputs.VERSION }}.net10.zip" \
+            --clobber
+          ls -l AlexaSkill_${{ steps.version.outputs.VERSION }}*.zip
+
       - name: Add release to repo manifest
         run: python3 .github/workflows/add_release_to_manifest.py ${{ steps.version.outputs.VERSION }} AlexaSkill_${{ steps.version.outputs.VERSION }}
 
+      # JF-1004 layer 3 (FF-tolerant push): the 1.4.0.0 late run died here
+      # because its checkout was the TAG commit, whose history lacks the first
+      # run's manifest commit, so the push was non-fast-forward; that failure
+      # landed only AFTER the destructive re-upload. Save the reconciled
+      # manifest, re-branch from LIVE main, restore it, then push, so a
+      # duplicate run UPDATES main instead of dying.
       - name: Commit manifest update
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          cp manifest.json /tmp/manifest.updated
+          git checkout -- manifest.json
+          git checkout -B release-manifest-update origin/main
+          cp /tmp/manifest.updated manifest.json
           git add manifest.json
+          # No-op guard: main may already carry this exact reconciliation
+          # (idempotent duplicate); skip the commit and push when staged
+          # content is identical.
+          if git diff --cached --quiet; then
+            echo "manifest.json unchanged against origin/main; nothing to commit"
+            exit 0
+          fi
           git commit -m "Update manifest for v${{ steps.version.outputs.VERSION }}"
           git push origin HEAD:main
