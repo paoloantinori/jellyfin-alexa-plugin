@@ -530,10 +530,9 @@ def test_wake_word_rows_stay_excluded_with_all(tmp_path):
 
 
 def test_null_absent_or_unknown_intent_is_matched_nothing():
-    # skillName is ALWAYS empty in RVH v2 dumps and no longer part of the
-    # contract: intent alone decides. Absent/empty/Unknown intents (and
-    # the intent-less text-shape rows) are the matched-nothing class.
-    # JF-1003 review: a NON-EMPTY skillName is routing evidence (the row
+    # Absent/empty/Unknown intents (and the intent-less text-shape rows)
+    # are the matched-nothing class; a NON-EMPTY skillName is routing
+    # evidence (the row
     # reached a skill), so null intent + skill set is NOT matched-nothing.
     routed_fine = _make_row("suona i beatles", intent=None, skill="Jellyfin")
     assert not rvh_mine.is_matched_nothing(routed_fine)

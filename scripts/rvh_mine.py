@@ -129,25 +129,23 @@ ParseResult = namedtuple(
 # Built-in transport/media intents that are the documented steal class
 # (CLAUDE.md: pause/resume plus the nine delivered-without-name intents;
 # StopIntent included because bare "stop" claims are the reported shape).
+# Lowercase by contract (JF-1003 review): the classifier is case-insensitive
+# end to end, so an "amazon.pauseintent" spelling must not degrade to
+# other-skill.
 BUILT_IN_STEAL_INTENTS = {
-    "AMAZON.CancelIntent",
-    "AMAZON.LoopOffIntent",
-    "AMAZON.LoopOnIntent",
-    "AMAZON.NextIntent",
-    "AMAZON.PauseIntent",
-    "AMAZON.PreviousIntent",
-    "AMAZON.RepeatIntent",
-    "AMAZON.ResumeIntent",
-    "AMAZON.ShuffleOffIntent",
-    "AMAZON.ShuffleOnIntent",
-    "AMAZON.StartOverIntent",
-    "AMAZON.StopIntent",
+    "amazon.cancelintent",
+    "amazon.loopoffintent",
+    "amazon.looponintent",
+    "amazon.nextintent",
+    "amazon.pauseintent",
+    "amazon.previousintent",
+    "amazon.repeatintent",
+    "amazon.resumeintent",
+    "amazon.shuffleoffintent",
+    "amazon.shuffleonintent",
+    "amazon.startoverintent",
+    "amazon.stopintent",
 }
-BUILT_IN_STEAL_INTENTS = {i.lower() for i in BUILT_IN_STEAL_INTENTS}  # case-normalized once (JF-1003 review: the classifier is case-insensitive end to end)
-
-# Membership mirror of BUILT_IN_STEAL_INTENTS, lowercased so the steal
-# check is case-insensitive exactly like the --skill-scope check below
-# it (an "amazon.pauseintent" spelling must not degrade to other-skill).
 
 DEFAULT_HEAD_PATTERNS = [
     r"mia\s+collezione",
@@ -286,6 +284,15 @@ def _intent_key(row):
     return (row.intent or "").strip().lower()
 
 
+def _is_matched_nothing_key(row, lowered_intent):
+    """The matched-nothing core over the pre-normalized intent key (classify
+    computes the key once and threads it here; is_matched_nothing wraps it
+    for its public shape)."""
+    if (row.skill or "").strip():
+        return False
+    return not lowered_intent or lowered_intent == "unknown" or "fallbackintent" in lowered_intent
+
+
 def is_matched_nothing(row):
     """MATCHED-NOTHING (the tool's target class): the utterance routed
     nowhere. Contract (JF-1003, live-dump-verified, two rounds): the
@@ -303,12 +310,7 @@ def is_matched_nothing(row):
     # flattened shape carries it; only the native RVH dumps have it always
     # empty), so a row that reached a named skill with a null intent is NOT
     # matched-nothing. Intent-only applies when skillName is empty/absent.
-    if (row.skill or "").strip():
-        return False
-    lowered = _intent_key(row)
-    if not lowered or lowered == "unknown":
-        return True
-    return "fallbackintent" in lowered
+    return _is_matched_nothing_key(row, _intent_key(row))
 
 
 def classify(row, skill_scopes=()):
@@ -327,9 +329,9 @@ def classify(row, skill_scopes=()):
     cluster_class and the report's per-class totals call this WITHOUT
     scopes by design: scopes only separate other-skill from in-scope
     traffic, and neither consumer distinguishes those two."""
-    if is_matched_nothing(row):
-        return "fallback"
     lowered_intent = _intent_key(row)
+    if _is_matched_nothing_key(row, lowered_intent):
+        return "fallback"
     if lowered_intent in BUILT_IN_STEAL_INTENTS:
         return "steal"
     if lowered_intent in skill_scopes:
