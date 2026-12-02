@@ -1,13 +1,16 @@
-"""JF-995 v1: the pytest harness for the RVH mining loop.
+"""JF-995 v1.1 (JF-1003): the pytest harness for the RVH mining loop.
 
 Every case drives scripts/rvh_mine.py's pure core over synthetic fixture
-rows written to pytest's tmp_path, covering both input shapes (the hassio
-RVH pull JSONL/JSON-list and the manual-paste one-utterance-per-line
-text/CSV), the FallbackIntent and steal filters, the wake-head stripping,
-the dedup clustering, the report rendering, and the unknown-shape skip.
+rows written to pytest's tmp_path, covering the input shapes (the hassio
+RVH pull JSONL/JSON-list, the NATIVE RVH v2 nested dump, and the
+manual-paste one-utterance-per-line text/CSV), the intent-based routing
+classifier (matched-nothing vs other-skill vs steal, plus --skill-scope),
+the wake-word noise filter, the wake-head stripping, the dedup
+clustering, the report rendering, and the unknown-shape skip.
 No repo file is ever read or mutated; the real-tree end-to-end probe is
 the maintainer's manual run documented in the script header.
 """
+import datetime
 import json
 import sys
 from pathlib import Path
@@ -25,6 +28,44 @@ def _rvh_row(transcription, intent=None, skill="Jellyfin", timestamp="2026-12-01
         "skillName": skill,
         "intentName": intent,
         "locale": locale,
+    }
+
+
+def _native_rvh_row(transcript, intent="Unknown", creation_ts=1793689897591, skill_name=""):
+    """One row in the native RVH v2 dump shape (the hassio pull, JF-1003
+    fix 3): transcript nested at conversionDetails.ASR_REPLACEMENT_TEXT,
+    routing fields at the top level, skillName always empty."""
+    return {
+        "conversionDetails": {
+            "ASR_REPLACEMENT_TEXT": [
+                {
+                    "recordItemType": "ASR_REPLACEMENT_TEXT",
+                    "timestamp": 1793689897582,
+                    "transcriptText": transcript,
+                }
+            ],
+            "PROFILE": [{"recordItemType": "PROFILE", "transcriptText": None}],
+        },
+        "recordKey": "A33H6P984TROI9#1793689897591#A3VRME03NAXFUB#G0014D0594661KW2",
+        "deviceType": "A3VRME03NAXFUB",
+        "creationTimestamp": creation_ts,
+        "utteranceType": "ROUTINES_OR_TAP_TO_ALEXA",
+        "domain": "Echo.SDK",
+        "intent": intent,
+        "skillName": skill_name,
+    }
+
+
+def _profile_only_row():
+    """A native RVH row whose only conversionDetails entry is PROFILE: no
+    transcript anywhere, silently skipped as no-transcript."""
+    return {
+        "conversionDetails": {"PROFILE": [{"recordItemType": "PROFILE", "transcriptText": None}]},
+        "recordKey": "A33H6P984TROI9#x",
+        "deviceType": "A3VRME03NAXFUB",
+        "creationTimestamp": 1793689897591,
+        "intent": "Unknown",
+        "skillName": "",
     }
 
 
@@ -431,3 +472,313 @@ def test_summary_counts_rows_per_class_not_cluster_class_presence():
     assert "| matched-nothing rows | 1 |" in report
     assert "| steal-suspect rows | 0 |" in report
     assert "classes: fallback, other" in report
+
+
+# --- JF-1003 v1.1: wake-word noise filter ---
+
+
+def test_wake_word_detection_requires_the_word_alone():
+    assert rvh_mine.is_wake_word_only("alexa")
+    assert rvh_mine.is_wake_word_only("Alexa,")
+    assert rvh_mine.is_wake_word_only("  ECHO ")
+    assert rvh_mine.is_wake_word_only("computer")
+    assert rvh_mine.is_wake_word_only("Amazon.")
+    assert not rvh_mine.is_wake_word_only("alexa suona i beatles")
+    assert not rvh_mine.is_wake_word_only("computer jazz")
+    assert not rvh_mine.is_wake_word_only("ecosistema")
+
+
+def test_wake_word_only_rows_counted_not_clustered(tmp_path):
+    # The real-dump shape: 232 bare "alexa" + 8 "echo" rows drowned the
+    # v1 report as one giant fallback cluster. They must surface ONLY as
+    # the summary count plus a Warnings note.
+    path = _write_jsonl(
+        tmp_path,
+        "rvh.jsonl",
+        [
+            _rvh_row("alexa", intent="Unknown", skill=""),
+            _rvh_row("Alexa", intent="Unknown", skill=""),
+            _rvh_row("Echo", intent=None, skill=""),
+            _rvh_row("suona i pink floyd", intent="AMAZON.FallbackIntent", skill=""),
+        ],
+    )
+    report = tmp_path / "out.md"
+    code = rvh_mine.main(["--input", path, "--report", str(report)])
+    assert code == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "| wake-word-only rows | 3 |" in text
+    assert "3 wake-word-only rows excluded as noise" in text
+    assert "| interesting rows | 1 |" in text
+    assert "suona i pink floyd" in text
+    assert "### alexa" not in text.lower()
+
+
+def test_wake_word_rows_stay_excluded_with_all(tmp_path):
+    # --all admits other-skill rows but never the wake-word noise.
+    path = _write_jsonl(tmp_path, "rvh.jsonl", [_rvh_row("alexa", intent="Unknown", skill="")])
+    report = tmp_path / "out.md"
+    code = rvh_mine.main(["--input", path, "--report", str(report), "--all"])
+    assert code == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "| wake-word-only rows | 1 |" in text
+    assert "1 wake-word-only row excluded as noise" in text
+    assert "| interesting rows | 0 |" in text
+    assert "| clusters | 0 |" in text
+
+
+# --- JF-1003 v1.1: intent-based routing classifier ---
+
+
+def test_null_absent_or_unknown_intent_is_matched_nothing():
+    # skillName is ALWAYS empty in RVH v2 dumps and no longer part of the
+    # contract: intent alone decides. Absent/empty/Unknown intents (and
+    # the intent-less text-shape rows) are the matched-nothing class.
+    null_intent = _make_row("suona i beatles", intent=None, skill="Jellyfin")
+    unknown = _make_row("suona i beatles", intent="Unknown", skill="")
+    empty = _make_row("suona i beatles", intent="", skill="")
+    for row in (null_intent, unknown, empty):
+        assert rvh_mine.is_matched_nothing(row)
+        assert rvh_mine.classify(row) == "fallback"
+        assert rvh_mine.row_is_interesting(row, include_all=False)
+        assert rvh_mine.cluster_class(row) == "fallback"
+
+
+def test_fallback_intent_delivery_still_matched_nothing():
+    row = _make_row("metti la musica jazz", intent="AMAZON.FallbackIntent", skill="")
+    assert rvh_mine.is_matched_nothing(row)
+    assert rvh_mine.classify(row) == "fallback"
+
+
+def test_other_non_null_intent_is_other_skill_traffic():
+    # Live-dump evidence: CaldaiaIntent/LavatriceIntent rows with
+    # skillName="" DID reach another household skill.
+    row = _make_row("doccia femmine", intent="CaldaiaIntent", skill="")
+    assert rvh_mine.classify(row) == "other-skill"
+    assert not rvh_mine.row_is_interesting(row, include_all=False)
+    assert rvh_mine.row_is_interesting(row, include_all=True)
+    assert rvh_mine.cluster_class(row) == "other"
+
+
+def test_empty_skill_name_no_longer_means_matched_nothing():
+    # The v1 doctrine (empty skillName = never reached a skill) is dead.
+    row = _make_row("doccia femmine", intent="CaldaiaIntent", skill="")
+    assert not rvh_mine.is_matched_nothing(row)
+
+
+def test_steal_class_survives_the_intent_classifier():
+    row = _make_row("ferma la musica dei pink floyd", intent="AMAZON.PauseIntent", skill="")
+    assert rvh_mine.classify(row) == "steal"
+    assert rvh_mine.row_is_interesting(row, include_all=False)
+    assert rvh_mine.cluster_class(row) == "steal"
+
+
+def test_other_skill_rows_counted_and_excluded_by_default(tmp_path):
+    path = _write_jsonl(
+        tmp_path,
+        "rvh.jsonl",
+        [
+            _rvh_row("doccia femmine", intent="CaldaiaIntent", skill=""),
+            _rvh_row("quanto manca alla lavatrice", intent="LavatriceIntent", skill=""),
+            _rvh_row("suona i pink floyd", intent="AMAZON.FallbackIntent", skill=""),
+        ],
+    )
+    report = tmp_path / "out.md"
+    code = rvh_mine.main(["--input", path, "--report", str(report)])
+    assert code == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "| other-skill rows (excluded, pass --all to include) | 2 |" in text
+    assert "| interesting rows | 1 |" in text
+    assert "doccia femmine" not in text
+    assert "lavatrice" not in text
+    assert "suona i pink floyd" in text
+
+
+def test_all_includes_other_skill_rows(tmp_path):
+    path = _write_jsonl(tmp_path, "rvh.jsonl", [_rvh_row("doccia femmine", intent="CaldaiaIntent", skill="")])
+    report = tmp_path / "out.md"
+    code = rvh_mine.main(["--input", path, "--report", str(report), "--all", "--min-cluster", "1"])
+    assert code == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "| other-skill rows (included via --all) | 1 |" in text
+    assert "doccia femmine" in text
+    assert "classes: other" in text
+
+
+def test_skill_scope_marks_intents_as_in_scope(tmp_path):
+    # Without a scope the intent is other-skill traffic; naming it with
+    # --skill-scope (case-insensitive) keeps the row as in-scope traffic
+    # that enters the report only under --all, like v1 successful traffic.
+    path = _write_jsonl(tmp_path, "rvh.jsonl", [_rvh_row("suona i beatles", intent="PlaySongIntent", skill="")])
+    report = tmp_path / "plain.md"
+    assert rvh_mine.main(["--input", path, "--report", str(report)]) == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "| other-skill rows (excluded, pass --all to include) | 1 |" in text
+    assert "suona i beatles" not in text
+
+    report = tmp_path / "scoped.md"
+    code = rvh_mine.main(
+        ["--input", path, "--report", str(report), "--skill-scope", "playsongintent"]
+    )
+    assert code == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "| other-skill rows (excluded, pass --all to include) | 0 |" in text
+    assert "| interesting rows | 0 |" in text
+
+    report = tmp_path / "scoped_all.md"
+    code = rvh_mine.main(
+        ["--input", path, "--report", str(report), "--all", "--min-cluster", "1", "--skill-scope", "PlaySongIntent"]
+    )
+    assert code == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "suona i beatles" in text
+    assert "classes: other" in text
+
+
+# --- JF-1003 v1.1: native RVH v2 shape and ISO timestamps ---
+
+
+def test_native_rvh_shape_parses(tmp_path):
+    path = _write_jsonl(
+        tmp_path, "rvh.jsonl", [_native_rvh_row("Chiedi a amico gastone doccia femmine", intent="CaldaiaIntent")]
+    )
+    result = rvh_mine.parse_dump(path)
+    assert result.shape == "jsonl"
+    assert result.native
+    assert result.no_transcript == 0
+    assert len(result.rows) == 1
+    row = result.rows[0]
+    assert row.native
+    assert row.text == "Chiedi a amico gastone doccia femmine"
+    assert row.intent == "CaldaiaIntent"
+    assert row.skill == ""
+    # creationTimestamp (epoch ms) is normalized to local-time ISO at
+    # ingestion: the stored value is ISO, never raw epoch.
+    assert row.timestamp == datetime.datetime.fromtimestamp(1793689897591 / 1000).isoformat(
+        sep=" ", timespec="seconds"
+    )
+    assert row.device == "A3VRME03NAXFUB"
+
+
+def test_native_transcript_takes_first_non_null(tmp_path):
+    obj = _native_rvh_row("placeholder")
+    obj["conversionDetails"]["ASR_REPLACEMENT_TEXT"] = [
+        {"transcriptText": ""},
+        {"transcriptText": None},
+        {"transcriptText": "alexa metti jazz"},
+        {"transcriptText": "later replacement"},
+    ]
+    path = _write_jsonl(tmp_path, "rvh.jsonl", [obj])
+    result = rvh_mine.parse_dump(path)
+    assert result.rows[0].text == "alexa metti jazz"
+
+
+def test_profile_only_row_is_silent_no_transcript(tmp_path):
+    path = _write_jsonl(tmp_path, "rvh.jsonl", [_profile_only_row()])
+    result = rvh_mine.parse_dump(path)
+    assert result.shape == "jsonl"
+    assert result.rows == []
+    assert result.no_transcript == 1
+    assert result.native
+    report = tmp_path / "out.md"
+    code = rvh_mine.main(["--input", path, "--report", str(report)])
+    assert code == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "| no-transcript rows | 1 |" in text
+    assert "skipped (" not in text
+
+
+def test_customer_transcript_only_rows_are_no_transcript(tmp_path):
+    # The mining loop consumes only ASR_REPLACEMENT_TEXT rows; a
+    # CUSTOMER_TRANSCRIPT record (general speech) yields no row and
+    # counts as no-transcript, never as other-skill traffic.
+    obj = {
+        "conversionDetails": {"CUSTOMER_TRANSCRIPT": [{"transcriptText": "accendi la luce"}]},
+        "creationTimestamp": 1793689897591,
+        "intent": "TurnOnApplianceIntent",
+        "skillName": "",
+        "deviceType": "A3VRME03NAXFUB",
+    }
+    path = _write_jsonl(tmp_path, "rvh.jsonl", [obj])
+    result = rvh_mine.parse_dump(path)
+    assert result.rows == []
+    assert result.no_transcript == 1
+
+
+def test_top_level_text_alias_wins_over_nested(tmp_path):
+    obj = _native_rvh_row("nested text")
+    obj["transcription"] = "flat text"
+    path = _write_jsonl(tmp_path, "rvh.jsonl", [obj])
+    result = rvh_mine.parse_dump(path)
+    assert result.rows[0].text == "flat text"
+    assert not result.rows[0].native
+    assert not result.native
+
+
+def test_native_dump_end_to_end_report(tmp_path):
+    rows = [
+        _native_rvh_row("suona i pink floyd", intent="AMAZON.FallbackIntent", creation_ts=1793689800000),
+        _native_rvh_row("suona i pink floyd", intent="AMAZON.FallbackIntent", creation_ts=1793775600000),
+        _profile_only_row(),
+    ]
+    path = _write_jsonl(tmp_path, "rvh.jsonl", rows)
+    report = tmp_path / "out.md"
+    code = rvh_mine.main(["--input", path, "--report", str(report)])
+    assert code == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "native RVH v2" in text
+    assert "| no-transcript rows | 1 |" in text
+    assert "| interesting rows | 2 |" in text
+    expected_lo = datetime.datetime.fromtimestamp(1793689800000 / 1000).isoformat(sep=" ", timespec="seconds")
+    expected_hi = datetime.datetime.fromtimestamp(1793775600000 / 1000).isoformat(sep=" ", timespec="seconds")
+    assert f"- date range: {expected_lo} .. {expected_hi}" in text
+    assert "1793689800000" not in text
+    assert "1793775600000" not in text
+    assert "local time" in text
+
+
+def test_epoch_millis_normalize_to_local_iso():
+    expected = datetime.datetime.fromtimestamp(1793689897591 / 1000).isoformat(sep=" ", timespec="seconds")
+    assert rvh_mine.normalize_timestamp("1793689897591") == expected
+    assert rvh_mine.normalize_timestamp("2026-11-28T08:00:00") == "2026-11-28T08:00:00"
+    assert rvh_mine.normalize_timestamp("") == ""
+    assert rvh_mine.normalize_timestamp(None) is None
+    assert rvh_mine.normalize_timestamp("123") == "123"
+
+
+def test_mixed_epoch_and_iso_dates_sort_correctly(tmp_path):
+    # Ingestion normalization makes cluster date sorting total across
+    # mixed dump kinds: a raw epoch string would always sort before any
+    # ISO date ('1' < '2') and report a swapped range. One flattened ISO
+    # row plus one native RVH epoch-ms row (a LATER instant), clustered
+    # together: the range must run ISO-first.
+    rows = [
+        _rvh_row("suona i pink floyd", intent="AMAZON.FallbackIntent", skill="", timestamp="2026-11-20T10:00:00"),
+        _native_rvh_row("suona i pink floyd", intent="AMAZON.FallbackIntent", creation_ts=1796367600000),
+    ]
+    path = _write_jsonl(tmp_path, "rvh.jsonl", rows)
+    result = rvh_mine.parse_dump(path)
+    clusters = rvh_mine.build_clusters(result.rows, rvh_mine.DEFAULT_HEAD_PATTERNS)
+    expected = datetime.datetime.fromtimestamp(1796367600000 / 1000).isoformat(sep=" ", timespec="seconds")
+    assert clusters[0].date_range() == f"2026-11-20T10:00:00 .. {expected}"
+
+
+def test_locale_run_counts_only_the_locale_population(tmp_path):
+    # Every row-level summary count describes the same post-locale
+    # population: noise and other-skill rows from OTHER locales must not
+    # leak into a --locale run's counts.
+    path = _write_jsonl(
+        tmp_path,
+        "rvh.jsonl",
+        [
+            _rvh_row("alexa", intent="Unknown", skill="", locale="en-US"),
+            _rvh_row("doccia femmine", intent="CaldaiaIntent", skill="", locale="en-US"),
+            _rvh_row("suona i pink floyd", intent="AMAZON.FallbackIntent", skill="", locale="it-IT"),
+        ],
+    )
+    report = tmp_path / "out.md"
+    code = rvh_mine.main(["--input", path, "--report", str(report), "--locale", "it"])
+    assert code == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "| wake-word-only rows | 0 |" in text
+    assert "| other-skill rows (excluded, pass --all to include) | 0 |" in text
+    assert "| interesting rows | 1 |" in text
