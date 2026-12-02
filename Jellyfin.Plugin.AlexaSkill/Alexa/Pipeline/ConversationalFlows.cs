@@ -29,12 +29,14 @@ public static class ConversationalFlows
 
     /// <summary>
     /// Session keys owned by the disambiguation flow, including the cross-media artist
-    /// suggestion flavor (which reuses the disambig_* keys and adds the not-found context).
+    /// suggestion flavor (which reuses the disambig_* keys and adds the not-found context)
+    /// and the JF-1001 origin-action key (so any later flow's ask supersedes a stale
+    /// enqueue/play_next action with the rest of the family).
     /// </summary>
     public static readonly string[] DisambiguationKeys =
     {
         Handler.DisambiguationHelper.AttrMatches, Handler.DisambiguationHelper.AttrIndex,
-        Handler.DisambiguationHelper.AttrType,
+        Handler.DisambiguationHelper.AttrType, Handler.DisambiguationHelper.AttrAction,
         DisambiguationHelper.AttrCrossmediaQuery, DisambiguationHelper.AttrCrossmediaType
     };
 

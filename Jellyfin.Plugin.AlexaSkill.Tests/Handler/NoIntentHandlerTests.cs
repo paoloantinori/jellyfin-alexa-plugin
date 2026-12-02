@@ -225,4 +225,37 @@ public class NoIntentHandlerTests : PluginTestBase
         Assert.Equal(1, response.SessionAttributes["disambig_index"]);
         Assert.Equal("song", response.SessionAttributes["disambig_type"]);
     }
+
+    /// <summary>
+    /// JF-1001: the origin action rides the "no" cycle exactly like the index
+    /// (the cycling AskNextMatch re-writes it from the state it was handed), so
+    /// the "yes" that ends an AddToQueue disambiguation still enqueues after the
+    /// user declined the first candidate, instead of silently downgrading to a
+    /// play.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_EnqueueAction_RidesTheNoCycle()
+    {
+        var match1 = new DisambiguationHelper.MatchInfo { Id = Guid.NewGuid().ToString(), Name = "First Song" };
+        var match2 = new DisambiguationHelper.MatchInfo { Id = Guid.NewGuid().ToString(), Name = "Second Song" };
+        var attrs = TestHelpers.CreateDisambiguationAttrs(
+            new List<DisambiguationHelper.MatchInfo> { match1, match2 },
+            0,
+            "song",
+            DisambiguationHelper.ActionEnqueue);
+
+        var handler = CreateHandler();
+        var response = await handler.HandleAsync(
+            CreateNoIntentRequest(),
+            CreateContext(),
+            TestHelpers.CreateTestUser(),
+            CreateSession(),
+            attrs,
+            CancellationToken.None);
+
+        response.Asks();
+        Assert.NotNull(response.SessionAttributes);
+        Assert.Equal(1, response.SessionAttributes["disambig_index"]);
+        Assert.Equal(DisambiguationHelper.ActionEnqueue, response.SessionAttributes[DisambiguationHelper.AttrAction]);
+    }
 }

@@ -64,6 +64,36 @@ public class LocaleStringsTests
         Assert.Contains("{1}", lead);
     }
 
+    /// <summary>
+    /// JF-1001: the action-aware disambiguation prompts (the enqueue/play_next
+    /// variants of the DisambiguatePrompt family) must resolve in every locale
+    /// (not fall back to the key NAME) and the four prompts keep the {0} name arg
+    /// the builders pass; the two reprompts are arg-free like
+    /// DisambiguateReprompt.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AllLocalesData))]
+    public void DisambiguateQueueActionPrompts_ResolveAllLocales(string locale)
+    {
+        foreach (string key in new[]
+        {
+            "DisambiguateEnqueuePrompt", "DisambiguateEnqueuePromptSsml",
+            "DisambiguatePlayNextPrompt", "DisambiguatePlayNextPromptSsml"
+        })
+        {
+            string value = ResponseStrings.Get(key, locale);
+            Assert.NotEqual(key, value);
+            Assert.Contains("{0}", value);
+        }
+
+        foreach (string key in new[] { "DisambiguateEnqueueReprompt", "DisambiguatePlayNextReprompt" })
+        {
+            string value = ResponseStrings.Get(key, locale);
+            Assert.NotEqual(key, value);
+            Assert.NotEmpty(value);
+        }
+    }
+
     [Fact]
     public void FindSongCountGrammar_ItItalian_Inflects()
     {

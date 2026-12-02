@@ -219,6 +219,9 @@ public class AddToQueueIntentHandler : BaseHandler
             BaseItem? songMatch = null;
             // JF-776: scoring through the romaji reading (ScoringName), speech
             // keeps the display name (the JF-755 speechSelector seam).
+            // JF-1001: both disambiguation asks below carry the ENQUEUE action, so
+            // a confirming "yes" appends to the queue instead of playing with
+            // ReplaceAll (YesIntentHandler routes on the stored action).
             var (missOutcome, missResponse) = await HandleFuzzyMiss(
                 songQuery,
                 songs,
@@ -232,7 +235,8 @@ public class AddToQueueIntentHandler : BaseHandler
                     return Task.FromResult<SkillResponse>(null!);
                 },
                 user: user,
-                speechSelector: s => s.Name).ConfigureAwait(false);
+                speechSelector: s => s.Name,
+                disambiguationAction: DisambiguationHelper.ActionEnqueue).ConfigureAwait(false);
 
             if (missOutcome != FuzzyMissOutcome.NotFound)
             {
@@ -246,44 +250,19 @@ public class AddToQueueIntentHandler : BaseHandler
             else
             {
                 var matches = songs.Take(3).Select(s => (s.Id, s.Name, (string?)Launch.GetImageUrl(s.Id.ToString("N"), user))).ToList();
-                return DisambiguationHelper.AskFirstMatch(matches, DisambiguationHelper.MediaTypeSong, locale, context);
+                return DisambiguationHelper.AskFirstMatch(
+                    matches, DisambiguationHelper.MediaTypeSong, locale, context, DisambiguationHelper.ActionEnqueue);
             }
         }
 
-        // JF-578: the add lands in BOTH queue stores. The shared writer first
-        // repairs a restart-wiped session queue from the coherent persisted
-        // device queue (the JF-577 guard, rationale on the shared helper), so on
-        // the wiped shape the add extends the surviving device queue instead of
-        // replacing its membership basis with a one-item session list, and it
-        // survives the next restart. The resolved current item (now-playing item
-        // first; the coherent playing token on the rehydrated shape) drives the
-        // start-playback branch below.
+        // JF-578/JF-921/JF-1001: the add lands in BOTH queue stores through the
+        // ONE confirmed-song queue-add completion (rehydrate a restart-wiped
+        // session queue first, refuse a blocked launch before any write, then
+        // the End-placement enqueue and the confirmed Tell; rationale on
+        // BaseHandler.CompleteConfirmedQueueAdd).
         BaseItem song = songs[0];
-
-        // JF-921 review F1: refuse BEFORE any queue or now-playing write (the
-        // JF-699 derive-then-commit ordering): a blocked song would otherwise land
-        // in both queue stores while the pipeline answers the refusal, leaving
-        // phantom queue state behind the MediaTypeNotAvailable Tell.
-        if (PlaybackLaunchBuilder.IsBlockedAudioLaunch(song))
-        {
-            throw new Exceptions.UnplayableByAudioLaunchException(song.Id.ToString(), song.Name, song.GetType().Name, song.RunTimeTicks);
-        }
-
-        Guid? currentItemId = ProgressReporter.RehydrateAndEnqueueToBothStores(
-            _queueManager, session, context, song.Id, DeviceQueueManager.QueueInsertPlacement.End, Logger, "AddToQueue");
-
-        // If nothing is genuinely playing (no now-playing item and no coherent
-        // playing token), start playback; on the rehydrated shape there IS a
-        // current item, so the add lands behind the live stream instead of a
-        // ReplaceAll launching the added song over it.
-        if (currentItemId == null)
-        {
-            session.FullNowPlayingItem = song;
-            string itemId = song.Id.ToString();
-            return Launch.BuildAudioPlayerResponse(PlayBehavior.ReplaceAll, Launch.GetStreamUrl(itemId, user), itemId, song, user, context);
-        }
-
-        Logger.LogInformation("AddToQueue: added {SongName} to queue", song.Name);
-        return ResponseBuilder.Tell(ResponseStrings.Get("AddedToQueue", locale, song.Name));
+        return CompleteConfirmedQueueAdd(
+            session, context, song, user, locale, _queueManager,
+            DeviceQueueManager.QueueInsertPlacement.End, "AddedToQueue", "AddToQueue");
     }
 }

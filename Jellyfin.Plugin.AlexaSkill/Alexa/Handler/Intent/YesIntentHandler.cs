@@ -139,7 +139,25 @@ public class YesIntentHandler : BaseHandler
             return Task.FromResult(ResponseBuilder.Tell(ResponseStrings.Get("UnexpectedYes", locale)));
         }
 
-        Logger.LogDebug("Yes: confirming disambiguation, mediaType={MediaType}, index={Index}, matchCount={MatchCount}", mediaType, index, matches.Count);
+        // JF-1001: the ORIGIN ACTION behind the ask (enqueue/play_next for the
+        // queue intents' asks, play for every other ask and for the action-less
+        // in-flight sessions created before the deploy).
+        string action = DisambiguationHelper.ReadAction(sessionAttributes);
+
+        Logger.LogDebug("Yes: confirming disambiguation, mediaType={MediaType}, index={Index}, matchCount={MatchCount}, action={Action}", mediaType, index, matches.Count, action);
+
+        // JF-1001 defensive: a non-play action is minted only by the song-only
+        // queue intents (AddToQueue/PlayNext), so no other media type can carry
+        // one from today's call sites. A future producer that breaks that
+        // contract falls through to the play arms here (logged loudly) instead
+        // of misrouting the confirm: the queue completions below are song-shaped.
+        if (action != DisambiguationHelper.ActionPlay && mediaType != DisambiguationHelper.MediaTypeSong)
+        {
+            Logger.LogWarning(
+                "Yes: non-play disambiguation action {Action} arrived on media type {MediaType}; no queue arm exists for it, playing instead",
+                action, mediaType);
+            action = DisambiguationHelper.ActionPlay;
+        }
 
         if (!Guid.TryParse(matches[index].Id, out Guid itemId))
         {
@@ -349,6 +367,36 @@ public class YesIntentHandler : BaseHandler
         // rather than by ask-order mimicry is the deliberate choice here.
         if (mediaType == DisambiguationHelper.MediaTypeSong)
         {
+            // JF-1001: an ask opened by a queue intent confirms into that
+            // intent's completion, through the ONE confirmed-song queue-add
+            // helper the direct intents run after their own resolution (the
+            // confirm-must-match-ask rule: "aggiungi alla coda X" plus "sì"
+            // appends to the queue instead of playing with ReplaceAll, and
+            // "X come prossimo" inserts behind the current item). The branches
+            // sit ABOVE the play arm's books/music gates: the asking intents
+            // gate ONLY QueueManagementEnabled (never music, never books), so
+            // the confirm mirrors the ask's own gate set and ordering.
+            if (action == DisambiguationHelper.ActionEnqueue || action == DisambiguationHelper.ActionPlayNext)
+            {
+                SkillResponse? queueDisabled = IfFeatureDisabled(c => c.QueueManagementEnabled, request);
+                if (queueDisabled != null)
+                {
+                    return Task.FromResult(queueDisabled);
+                }
+
+                bool enqueue = action == DisambiguationHelper.ActionEnqueue;
+                return Task.FromResult(CompleteConfirmedQueueAdd(
+                    session,
+                    context,
+                    item,
+                    user,
+                    locale,
+                    _queueManager,
+                    enqueue ? DeviceQueueManager.QueueInsertPlacement.End : DeviceQueueManager.QueueInsertPlacement.AfterCurrent,
+                    enqueue ? "AddedToQueue" : "PlayNextConfirmed",
+                    enqueue ? "YesEnqueue" : "YesPlayNext"));
+            }
+
             // JF-802 (shape a, gate-only): a BOOK-shaped payload can arrive under
             // the song discriminator (Jellyfin types AudioBook as an Audio
             // derivative, so FindSong's song search matches single-file books and

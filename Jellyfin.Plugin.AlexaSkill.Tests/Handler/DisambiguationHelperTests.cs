@@ -183,6 +183,141 @@ public class DisambiguationHelperTests
         Assert.Equal("album", response.SessionAttributes["disambig_type"]);
     }
 
+    // ========== JF-1001: the origin action on the disambiguation state ==========
+
+    /// <summary>
+    /// JF-1001: an enqueue ask speaks the action-appropriate prompt (the
+    /// DisambiguateEnqueue family, not the listen-shaped DisambiguatePrompt) and
+    /// stores the action in the state, keeping its own key live (not marked for
+    /// supersession).
+    /// </summary>
+    [Fact]
+    public void AskFirstMatch_EnqueueAction_SpeaksEnqueuePromptAndStoresAction()
+    {
+        var matches = new List<(Guid, string, string?)> { (Guid.NewGuid(), "Test Song", null) };
+
+        var response = DisambiguationHelper.AskFirstMatch(
+            matches, DisambiguationHelper.MediaTypeSong, "en-US", null, DisambiguationHelper.ActionEnqueue);
+
+        response.Asks();
+        string speech = TestHelpers.GetSpeechText(response);
+        Assert.Contains("queue", speech, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("hear", speech, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(DisambiguationHelper.ActionEnqueue, response.SessionAttributes[DisambiguationHelper.AttrAction]);
+
+        // The action key is active (not in the removal marker): the ask keeps it.
+        var marker = Assert.IsAssignableFrom<IEnumerable<object>>(
+            response.SessionAttributes[Jellyfin.Plugin.AlexaSkill.Alexa.Pipeline.SessionAttributeRemoval.MarkerKey]);
+        Assert.DoesNotContain(DisambiguationHelper.AttrAction, marker.Cast<string>().ToList());
+    }
+
+    /// <summary>
+    /// JF-1001 (the play_next twin): a play_next ask speaks the
+    /// DisambiguatePlayNext family and stores the play_next action.
+    /// </summary>
+    [Fact]
+    public void AskFirstMatch_PlayNextAction_SpeaksPlayNextPromptAndStoresAction()
+    {
+        var matches = new List<(Guid, string, string?)> { (Guid.NewGuid(), "Test Song", null) };
+
+        var response = DisambiguationHelper.AskFirstMatch(
+            matches, DisambiguationHelper.MediaTypeSong, "en-US", null, DisambiguationHelper.ActionPlayNext);
+
+        response.Asks();
+        Assert.Contains("next", TestHelpers.GetSpeechText(response), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(DisambiguationHelper.ActionPlayNext, response.SessionAttributes[DisambiguationHelper.AttrAction]);
+    }
+
+    /// <summary>
+    /// JF-1001 (byte-compat pin): a play ask writes NO action key (the
+    /// default-absent-compat rule: every pre-JF-1001 ask's attribute shape is
+    /// unchanged) and supersedes a stale enqueue action with the rest of the
+    /// other flows (the JF-690 mark-only-what-you-write discipline).
+    /// </summary>
+    [Fact]
+    public void AskFirstMatch_PlayAction_WritesNoActionKey_AndSupersedesStaleAction()
+    {
+        var matches = new List<(Guid, string, string?)> { (Guid.NewGuid(), "Test Song", null) };
+
+        var response = DisambiguationHelper.AskFirstMatch(matches, DisambiguationHelper.MediaTypeSong, "en-US");
+
+        Assert.False(response.SessionAttributes.ContainsKey(DisambiguationHelper.AttrAction));
+        var marker = Assert.IsAssignableFrom<IEnumerable<object>>(
+            response.SessionAttributes[Jellyfin.Plugin.AlexaSkill.Alexa.Pipeline.SessionAttributeRemoval.MarkerKey]);
+        Assert.Contains(DisambiguationHelper.AttrAction, marker.Cast<string>().ToList());
+    }
+
+    /// <summary>
+    /// JF-1001: the cycling ask preserves the action handed to it (the NoIntent
+    /// and Fallback re-asks thread ReadAction), mirroring how the index rides
+    /// the cycle.
+    /// </summary>
+    [Fact]
+    public void AskNextMatch_EnqueueAction_PreservesAction()
+    {
+        var matches = new List<DisambiguationHelper.MatchInfo>
+        {
+            new() { Id = Guid.NewGuid().ToString(), Name = "First" },
+            new() { Id = Guid.NewGuid().ToString(), Name = "Second" }
+        };
+
+        var response = DisambiguationHelper.AskNextMatch(
+            matches, 1, "song", "en-US", DisambiguationHelper.ActionEnqueue);
+
+        Assert.Equal(DisambiguationHelper.ActionEnqueue, response.SessionAttributes[DisambiguationHelper.AttrAction]);
+    }
+
+    /// <summary>
+    /// JF-1001 (state-completeness pin): the multi-artist ask carries the action
+    /// parameter too; every current caller keeps the play default (the queue
+    /// intents' musician-slot ER gates are the documented queue-operation-lost
+    /// shift), so this pins only that a non-play value lands in the state when
+    /// one is ever passed.
+    /// </summary>
+    [Fact]
+    public void AskMultipleArtists_NonPlayAction_WritesTheAction()
+    {
+        var matches = new List<DisambiguationHelper.MatchInfo>
+        {
+            new() { Id = Guid.NewGuid().ToString(), Name = "Pink Floyd" },
+            new() { Id = Guid.NewGuid().ToString(), Name = "P!nk" }
+        };
+
+        var response = DisambiguationHelper.AskMultipleArtists(
+            matches, "en-US", null, DisambiguationHelper.ActionEnqueue);
+
+        Assert.Equal(DisambiguationHelper.ActionEnqueue, response.SessionAttributes[DisambiguationHelper.AttrAction]);
+    }
+
+    /// <summary>
+    /// JF-1001: ReadAction answers play for absent, non-string, and unrecognized
+    /// values (the default-absent-compat rule for in-flight sessions and future
+    /// producers), and passes the two queue actions through.
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("play")]
+    [InlineData("resume")]
+    [InlineData("enqueue")]
+    [InlineData("play_next")]
+    public void ReadAction_DefaultsToPlayExceptQueueActions(string? stored)
+    {
+        var attrs = new Dictionary<string, object>();
+        if (stored != null)
+        {
+            attrs[DisambiguationHelper.AttrAction] = stored;
+        }
+
+        string expected = stored is "enqueue" or "play_next" ? stored! : DisambiguationHelper.ActionPlay;
+        Assert.Equal(expected, DisambiguationHelper.ReadAction(attrs));
+        Assert.Equal(DisambiguationHelper.ActionPlay, DisambiguationHelper.ReadAction(null));
+
+        // A non-string value (a malformed producer) must not throw.
+        var malformed = new Dictionary<string, object> { [DisambiguationHelper.AttrAction] = 42 };
+        Assert.Equal(DisambiguationHelper.ActionPlay, DisambiguationHelper.ReadAction(malformed));
+    }
+
     [Fact]
     public void NoMoreMatches_ReturnsTellResponse()
     {

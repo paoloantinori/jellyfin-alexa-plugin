@@ -670,6 +670,83 @@ public abstract class BaseHandler
     }
 
     /// <summary>
+    /// JF-1001: the ONE confirmed-song queue-add completion, shared by the two
+    /// queue-editing intents (AddToQueue/PlayNext, after their own resolution)
+    /// and the disambiguation confirm (YesIntentHandler's enqueue/play_next
+    /// arms), so a "yes" after an AddToQueue/PlayNext ask cannot drift from what
+    /// the direct intent does after resolving the same song. Owns, in the
+    /// direct intents' order: the JF-921 blocked-audio-launch refusal BEFORE any
+    /// queue or now-playing write (a blocked song must not land in both queue
+    /// stores behind the refusal), the shared both-stores writer
+    /// (<see cref="ProgressReporter.RehydrateAndEnqueueToBothStores"/>, the
+    /// JF-578/JF-582 combined rehydrate-and-resolve prelude: a restart-wiped
+    /// session queue is repaired first, so the add extends the surviving device
+    /// queue instead of replacing its membership basis), the JF-424.1
+    /// next-track precompute invalidation on the AfterCurrent placement (the
+    /// insertion displaced the item that follows the current one, so any
+    /// pre-computed next-track entry is stale by definition; the End placement
+    /// displaces nothing), the fresh-playback ReplaceAll launch when nothing is
+    /// genuinely playing (no now-playing item and no coherent playing token),
+    /// and the confirmed Tell.
+    /// </summary>
+    /// <param name="session">The Jellyfin session whose queue to repair and write.</param>
+    /// <param name="context">The Alexa context (device id and current stream token).</param>
+    /// <param name="song">The resolved song to add.</param>
+    /// <param name="user">The plugin user (stream URL credentials for the fresh launch).</param>
+    /// <param name="locale">The request locale (the confirmed Tell).</param>
+    /// <param name="queueManager">The caller's per-device queue manager, or null (session-only write).</param>
+    /// <param name="placement">End (the AddToQueue shape) or AfterCurrent (PlayNext).</param>
+    /// <param name="confirmKey">The ResponseStrings key for the confirmed Tell (e.g. AddedToQueue).</param>
+    /// <param name="logLabel">Caller identity prefixing the queue-write log lines.</param>
+    /// <returns>The confirmed Tell, or the fresh-playback launch when nothing is playing.</returns>
+    protected SkillResponse CompleteConfirmedQueueAdd(
+        SessionInfo session,
+        Context context,
+        BaseItem song,
+        Entities.User user,
+        string locale,
+        DeviceQueueManager? queueManager,
+        DeviceQueueManager.QueueInsertPlacement placement,
+        string confirmKey,
+        string logLabel)
+    {
+        // JF-921 review F1: refuse BEFORE any queue or now-playing write (the
+        // JF-699 derive-then-commit ordering): a blocked song would otherwise land
+        // in both queue stores while the pipeline answers the refusal, leaving
+        // phantom queue state behind the MediaTypeNotAvailable Tell.
+        if (PlaybackLaunchBuilder.IsBlockedAudioLaunch(song))
+        {
+            throw new Exceptions.UnplayableByAudioLaunchException(song.Id.ToString(), song.Name, song.GetType().Name, song.RunTimeTicks);
+        }
+
+        Guid? currentItemId = ProgressReporter.RehydrateAndEnqueueToBothStores(
+            queueManager, session, context, song.Id, placement, Logger, logLabel);
+
+        // JF-424.1: an AfterCurrent insert displaced the item that follows the
+        // current one, so any pre-computed next-track entry for this device is
+        // stale by definition. Bound to the placement here so a future
+        // AfterCurrent caller cannot forget it.
+        if (placement == DeviceQueueManager.QueueInsertPlacement.AfterCurrent)
+        {
+            NextTrackPrecomputeCache.Invalidate(context.GetDeviceId());
+        }
+
+        // If nothing is genuinely playing (no now-playing item and no coherent
+        // playing token), start playback; on the rehydrated shape there IS a
+        // current item, so the add lands behind the live stream instead of a
+        // ReplaceAll launching the added song over it.
+        if (currentItemId == null)
+        {
+            session.FullNowPlayingItem = song;
+            string itemId = song.Id.ToString();
+            return Launch.BuildAudioPlayerResponse(PlayBehavior.ReplaceAll, Launch.GetStreamUrl(itemId, user), itemId, song, user, context);
+        }
+
+        Logger.LogInformation("{LogLabel}: queued {SongName} (placement={Placement})", logLabel, song.Name, placement);
+        return ResponseBuilder.Tell(ResponseStrings.Get(confirmKey, locale, song.Name));
+    }
+
+    /// <summary>
     /// Build a keep-alive response that keeps the skill session alive without
     /// opening the mic. Used by AudioPlayer event handlers to allow subsequent
     /// events (e.g., PING from APL handleTick) to reach the backend.
@@ -1555,6 +1632,12 @@ public abstract class BaseHandler
     /// Confirm ask (the PlaySong decline-context query); their keys join the ask's
     /// ACTIVE key set, so the ask keeps them while every other flow's keys are
     /// superseded. Null (the default) keeps the attribute shape byte-identical.</param>
+    /// <param name="disambiguationAction">JF-1001: the origin action a "yes" on
+    /// the Confirm ask must run. The default keeps every existing caller's ask
+    /// byte-identical (play, no action key); the queue intents pass their own
+    /// action so their suggestion asks confirm into the queue completion. The
+    /// Confirm prompt keys stay action-neutral (FuzzySuggestionPrompt is an
+    /// identity question, "did you mean X?", not a listen offer).</param>
     /// <returns>A tuple indicating the outcome and optional response.</returns>
     protected async Task<(FuzzyMissOutcome Outcome, SkillResponse? Response)> HandleFuzzyMiss<T>(
         string query,
@@ -1569,7 +1652,8 @@ public abstract class BaseHandler
         Request? request = null,
         Func<T, string>? speechSelector = null,
         Func<Task<SkillResponse?>>? confirmAlternativeAsync = null,
-        (string Key, object Value)[]? sessionExtras = null)
+        (string Key, object Value)[]? sessionExtras = null,
+        string disambiguationAction = DisambiguationHelper.ActionPlay)
         where T : class
     {
         if (candidates == null || candidates.Count == 0)
@@ -1713,7 +1797,7 @@ public abstract class BaseHandler
 
         var matchInfos = matches.Select(m => new DisambiguationHelper.MatchInfo { Id = m.Id.ToString(), Name = m.Name }).ToList();
         var extras = sessionExtras ?? Array.Empty<(string Key, object Value)>();
-        response.SessionAttributes = DisambiguationHelper.BuildAttributes(matchInfos, 0, mediaType, extras);
+        response.SessionAttributes = DisambiguationHelper.BuildAttributes(matchInfos, 0, mediaType, disambiguationAction, extras);
 
         // JF-398: activating the disambiguation flow supersedes any other flow's state.
         // JF-690 review tail: the FIFTH plain ask site (the four DisambiguationHelper
@@ -1723,16 +1807,20 @@ public abstract class BaseHandler
         // the OLD song/album not-found.
         // JF-871: the sessionExtras' keys are keys THIS ask writes (the PlaySong
         // decline context), so they join the active set instead of being superseded.
-        ConversationalFlows.MarkOthersInactive(
-            response,
-            new[]
-            {
-                DisambiguationHelper.AttrMatches,
-                DisambiguationHelper.AttrIndex,
-                DisambiguationHelper.AttrType
-            }
-            .Concat(extras.Select(e => e.Key))
-            .ToArray());
+        // JF-1001: a non-play action is also a key THIS ask writes, so it joins the
+        // active set (and a play ask's default set supersedes a stale action).
+        var activeKeys = new[]
+        {
+            DisambiguationHelper.AttrMatches,
+            DisambiguationHelper.AttrIndex,
+            DisambiguationHelper.AttrType
+        }
+        .Concat(disambiguationAction != DisambiguationHelper.ActionPlay
+            ? new[] { DisambiguationHelper.AttrAction }
+            : Array.Empty<string>())
+        .Concat(extras.Select(e => e.Key))
+        .ToArray();
+        ConversationalFlows.MarkOthersInactive(response, activeKeys);
         return (FuzzyMissOutcome.SuggestionHandled, response);
     }
 
