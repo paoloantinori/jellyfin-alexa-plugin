@@ -1,7 +1,7 @@
 ---
 name: Alexa Skill
 guid: c5df7de0-8777-4b3c-a70d-5c3dae359c9e
-version: 1.3.1.0
+version: 1.4.0.0
 targetAbi: 10.11.0.0
 framework: net9.0
 overview: Alexa skill plugin for Jellyfin
@@ -20,4 +20,4 @@ artifacts:
   - Amazon.Lambda.Serialization.Json.dll
   - Jellyfin.Plugin.AlexaSkill.dll
   - Refit.dll
-changelog: "FIXED: hardware button taps (pause/play/next/previous) on Echo devices now follow Amazon's playback-button contract (issue #48). FIXED: a stale queue pointer no longer triggers a warning on every pause nor hides the just-played item from the resume offer (issue #50). FIXED: misheard song titles split across the song/artist wording now retry the combined phrase instead of erroring (issue #51). FIXED: 'start over' after a pause restarts the song you were listening to instead of an unrelated audiobook. FIXED: on Echo devices with a screen, the play button on a paused book or movie now answers honestly instead of silently doing nothing. NEW: safety gates on the song search so partial-coverage matches cannot auto-play or enqueue without asking."
+changelog: "FIXED: confirming an ambiguous add-to-queue or play-next request now enqueues or queues next the chosen song instead of replacing what is playing with it; the confirmation question also names the action. NEW: when Alexa cannot find a genre or decade, the skill now suggests real ones from your library. NEW: opt-in capability hint on not-found answers (off by default) that reminds what the skill can do. NEW: every failed lookup is logged with the spoken words, so recurring misses become visible and fixable."
