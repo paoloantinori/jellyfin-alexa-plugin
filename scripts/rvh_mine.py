@@ -34,8 +34,9 @@ value may be a glob). Three shapes are auto-detected per file:
    Epoch-millis timestamps are normalized to local-time ISO dates at
    ingestion, so raw epoch values never appear anywhere user-facing.
 
-ROUTING CLASSIFIER (v1.1, live-dump-verified): skillName is ALWAYS empty
-in RVH v2 dumps, so the intent alone is the routing identity. A row is
+ROUTING CLASSIFIER (v1.1, live-dump-verified): RVH v2 dumps carry an
+always-empty skillName, so the INTENT is the primary routing identity; a
+NON-EMPTY skillName (flattened dumps) is routing evidence too. A row is
 matched-nothing when its intent is null/absent/Unknown or contains
 "FallbackIntent". A row with any other non-null intent is OTHER-SKILL
 traffic (a CaldaiaIntent row with skillName="" did reach another skill);
@@ -167,16 +168,17 @@ LENGTH_BUCKET = 2
 
 PUNCT_RE = re.compile(r"[^\w\s]", re.UNICODE)
 WS_RE = re.compile(r"\s+")
+
+
 def _looks_like_epoch_ms(value):
     """Value-magnitude bound, not digit count: epoch-ms for 2001-2286 AD
     spans 1e12 to 1e13, while compact YYYYMMDDHHMMSS dates (20261201103000)
     sit at ~2e13, so the numeric range cleanly separates them where a
     12-plus-digit regex cannot (both are 12-14 digits)."""
-    try:
-        v = int(value)
-    except (TypeError, ValueError):
+    text = str(value).strip()
+    if not text.isdigit():
         return False
-    return 1e12 <= v < 1e13
+    return 1e12 <= int(text) < 1e13
 
 
 class Row:
@@ -222,7 +224,7 @@ def normalize_timestamp(value):
     built, so every stored timestamp is ISO-shaped, cluster date sorting
     is total across mixed dump kinds, and raw epoch millis never reach
     any user-facing output (JF-1003 fix 3 polish)."""
-    if value and str(value).strip().isdigit() and _looks_like_epoch_ms(value):
+    if value and _looks_like_epoch_ms(value):
         try:
             return datetime.datetime.fromtimestamp(int(value) / 1000).isoformat(
                 sep=" ", timespec="seconds"
@@ -278,26 +280,33 @@ def is_content_shaped(tokens):
     return len(tokens) >= CONTENT_TOKEN_FLOOR
 
 
+def _intent_key(row):
+    """The ONE intent normalization: stripped and lowercased (classify and
+    is_matched_nothing share it; the strip/no-strip divergence was a drift)."""
+    return (row.intent or "").strip().lower()
+
+
 def is_matched_nothing(row):
     """MATCHED-NOTHING (the tool's target class): the utterance routed
-    nowhere. Contract (JF-1003 fix 2, live-dump-verified): the intent
-    ALONE is the routing identity because RVH v2 dumps carry an
-    always-empty skillName; the v1 "empty skillName means it never
-    reached a skill" reading is wrong for this data (CaldaiaIntent rows
-    with skillName="" did reach another skill). A row is matched-nothing
-    when its intent is null/absent/Unknown (text-shape pasted rows carry
-    no intent data and land here) or when the intent contains
-    "FallbackIntent" (the Echo.SDK fallback delivery)."""
+    nowhere. Contract (JF-1003, live-dump-verified, two rounds): the
+    INTENT is the primary routing identity (RVH v2 dumps carry an
+    always-empty skillName, and the v1 "empty skillName means it never
+    reached a skill" reading is wrong: CaldaiaIntent rows with
+    skillName="" did reach another skill); a NON-EMPTY skillName is ALSO
+    routing evidence on flattened rows (a row that reached a skill with a
+    null intent is not matched-nothing). A row is matched-nothing when
+    its skill is empty AND its intent is null/absent/Unknown (text-shape
+    pasted rows carry no intent data and land here) or when its intent
+    contains "fallbackintent" (case-insensitive; the Echo.SDK fallback
+    delivery)."""
     # JF-1003 review: a NON-EMPTY skillName is routing evidence too (the
     # flattened shape carries it; only the native RVH dumps have it always
     # empty), so a row that reached a named skill with a null intent is NOT
     # matched-nothing. Intent-only applies when skillName is empty/absent.
-    skill = (row.skill or "").strip()
-    intent = (row.intent or "").strip()
-    lowered = intent.lower()
-    if skill:
+    if (row.skill or "").strip():
         return False
-    if not intent or lowered == "unknown":
+    lowered = _intent_key(row)
+    if not lowered or lowered == "unknown":
         return True
     return "fallbackintent" in lowered
 
@@ -320,7 +329,7 @@ def classify(row, skill_scopes=()):
     traffic, and neither consumer distinguishes those two."""
     if is_matched_nothing(row):
         return "fallback"
-    lowered_intent = (row.intent or "").lower()
+    lowered_intent = _intent_key(row)
     if lowered_intent in BUILT_IN_STEAL_INTENTS:
         return "steal"
     if lowered_intent in skill_scopes:
@@ -439,7 +448,7 @@ def record_from_obj(obj, source):
             skill_raw = obj.get(alias)
             break
     # Present-but-empty keeps "" (the RVH v2 skillName shape). The v1.1
-    # classifier no longer reads the skill field; it is carried for
+    # classifier reads the skill field as routing evidence when present
     # future use and stays parse-compatible with flattened dumps.
     skill = None if skill_raw is None else (str(skill_raw).strip() or "")
     return Row(
@@ -709,7 +718,8 @@ def render_report(
     out.write("Action labels are heuristic v1; the maintainer and the ")
     out.write("nlu-debug-protocol decide.\n\n")
     out.write("Routing classification is intent-based (RVH v2 dumps carry an ")
-    out.write("always-empty skillName, so the intent is the only routing identity): ")
+    out.write("always-empty skillName, so the intent is the primary routing identity\n")
+    out.write("(a non-empty skillName on flattened rows is routing evidence too): ")
     out.write("matched-nothing means a null/absent/Unknown intent or a FallbackIntent ")
     out.write("delivery; any other non-null intent is other-skill traffic, excluded ")
     out.write("from the interesting set unless --all is passed (name your own intents ")
@@ -817,7 +827,7 @@ def main(argv=None):
         action="append",
         dest="skill_scope",
         metavar="INTENT",
-        help="Intent name that belongs to your skill (repeatable, case-insensitive): rows carrying it count as in-scope traffic instead of other-skill. RVH dumps never name skills (skillName is always empty), so intent names are the only routing identity.",
+        help="Intent name that belongs to your skill (repeatable, case-insensitive): rows carrying it count as in-scope traffic instead of other-skill. RVH dumps never name skills (skillName is always empty), so intent names are the primary routing identity (a non-empty skillName still counts as routing evidence on flattened rows).",
     )
     parser.add_argument(
         "--head-pattern",
@@ -869,9 +879,8 @@ def main(argv=None):
     scoped_rows = all_rows
     if args.locale:
         want = args.locale.lower()
-        before_locale = len(scoped_rows)
         scoped_rows = [row for row in scoped_rows if locale_key(row) == want]
-        if before_locale > 0 and not scoped_rows:
+        if all_rows and not scoped_rows:
             warnings.append(
                 "--locale excluded every row (native RVH v2 and pasted rows "
                 "carry no locale field and bucket under unknown-locale); the "
@@ -881,14 +890,13 @@ def main(argv=None):
     # Wake-word noise next (JF-1003 fix 1): bare wake words are excluded
     # from clustering and from the interesting set even under --all. One
     # predicate pass partitions the rows; the count is the noise side.
-    wake_count = 0
+    wake_word_count = 0
     considered = []
     for row in scoped_rows:
         if is_wake_word_only(row.text):
-            wake_count += 1
+            wake_word_count += 1
         else:
             considered.append(row)
-    wake_word_count = wake_count
     if wake_word_count:
         warnings.append(
             f"{wake_word_count} wake-word-only row{'s' if wake_word_count != 1 else ''} "
