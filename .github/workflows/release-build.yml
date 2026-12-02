@@ -69,7 +69,7 @@ jobs:
       # testhost runtime. The zip step below packs BOTH publishes (one zip per
       # ABI line) and the manifest step writes both catalog entries.
       - name: Setup .NET (10.x SDK + 9.x runtime)
-        if: steps.release_check.outputs.release_complete != 'true'
+        if: &release_gated steps.release_check.outputs.release_complete != 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
@@ -87,37 +87,37 @@ jobs:
         run: pip install pyyaml
 
       - name: Validate interaction models
-        if: steps.release_check.outputs.release_complete != 'true'
+        if: *release_gated
         run: python3 scripts/validate_interaction_models.py
 
       - name: Check generated voice-reference doc freshness
-        if: steps.release_check.outputs.release_complete != 'true'
+        if: *release_gated
         run: python3 scripts/generate_voice_reference.py --check
 
       - name: Validate locale strings
-        if: steps.release_check.outputs.release_complete != 'true'
+        if: *release_gated
         run: python3 scripts/validate_locales.py
 
       - name: Check version consistency
-        if: steps.release_check.outputs.release_complete != 'true'
+        if: *release_gated
         run: python3 scripts/validate_versions.py
 
       - name: Validate build.yaml
-        if: steps.release_check.outputs.release_complete != 'true'
+        if: *release_gated
         run: python3 scripts/validate_build_yaml.py
 
       - name: Build (per TFM; a solution-level publish fails NETSDK1129 on multi-targeted projects)
-        if: steps.release_check.outputs.release_complete != 'true'
+        if: *release_gated
         run: |
           dotnet publish Jellyfin.Plugin.AlexaSkill/Jellyfin.Plugin.AlexaSkill.csproj --configuration Release -f net9.0
           dotnet publish Jellyfin.Plugin.AlexaSkill/Jellyfin.Plugin.AlexaSkill.csproj --configuration Release -f net10.0
 
       - name: Test
-        if: steps.release_check.outputs.release_complete != 'true'
+        if: *release_gated
         run: dotnet test --verbosity normal
 
       - name: "Create zips (one per ABI line, net9.0 for 10.11 and net10.0 for 12.x)"
-        if: steps.release_check.outputs.release_complete != 'true'
+        if: *release_gated
         run: |
           DLLS="Alexa.NET.dll \
             Alexa.NET.Management.dll \
@@ -144,7 +144,7 @@ jobs:
           done
 
       - name: Create github release
-        if: steps.release_check.outputs.release_complete != 'true'
+        if: *release_gated
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.VERSION }}
@@ -174,24 +174,23 @@ jobs:
             --clobber
           ls -l AlexaSkill_${{ steps.version.outputs.VERSION }}*.zip
 
-      - name: Add release to repo manifest
-        run: python3 .github/workflows/add_release_to_manifest.py ${{ steps.version.outputs.VERSION }} AlexaSkill_${{ steps.version.outputs.VERSION }}
-
       # JF-1004 layer 3 (FF-tolerant push): the 1.4.0.0 late run died here
       # because its checkout was the TAG commit, whose history lacks the first
       # run's manifest commit, so the push was non-fast-forward; that failure
-      # landed only AFTER the destructive re-upload. Save the reconciled
-      # manifest, re-branch from LIVE main, restore it, then push, so a
-      # duplicate run UPDATES main instead of dying.
+      # landed only AFTER the destructive re-upload. The re-branch to LIVE
+      # main runs BEFORE the script mutates the manifest (the working tree is
+      # clean at switch time; the untracked zips survive), so the script
+      # mutates main's manifest in place and the push fast-forwards.
+      - name: Add release to repo manifest (on live main)
+        run: |
+          git fetch origin main
+          git checkout -B release-manifest-update origin/main
+          python3 .github/workflows/add_release_to_manifest.py ${{ steps.version.outputs.VERSION }} AlexaSkill_${{ steps.version.outputs.VERSION }}
+
       - name: Commit manifest update
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin main
-          cp manifest.json /tmp/manifest.updated
-          git checkout -- manifest.json
-          git checkout -B release-manifest-update origin/main
-          cp /tmp/manifest.updated manifest.json
           git add manifest.json
           # No-op guard: main may already carry this exact reconciliation
           # (idempotent duplicate); skip the commit and push when staged
