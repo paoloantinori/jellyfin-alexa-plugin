@@ -554,7 +554,7 @@
             },
             {
                 "version": "1.4.0.0",
-                "checksum": "95033e56abc8da3e9a9eb0cec38988c0",
+                "checksum": "8bdc479e79d353a7dbb201016f36f58f",
                 "sourceUrl": "https://github.com/paoloantinori/jellyfin-alexa-plugin/releases/download/1.4.0.0/AlexaSkill_1.4.0.0.net10.zip",
                 "changelog": "FIXED: confirming an ambiguous add-to-queue or play-next request now enqueues or queues next the chosen song instead of replacing what is playing with it; the confirmation question also names the action. NEW: when Alexa cannot find a genre or decade, the skill now suggests real ones from your library. NEW: opt-in capability hint on not-found answers (off by default) that reminds what the skill can do. NEW: every failed lookup is logged with the spoken words, so recurring misses become visible and fixable.",
                 "targetAbi": "12.0.0.0",
@@ -562,7 +562,7 @@
             },
             {
                 "version": "1.4.0.0",
-                "checksum": "c6127a4e95f640e40ee3c41a96b974dc",
+                "checksum": "7222596b1cfe0ba65eb5d3bb0d024cd8",
                 "sourceUrl": "https://github.com/paoloantinori/jellyfin-alexa-plugin/releases/download/1.4.0.0/AlexaSkill_1.4.0.0.zip",
                 "changelog": "FIXED: confirming an ambiguous add-to-queue or play-next request now enqueues or queues next the chosen song instead of replacing what is playing with it; the confirmation question also names the action. NEW: when Alexa cannot find a genre or decade, the skill now suggests real ones from your library. NEW: opt-in capability hint on not-found answers (off by default) that reminds what the skill can do. NEW: every failed lookup is logged with the spoken words, so recurring misses become visible and fixable.",
                 "targetAbi": "10.11.0.0",
