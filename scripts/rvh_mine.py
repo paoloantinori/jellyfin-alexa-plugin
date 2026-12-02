@@ -142,7 +142,11 @@ BUILT_IN_STEAL_INTENTS = {
     "AMAZON.StartOverIntent",
     "AMAZON.StopIntent",
 }
-BUILT_IN_STEAL_INTENTS = {i.lower() for i in BUILT_IN_STEAL_INTENTS}
+BUILT_IN_STEAL_INTENTS = {i.lower() for i in BUILT_IN_STEAL_INTENTS}  # case-normalized once (JF-1003 review: the classifier is case-insensitive end to end)
+
+# Membership mirror of BUILT_IN_STEAL_INTENTS, lowercased so the steal
+# check is case-insensitive exactly like the --skill-scope check below
+# it (an "amazon.pauseintent" spelling must not degrade to other-skill).
 
 DEFAULT_HEAD_PATTERNS = [
     r"mia\s+collezione",
@@ -492,9 +496,25 @@ def parse_dump(path):
         except json.JSONDecodeError:
             value = None
         if isinstance(value, list):
-            objects = [obj for obj in value if isinstance(obj, dict)]
+            objects = []
+            non_objects = 0
+            for obj in value:
+                if isinstance(obj, dict):
+                    objects.append(obj)
+                else:
+                    # A non-object entry is a lost entry all the same;
+                    # count it so size discrepancies surface in a warning
+                    # instead of silently vanishing (the JSONL branch
+                    # counts its non-object lines the same way).
+                    non_objects += 1
             rows, no_transcript, native = _collect_rows(objects, path)
-            return ParseResult(rows, "json-list", None, no_transcript, native)
+            warning = None
+            if non_objects:
+                warning = (
+                    f"{non_objects} non-object entr{'y' if non_objects == 1 else 'ies'} "
+                    "skipped (possible truncation)"
+                )
+            return ParseResult(rows, "json-list", warning, no_transcript, native)
 
     first_line = next((ln for ln in stripped.splitlines() if ln.strip()), "")
     first_line = first_line.strip()
@@ -695,7 +715,8 @@ def render_report(
     out.write("from the interesting set unless --all is passed (name your own intents ")
     out.write("with --skill-scope). Wake-word-only captures (a transcript normalizing ")
     out.write(f"to exactly {wake_word_list()}) are noise and never cluster. ")
-    out.write("Timestamps are rendered in this host's local time.\n\n")
+    out.write("Epoch-millis timestamps are rendered in this host's local time; ")
+    out.write("timestamps already in another format pass through as given.\n\n")
 
     total = sum(c.count for clusters in per_locale.values() for c in clusters)
     # Per-class totals count ROWS, not clusters: a mixed cluster's full

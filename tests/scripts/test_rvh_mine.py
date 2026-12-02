@@ -577,6 +577,14 @@ def test_steal_class_survives_the_intent_classifier():
     assert rvh_mine.cluster_class(row) == "steal"
 
 
+def test_steal_membership_is_case_insensitive_like_the_scope_check():
+    # Review finding: an "amazon.pauseintent" spelling used to degrade to
+    # other-skill and silently drop the steal suspect from the report.
+    row = _make_row("ferma la musica dei pink floyd", intent="amazon.pauseintent", skill="")
+    assert rvh_mine.classify(row) == "steal"
+    assert rvh_mine.row_is_interesting(row, include_all=False)
+
+
 def test_other_skill_rows_counted_and_excluded_by_default(tmp_path):
     path = _write_jsonl(
         tmp_path,
@@ -797,6 +805,19 @@ def test_non_object_json_line_counts_as_skipped(tmp_path):
     assert result.shape == "jsonl"
     assert len(result.rows) == 1
     assert result.warning is not None and "1 unparseable line" in result.warning
+
+
+def test_non_object_json_list_entry_counts_as_skipped(tmp_path):
+    # Review finding, json-list sibling: the fix round first patched only
+    # the JSONL branch; a non-object entry in a JSON-list dump must warn
+    # the same way instead of silently vanishing.
+    path = tmp_path / "dump.json"
+    payload = "[" + json.dumps(_rvh_row("suona i beatles", skill="")) + ', "garbage-entry"]'
+    path.write_text(payload, encoding="utf-8")
+    result = rvh_mine.parse_dump(str(path))
+    assert result.shape == "json-list"
+    assert len(result.rows) == 1
+    assert result.warning is not None and "1 non-object entry" in result.warning
 
 
 def test_locale_run_counts_only_the_locale_population(tmp_path):
