@@ -384,7 +384,6 @@ public class YesIntentHandler : BaseHandler
                     return Task.FromResult(queueDisabled);
                 }
 
-                bool enqueue = action == DisambiguationHelper.ActionEnqueue;
                 return Task.FromResult(CompleteConfirmedQueueAdd(
                     session,
                     context,
@@ -392,9 +391,7 @@ public class YesIntentHandler : BaseHandler
                     user,
                     locale,
                     _queueManager,
-                    enqueue ? DeviceQueueManager.QueueInsertPlacement.End : DeviceQueueManager.QueueInsertPlacement.AfterCurrent,
-                    enqueue ? "AddedToQueue" : "PlayNextConfirmed",
-                    enqueue ? "YesEnqueue" : "YesPlayNext"));
+                    action));
             }
 
             // JF-802 (shape a, gate-only): a BOOK-shaped payload can arrive under

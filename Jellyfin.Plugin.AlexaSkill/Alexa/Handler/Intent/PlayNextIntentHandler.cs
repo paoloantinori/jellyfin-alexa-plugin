@@ -261,6 +261,6 @@ public class PlayNextIntentHandler : BaseHandler
         BaseItem song = songs[0];
         return CompleteConfirmedQueueAdd(
             session, context, song, user, locale, _queueManager,
-            DeviceQueueManager.QueueInsertPlacement.AfterCurrent, "PlayNextConfirmed", "PlayNext");
+            DisambiguationHelper.ActionPlayNext);
     }
 }

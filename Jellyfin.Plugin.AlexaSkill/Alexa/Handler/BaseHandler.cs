@@ -695,9 +695,6 @@ public abstract class BaseHandler
     /// <param name="user">The plugin user (stream URL credentials for the fresh launch).</param>
     /// <param name="locale">The request locale (the confirmed Tell).</param>
     /// <param name="queueManager">The caller's per-device queue manager, or null (session-only write).</param>
-    /// <param name="placement">End (the AddToQueue shape) or AfterCurrent (PlayNext).</param>
-    /// <param name="confirmKey">The ResponseStrings key for the confirmed Tell (e.g. AddedToQueue).</param>
-    /// <param name="logLabel">Caller identity prefixing the queue-write log lines.</param>
     /// <returns>The confirmed Tell, or the fresh-playback launch when nothing is playing.</returns>
     protected SkillResponse CompleteConfirmedQueueAdd(
         SessionInfo session,
@@ -706,10 +703,16 @@ public abstract class BaseHandler
         Entities.User user,
         string locale,
         DeviceQueueManager? queueManager,
-        DeviceQueueManager.QueueInsertPlacement placement,
-        string confirmKey,
-        string logLabel)
+        string action)
     {
+        // JF-1001 simplify: the placement/confirm-key/log-label triple is derived
+        // from the one action axis, so a mismatched combination is unrepresentable.
+        bool enqueue = action == DisambiguationHelper.ActionEnqueue;
+        DeviceQueueManager.QueueInsertPlacement placement = enqueue
+            ? DeviceQueueManager.QueueInsertPlacement.End
+            : DeviceQueueManager.QueueInsertPlacement.AfterCurrent;
+        string confirmKey = enqueue ? "AddedToQueue" : "PlayNextConfirmed";
+        string logLabel = enqueue ? "YesEnqueue" : "YesPlayNext";
         // JF-921 review F1: refuse BEFORE any queue or now-playing write (the
         // JF-699 derive-then-commit ordering): a blocked song would otherwise land
         // in both queue stores while the pipeline answers the refusal, leaving
@@ -1809,17 +1812,10 @@ public abstract class BaseHandler
         // decline context), so they join the active set instead of being superseded.
         // JF-1001: a non-play action is also a key THIS ask writes, so it joins the
         // active set (and a play ask's default set supersedes a stale action).
-        var activeKeys = new[]
-        {
-            DisambiguationHelper.AttrMatches,
-            DisambiguationHelper.AttrIndex,
-            DisambiguationHelper.AttrType
-        }
-        .Concat(disambiguationAction != DisambiguationHelper.ActionPlay
-            ? new[] { DisambiguationHelper.AttrAction }
-            : Array.Empty<string>())
-        .Concat(extras.Select(e => e.Key))
-        .ToArray();
+        var activeKeys = DisambiguationHelper
+            .ActiveKeysForAction(disambiguationAction)
+            .Concat(extras.Select(e => e.Key))
+            .ToArray();
         ConversationalFlows.MarkOthersInactive(response, activeKeys);
         return (FuzzyMissOutcome.SuggestionHandled, response);
     }

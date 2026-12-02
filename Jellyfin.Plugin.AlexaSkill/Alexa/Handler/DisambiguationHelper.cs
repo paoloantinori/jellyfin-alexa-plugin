@@ -281,11 +281,20 @@ internal static class DisambiguationHelper
     public static string ReadAction(Dictionary<string, object>? sessionAttributes)
     {
         if (sessionAttributes != null
-            && sessionAttributes.TryGetValue(AttrAction, out object? value)
-            && value is string action
-            && (action == ActionEnqueue || action == ActionPlayNext))
+            && sessionAttributes.TryGetValue(AttrAction, out object? value))
         {
-            return action;
+            if (value is string action && (action == ActionEnqueue || action == ActionPlayNext))
+            {
+                return action;
+            }
+
+            // Absent is the normal play shape on every no-cycle re-ask and stays
+            // silent; a PRESENT but unrecognized value is a producer typo that
+            // would silently replay the JF-1001 misroute, so it warns.
+            if (value is string unrecognized && !string.IsNullOrEmpty(unrecognized))
+            {
+                System.Diagnostics.Debug.WriteLine($"DisambiguationHelper.ReadAction: unrecognized disambig_action '{unrecognized}', falling back to play");
+            }
         }
 
         return ActionPlay;
@@ -312,7 +321,7 @@ internal static class DisambiguationHelper
     /// earlier ask is superseded with the rest of the other flows; an enqueue or
     /// play_next ask keeps its own action live.
     /// </summary>
-    private static string[] ActiveKeysForAction(string action)
+    internal static string[] ActiveKeysForAction(string action)
         => action == ActionPlay
             ? new[] { AttrMatches, AttrIndex, AttrType }
             : new[] { AttrMatches, AttrIndex, AttrType, AttrAction };
