@@ -1,0 +1,313 @@
+"""JF-995 v1: the pytest harness for the RVH mining loop.
+
+Every case drives scripts/rvh_mine.py's pure core over synthetic fixture
+rows written to pytest's tmp_path, covering both input shapes (the hassio
+RVH pull JSONL/JSON-list and the manual-paste one-utterance-per-line
+text/CSV), the FallbackIntent and steal filters, the wake-head stripping,
+the dedup clustering, the report rendering, and the unknown-shape skip.
+No repo file is ever read or mutated; the real-tree end-to-end probe is
+the maintainer's manual run documented in the script header.
+"""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+
+import rvh_mine  # noqa: E402
+
+
+def _rvh_row(transcription, intent=None, skill="Jellyfin", timestamp="2026-12-01T10:00:00", locale="it-IT", device="Echo Show"):
+    return {
+        "timestamp": timestamp,
+        "transcription": transcription,
+        "device": device,
+        "skillName": skill,
+        "intentName": intent,
+        "locale": locale,
+    }
+
+
+def _write_jsonl(tmp_path, name, rows):
+    path = tmp_path / name
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    return str(path)
+
+
+def _make_row(text, timestamp=None, intent=None, skill=None, locale=None):
+    return rvh_mine.Row(
+        text=text, timestamp=timestamp, intent=intent, skill=skill, device=None, locale=locale, source="synthetic"
+    )
+
+
+# --- shape detection and field mapping ---
+
+
+def test_jsonl_shape_maps_rvh_fields(tmp_path):
+    path = _write_jsonl(
+        tmp_path,
+        "rvh.jsonl",
+        [
+            _rvh_row("metti la musica jazz", intent="AMAZON.FallbackIntent", skill=""),
+            _rvh_row("suona i pink floyd", intent="AMAZON.PauseIntent"),
+        ],
+    )
+    rows, shape, warning = rvh_mine.parse_file(path)
+    assert warning is None
+    assert shape == "jsonl"
+    assert len(rows) == 2
+    assert rows[0].text == "metti la musica jazz"
+    assert rows[0].intent == "AMAZON.FallbackIntent"
+    assert rows[0].skill == ""
+    assert rows[0].locale == "it-IT"
+    assert rows[1].skill == "Jellyfin"
+
+
+def test_json_list_shape(tmp_path):
+    path = tmp_path / "dump.json"
+    path.write_text(json.dumps([_rvh_row("chiedi a mia collezione di suonare i beatles", skill="")]), encoding="utf-8")
+    rows, shape, warning = rvh_mine.parse_file(str(path))
+    assert warning is None
+    assert shape == "json-list"
+    assert len(rows) == 1
+    assert rows[0].text.startswith("chiedi a mia collezione")
+
+
+def test_text_shape_one_utterance_per_line(tmp_path):
+    path = tmp_path / "pasted.txt"
+    path.write_text("suona i pink floyd\nmetti un film divertente\n", encoding="utf-8")
+    rows, shape, warning = rvh_mine.parse_file(str(path))
+    assert warning is None
+    assert shape == "text-csv"
+    assert [r.text for r in rows] == ["suona i pink floyd", "metti un film divertente"]
+    assert rows[0].intent is None and rows[0].skill is None
+
+
+def test_text_shape_skips_header_line(tmp_path):
+    path = tmp_path / "pasted.csv"
+    path.write_text("timestamp,transcription\n2026-12-01,suona i beatles\n", encoding="utf-8")
+    rows, shape, _ = rvh_mine.parse_file(str(path))
+    assert shape == "text-csv"
+    assert [r.text for r in rows] == ["suona i beatles"]
+
+
+def test_unknown_shape_skips_with_warning(tmp_path):
+    path = tmp_path / "weird.json"
+    path.write_text(json.dumps({"rows": [{"no_text_field": 1}]}), encoding="utf-8")
+    rows, shape, warning = rvh_mine.parse_file(str(path))
+    assert shape == "unknown"
+    assert rows == []
+    assert warning is not None and "no known text field" in warning
+
+
+def test_jsonl_without_text_field_is_not_degraded_to_text(tmp_path):
+    # A JSONL dump whose objects carry no known text alias must be
+    # reported unknown, never have its JSON rows read as utterances.
+    path = tmp_path / "weird.jsonl"
+    path.write_text(json.dumps({"no_text_field": 1}) + "\n" + json.dumps({"other": 2}) + "\n", encoding="utf-8")
+    rows, shape, warning = rvh_mine.parse_file(str(path))
+    assert shape == "unknown" and rows == [] and warning is not None
+
+
+def test_empty_file_is_unknown(tmp_path):
+    path = tmp_path / "empty.txt"
+    path.write_text("   \n", encoding="utf-8")
+    rows, shape, warning = rvh_mine.parse_file(str(path))
+    assert shape == "unknown" and rows == [] and warning is not None
+
+
+# --- filtering ---
+
+
+def test_fallback_intent_row_is_interesting():
+    row = _make_row("metti la musica jazz", intent="AMAZON.FallbackIntent")
+    assert rvh_mine.row_is_interesting(row, include_all=False)
+    assert rvh_mine.cluster_class(row) == "fallback"
+
+
+def test_empty_skill_never_reached_a_skill():
+    row = _make_row("suona i beatles", intent=None, skill="")
+    assert rvh_mine.row_is_interesting(row, include_all=False)
+    assert rvh_mine.cluster_class(row) == "fallback"
+
+
+def test_successful_intent_row_is_filtered_out():
+    row = _make_row("suona i beatles", intent="PlaySongIntent", skill="Jellyfin")
+    assert not rvh_mine.row_is_interesting(row, include_all=False)
+    assert rvh_mine.row_is_interesting(row, include_all=True)
+
+
+def test_steal_class_requires_content_shape():
+    transport_only = _make_row("la musica", intent="AMAZON.PauseIntent", skill="Jellyfin")
+    content_shaped = _make_row("ferma la musica dei pink floyd", intent="AMAZON.PauseIntent", skill="Jellyfin")
+    assert not rvh_mine.row_is_interesting(transport_only, include_all=False)
+    assert rvh_mine.row_is_interesting(content_shaped, include_all=False)
+    assert rvh_mine.cluster_class(content_shaped) == "steal"
+
+
+def test_stop_intent_is_in_the_steal_set():
+    row = _make_row("ferma tutto questo album qui", intent="AMAZON.StopIntent", skill="Jellyfin")
+    assert rvh_mine.row_is_interesting(row, include_all=False)
+
+
+# --- normalization and head stripping ---
+
+
+def test_normalize_strips_punctuation_and_case():
+    assert rvh_mine.normalize_text("Suona, i Pink Floyd!") == "suona i pink floyd"
+
+
+def test_head_stripping_removes_invocation_heads():
+    patterns = rvh_mine.DEFAULT_HEAD_PATTERNS
+    tokens, stripped = rvh_mine.strip_head("chiedi a mia collezione di suonare i beatles".split(), patterns)
+    assert stripped
+    assert tokens == ["di", "suonare", "i", "beatles"]
+    tokens, stripped = rvh_mine.strip_head("ask jellyfin to play the beatles".split(), [r"\bask\b"])
+    assert stripped
+    assert tokens == ["jellyfin", "to", "play", "the", "beatles"]
+
+
+def test_head_stripping_leaves_plain_phrases_alone():
+    tokens, stripped = rvh_mine.strip_head("suona i pink floyd".split(), rvh_mine.DEFAULT_HEAD_PATTERNS)
+    assert not stripped
+    assert tokens == ["suona", "i", "pink", "floyd"]
+
+
+def test_custom_head_pattern(tmp_path):
+    row = _make_row("per favore suona i beatles", intent="AMAZON.FallbackIntent")
+    clusters = rvh_mine.build_clusters([row, row], [r"per\s+favore"])
+    assert clusters[0].head_stripped
+
+
+# --- clustering ---
+
+
+def test_exact_duplicates_cluster():
+    rows = [_make_row("Suona i Pink Floyd!"), _make_row("suona i pink floyd"), _make_row("altro contenuto")]
+    clusters = rvh_mine.build_clusters(rows, rvh_mine.DEFAULT_HEAD_PATTERNS)
+    assert len(clusters) == 2
+    assert clusters[0].count == 2
+    assert clusters[0].representative == "suona i pink floyd"
+
+
+def test_near_duplicates_merge_on_first_two_tokens_and_length_bucket():
+    rows = [
+        _make_row("metti la musica jazz"),
+        _make_row("metti la musica blues"),
+        _make_row("completamente diverso contenuto qui"),
+    ]
+    clusters = rvh_mine.build_clusters(rows, rvh_mine.DEFAULT_HEAD_PATTERNS)
+    assert len(clusters) == 2
+    merged = next(c for c in clusters if c.count == 2)
+    # A merged cluster is presented by its shared head shape.
+    assert merged.representative == "metti la ..."
+    assert len(merged.variants) == 2
+
+
+def test_clusters_sorted_by_count_desc():
+    rows = [
+        _make_row("frequente frase qui"),
+        _make_row("frequente frase qui"),
+        _make_row("frequente frase qui"),
+        _make_row("rara"),
+    ]
+    clusters = rvh_mine.build_clusters(rows, rvh_mine.DEFAULT_HEAD_PATTERNS)
+    assert [c.count for c in clusters] == [3, 1]
+
+
+def test_action_labels_conservative():
+    recurring = _make_row("metti la musica jazz", intent="AMAZON.FallbackIntent")
+    singleton = _make_row("una cosa strana sola", intent="AMAZON.FallbackIntent")
+    clusters = rvh_mine.build_clusters([recurring] * 3 + [singleton], rvh_mine.DEFAULT_HEAD_PATTERNS)
+    by_rep = {c.representative: c for c in clusters}
+    assert by_rep["metti la musica jazz"].action(min_cluster=2) == "new-sample candidate"
+    assert by_rep["una cosa strana sola"].action(min_cluster=2) == "noise"
+
+
+def test_head_present_recurring_cluster_is_carrier_candidate():
+    row = _make_row("chiedi a mia collezione suona i beatles", intent="AMAZON.FallbackIntent", skill="")
+    clusters = rvh_mine.build_clusters([row] * 2, rvh_mine.DEFAULT_HEAD_PATTERNS)
+    assert clusters[0].head_stripped
+    assert clusters[0].action(min_cluster=2) == "new-carrier candidate"
+
+
+# --- report rendering and CLI ---
+
+
+def test_report_renders_summary_tables(tmp_path):
+    rows = [
+        _rvh_row("metti la musica jazz", intent="AMAZON.FallbackIntent", skill="", timestamp="2026-11-28T08:00:00"),
+        _rvh_row("metti la musica jazz", intent="AMAZON.FallbackIntent", skill="", timestamp="2026-11-30T09:00:00"),
+        _rvh_row("ferma la musica dei pink floyd", intent="AMAZON.PauseIntent", timestamp="2026-12-01T10:00:00"),
+    ]
+    path = _write_jsonl(tmp_path, "rvh.jsonl", rows)
+    parsed, shape, _ = rvh_mine.parse_file(path)
+    interesting = [r for r in parsed if rvh_mine.row_is_interesting(r, include_all=False)]
+    per_locale = {"it": rvh_mine.build_clusters(interesting, rvh_mine.DEFAULT_HEAD_PATTERNS)}
+    report = rvh_mine.render_report(
+        per_locale, [(path, shape, len(parsed), "")], [], min_cluster=2, include_all=False
+    )
+    assert "| interesting rows | 3 |" in report
+    assert "| matched-nothing rows | 2 |" in report
+    assert "| steal-suspect rows | 1 |" in report
+    assert "## Locale: it" in report
+    assert "proposed action: new-sample candidate" in report
+    assert "2026-11-28T08:00:00 .. 2026-11-30T09:00:00" in report
+    assert "heuristic v1" in report
+
+
+def test_main_writes_report_and_exit_zero(tmp_path):
+    path = _write_jsonl(tmp_path, "rvh.jsonl", [_rvh_row("suona i beatles", skill="")])
+    report = tmp_path / "out.md"
+    code = rvh_mine.main(["--input", path, "--report", str(report)])
+    assert code == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "JF-995 v1 RVH mining report" in text
+    assert "suona i beatles" in text
+
+
+def test_main_exit_two_when_no_input_readable(tmp_path):
+    code = rvh_mine.main(["--input", str(tmp_path / "missing.json")])
+    assert code == rvh_mine.EXIT_NO_INPUT
+
+
+def test_main_skips_unknown_shape_but_survives(tmp_path, capsys):
+    good = _write_jsonl(tmp_path, "good.jsonl", [_rvh_row("suona i beatles", skill="")])
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"unrecognized": [{"no_text_field": 1}]}), encoding="utf-8")
+    report = tmp_path / "out.md"
+    code = rvh_mine.main(["--input", good, "--input", str(bad), "--report", str(report)])
+    assert code == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "skipped" in text
+    assert "| unknown |" in text
+
+
+def test_main_locale_filter_buckets(tmp_path):
+    rows = [
+        _rvh_row("suona i beatles", skill="", locale="it-IT"),
+        _rvh_row("play the beatles", skill="", locale="en-US"),
+    ]
+    path = _write_jsonl(tmp_path, "rvh.jsonl", rows)
+    report = tmp_path / "out.md"
+    code = rvh_mine.main(["--input", path, "--report", str(report), "--locale", "it"])
+    assert code == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "## Locale: it" in text
+    assert "## Locale: en" not in text
+    assert "suona i beatles" in text
+    assert "play the beatles" not in text
+
+
+def test_main_include_all(tmp_path):
+    rows = [
+        _rvh_row("suona i beatles", intent="PlaySongIntent", timestamp="2026-12-01T08:00:00"),
+        _rvh_row("metti la musica jazz", intent="AMAZON.FallbackIntent", skill=""),
+    ]
+    path = _write_jsonl(tmp_path, "rvh.jsonl", rows)
+    report = tmp_path / "out.md"
+    code = rvh_mine.main(["--input", path, "--report", str(report), "--all", "--min-cluster", "1"])
+    assert code == rvh_mine.EXIT_OK
+    text = report.read_text(encoding="utf-8")
+    assert "suona i beatles" in text and "metti la musica jazz" in text
+    assert "classes: fallback" in text and "classes: other" in text
