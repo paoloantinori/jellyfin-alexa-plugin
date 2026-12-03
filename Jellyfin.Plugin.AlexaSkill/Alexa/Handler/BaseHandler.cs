@@ -245,7 +245,7 @@ public abstract class BaseHandler
     /// <returns>The skill response to the request.</returns>
     public Task<SkillResponse> HandleRequestAsync(Request request, Context context, CancellationToken cancellationToken = default)
     {
-        return HandleRequestAsync(request, context, (AlexaSession?)null, cancellationToken);
+        return HandleRequestAsync(request, context, (AlexaSession?)null, cancellationToken: cancellationToken);
     }
 
     /// <summary>
@@ -255,8 +255,14 @@ public abstract class BaseHandler
     /// <param name="context">The lambda context.</param>
     /// <param name="alexaSession">The Alexa session containing session attributes.</param>
     /// <param name="cancellationToken">Cancellation token for request timeout.</param>
+    /// <param name="resolvedUser">The already-resolved plugin user for INTERNAL
+    /// callers that fabricate the request themselves (the simulator; JF-950
+    /// item 1 review): used as-is instead of the person-id and access-token
+    /// arms, so an internal caller never authenticates through the revocable
+    /// token surface. Null on Amazon-origin requests, which always resolve
+    /// from the request's own context.</param>
     /// <returns>The skill response to the request.</returns>
-    public async Task<SkillResponse> HandleRequestAsync(Request request, Context context, AlexaSession? alexaSession, CancellationToken cancellationToken = default)
+    public async Task<SkillResponse> HandleRequestAsync(Request request, Context context, AlexaSession? alexaSession, Entities.User? resolvedUser = null, CancellationToken cancellationToken = default)
     {
         // JF-918 (upstream issue #43): canonicalize the split-device identity BEFORE
         // any per-device state is resolved (the session lookup below, the JF-327
@@ -272,20 +278,29 @@ public abstract class BaseHandler
 
         // Voice-based identification takes priority over account linking so multi-user
         // households get the right library automatically when speaker recognition is active.
-        string? personId = context.System?.Person?.PersonId;
-        Entities.User? user = !string.IsNullOrEmpty(personId)
-            ? _config.GetUserByPersonId(personId)
-            : null;
-
-        // Account linking via access token serves as the fallback for devices without speaker recognition.
+        // An INTERNAL caller that fabricated the request (the simulator, JF-950
+        // item 1 review) threads its already-resolved user instead: the token
+        // surface is a revocable credential and must not become the simulator's
+        // authentication path.
+        Entities.User? user = resolvedUser;
         if (user == null)
         {
-            if (!Guid.TryParse(context.System!.User!.AccessToken, out Guid userId))
-            {
-                return BuildUserNotFoundResponse(request);
-            }
+            string? personId = context.System?.Person?.PersonId;
+            user = !string.IsNullOrEmpty(personId)
+                ? _config.GetUserByPersonId(personId)
+                : null;
+        }
 
-            user = _config.GetUserById(userId);
+        // Account linking via access token serves as the fallback for devices without speaker recognition.
+        // JF-950 item 1: the token resolves through the linking-token store, the
+        // same resolution the request controller's gate applies (random
+        // revocable tokens matched by hash; the legacy bare-GUID shape only
+        // while the user has never minted one). The funnel and the gate must
+        // not disagree on what a valid access token is.
+        if (user == null)
+        {
+            Util.LinkingTokenStore.TryResolve(_config, context.System!.User!.AccessToken, out Entities.User? tokenUser);
+            user = tokenUser;
         }
 
         if (user == null)

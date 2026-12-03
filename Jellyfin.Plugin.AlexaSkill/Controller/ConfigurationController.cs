@@ -511,6 +511,38 @@ public class ConfigurationController : ControllerBase
     }
 
     /// <summary>
+    /// Revoke one account-linking token (JF-950 item 1). The stored entry is
+    /// removed and persisted; the token stops resolving immediately, and the
+    /// next skill request presenting it gets the unknown-user refusal. The
+    /// legacy identifier-shaped token (the bare user GUID of a link created
+    /// before random tokens) is not in the stored list and cannot be revoked
+    /// here: fully cutting such a link requires completing account linking
+    /// again, which mints a random token that is revocable.
+    /// </summary>
+    /// <param name="userId">The user id.</param>
+    /// <param name="tokenHash">The stored hash of the token to revoke.</param>
+    /// <returns>A <see cref="ActionResult"/>.</returns>
+    [HttpDelete("user-skills/{userId}/linking-tokens/{tokenHash}")]
+    [Authorize(Policy = "RequiresElevation")]
+    public ActionResult RevokeLinkingToken([FromRoute] string userId, [FromRoute] string tokenHash)
+    {
+        if (!TryResolvePluginUser(userId, out var pluginUser, out var error))
+        {
+            return error!;
+        }
+
+        if (!LinkingTokenStore.Revoke(pluginUser!, tokenHash))
+        {
+            return new JsonResult(new { error = "Linking token not found" }) { StatusCode = 404 };
+        }
+
+        Plugin.Instance!.Configuration.PersistUnderLedgerLock();
+        _logger.LogInformation("Revoked linking token for user {UserId}", pluginUser!.Id);
+
+        return new OkResult();
+    }
+
+    /// <summary>
     /// Update general (non-user) configuration fields on the live config object.
     /// Preserves Users collection and all [JsonIgnore] properties (SmapiDeviceToken, JellyfinToken).
     /// </summary>

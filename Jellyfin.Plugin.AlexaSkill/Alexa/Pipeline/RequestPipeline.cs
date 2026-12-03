@@ -11,6 +11,7 @@ using global::Alexa.NET.Response;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Exceptions;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
+using Jellyfin.Plugin.AlexaSkill.Entities;
 using Microsoft.Extensions.Logging;
 using AlexaSession = global::Alexa.NET.Request.Session;
 
@@ -51,15 +52,24 @@ public class RequestPipeline
     /// <param name="context">The Alexa context.</param>
     /// <param name="alexaSession">The Alexa session.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="resolvedUser">The already-resolved plugin user for INTERNAL
+    /// callers that fabricate the request themselves (the simulator; JF-950
+    /// item 1 review): threaded onto the request context so the funnel and the
+    /// DynamicEntities interceptor use it instead of authenticating through
+    /// the revocable access-token surface. Null on Amazon-origin requests.</param>
     /// <returns>The skill response.</returns>
     public async Task<SkillResponse> ExecuteAsync(
         BaseHandler handler,
         Request skillRequest,
         Context context,
         AlexaSession? alexaSession,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Entities.User? resolvedUser = null)
     {
-        var requestContext = new RequestContext(skillRequest, context, alexaSession, handler);
+        var requestContext = new RequestContext(skillRequest, context, alexaSession, handler)
+        {
+            ResolvedUser = resolvedUser
+        };
 
         foreach (IRequestInterceptor interceptor in _requestInterceptors)
         {
@@ -81,7 +91,7 @@ public class RequestPipeline
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                requestContext.Response = await handler.HandleRequestAsync(skillRequest, context, alexaSession, cancellationToken).ConfigureAwait(false);
+                requestContext.Response = await handler.HandleRequestAsync(skillRequest, context, alexaSession, requestContext.ResolvedUser, cancellationToken).ConfigureAwait(false);
             }
             catch (SkillRefusalException ex)
             {

@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using Jellyfin.Plugin.AlexaSkill.Alexa;
@@ -86,6 +87,32 @@ public class User
     /// When a voice profile is recognized, this maps the speaker to this Jellyfin user.
     /// </summary>
     public string? AlexaPersonId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the stored account-linking tokens (JF-950 item 1): each
+    /// entry is the SHA-256 hash of a random token handed to Amazon at an
+    /// implicit-grant completion. Null or empty on users never linked (or
+    /// linked before the upgrade, whose legacy identifier-shaped token is
+    /// resolved by the store's fallback instead of living here). Written only
+    /// through <c>LinkingTokenStore</c>, which REPLACES the whole collection
+    /// (never mutates it in place) so hot-path readers that grabbed the
+    /// reference always enumerate one consistent snapshot. XmlSerializer-safe
+    /// (a Collection of a plain DTO, not a dictionary).
+    /// </summary>
+#pragma warning disable CA2227
+    public Collection<ApiToken>? ApiTokens { get; set; }
+#pragma warning restore CA2227
+
+    /// <summary>
+    /// True once this user has issued at least one random linking token
+    /// (JF-950 item 1): the legacy bare-GUID identifier shape is permanently
+    /// retired for the user from that moment, INCLUDING when every stored
+    /// token is later revoked, so revoking all tokens cannot silently regress
+    /// the authentication back to the identifier-as-credential shape. Sticky
+    /// by design; never cleared. The config page's "upgrades to a random
+    /// token on the next re-link" note describes exactly this transition.
+    /// </summary>
+    public bool LinkingTokenUpgraded { get; set; }
 
     /// <summary>
     /// Gets or sets the list of Jellyfin library IDs this user allows Alexa to access.

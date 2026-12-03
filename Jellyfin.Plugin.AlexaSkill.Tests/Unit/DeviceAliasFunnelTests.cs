@@ -128,7 +128,7 @@ public class DeviceAliasFunnelTests : PluginTestBase, IDisposable
         var request = TestHelpers.CreateAudioPlayerEventRequest("AudioPlayer.PlaybackNearlyFinished", token);
         var context = CreateEventContext("playback-dev", token, user.Id);
 
-        SkillResponse response = await handler.HandleRequestAsync(request, context, alexaSession: null, CancellationToken.None);
+        SkillResponse response = await handler.HandleRequestAsync(request, context, alexaSession: null, cancellationToken: CancellationToken.None);
 
         // The canonicalized device is visible to every downstream consumer.
         Assert.Equal("voice-dev", context.System.Device.DeviceID);
@@ -200,7 +200,7 @@ public class DeviceAliasFunnelTests : PluginTestBase, IDisposable
         var request = TestHelpers.CreateAudioPlayerEventRequest("AudioPlayer.PlaybackNearlyFinished", token);
         var context = CreateEventContext("echo-dev", token, user.Id);
 
-        SkillResponse response = await handler.HandleRequestAsync(request, context, alexaSession: null, CancellationToken.None);
+        SkillResponse response = await handler.HandleRequestAsync(request, context, alexaSession: null, cancellationToken: CancellationToken.None);
 
         Assert.Equal("echo-dev", context.System.Device.DeviceID);
 
@@ -244,7 +244,7 @@ public class DeviceAliasFunnelTests : PluginTestBase, IDisposable
         var request = new IntentRequest { Type = "IntentRequest", Intent = new Intent { Name = "AnyIntent" } };
         var context = CreateEventContext("playback-dev", item, user.Id);
 
-        await handler.HandleRequestAsync(request, context, alexaSession: null, CancellationToken.None);
+        await handler.HandleRequestAsync(request, context, alexaSession: null, cancellationToken: CancellationToken.None);
 
         // The device id is untouched and the session resolved under the
         // requester's OWN id (the mock is only stubbed for playback-dev).
@@ -282,7 +282,7 @@ public class DeviceAliasFunnelTests : PluginTestBase, IDisposable
         };
         var context = CreateEventContext("playback-dev", item, user.Id);
 
-        await handler.HandleRequestAsync(request, context, alexaSession: null, CancellationToken.None);
+        await handler.HandleRequestAsync(request, context, alexaSession: null, cancellationToken: CancellationToken.None);
 
         Assert.Equal("voice-dev", context.System.Device.DeviceID);
     }

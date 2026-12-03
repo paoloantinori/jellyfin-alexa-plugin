@@ -599,4 +599,69 @@ public class DynamicEntitiesInterceptorTests : PluginTestBase
             b => b.Build(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Func<Guid[]?>>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>(), It.IsAny<string?>()),
             Times.Never);
     }
+
+    /// <summary>
+    /// JF-950 item 1: the interceptor's account-linking arm resolves through
+    /// the linking-token store, so a minted random token (not parseable as a
+    /// Guid) still reaches Build with the owning user's id.
+    /// </summary>
+    [Fact]
+    public async Task ProcessAsync_MintedRandomToken_BuildsForOwningUser()
+    {
+        var userId = Guid.NewGuid();
+        var user = new Jellyfin.Plugin.AlexaSkill.Entities.User { Id = userId };
+        _config.Users.Add(user);
+        string minted = Jellyfin.Plugin.AlexaSkill.Alexa.Util.LinkingTokenStore.IssueToken(user);
+        var directive = new DynamicEntitiesDirective();
+
+        _builderMock
+            .Setup(b => b.Build(userId, It.IsAny<string>(), It.IsAny<Func<Guid[]?>>(), false, false, It.IsAny<CancellationToken>(), It.IsAny<string?>()))
+            .Returns(directive);
+
+        var interceptor = CreateInterceptor();
+        var alexaContext = new Context
+        {
+            System = new global::Alexa.NET.Request.AlexaSystem
+            {
+                User = new global::Alexa.NET.Request.User { AccessToken = minted },
+                Device = new Device { DeviceID = "test-device" }
+            }
+        };
+
+        var ctx = CreateContext(new LaunchRequest { Type = "LaunchRequest" }, alexaContext, session: new AlexaSession { New = false });
+        await interceptor.ProcessAsync(ctx, CancellationToken.None);
+
+        Assert.Contains(directive, ctx.Response!.Response!.Directives!);
+    }
+
+    /// <summary>
+    /// JF-950 item 1: once the user holds a random token, the legacy bare-GUID
+    /// shape is retired; the interceptor (like the funnel and the gate) skips
+    /// the entity refresh instead of accepting the identifier as a token.
+    /// </summary>
+    [Fact]
+    public async Task ProcessAsync_RetiredLegacyGuid_SkipsEntityRefresh()
+    {
+        var userId = Guid.NewGuid();
+        var user = new Jellyfin.Plugin.AlexaSkill.Entities.User { Id = userId };
+        _config.Users.Add(user);
+        Jellyfin.Plugin.AlexaSkill.Alexa.Util.LinkingTokenStore.IssueToken(user);
+
+        var interceptor = CreateInterceptor();
+        var alexaContext = new Context
+        {
+            System = new global::Alexa.NET.Request.AlexaSystem
+            {
+                User = new global::Alexa.NET.Request.User { AccessToken = userId.ToString() },
+                Device = new Device { DeviceID = "test-device" }
+            }
+        };
+
+        var ctx = CreateContext(new LaunchRequest { Type = "LaunchRequest" }, alexaContext, session: new AlexaSession { New = false });
+        await interceptor.ProcessAsync(ctx, CancellationToken.None);
+
+        _builderMock.Verify(
+            b => b.Build(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Func<Guid[]?>>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>(), It.IsAny<string?>()),
+            Times.Never);
+    }
 }
