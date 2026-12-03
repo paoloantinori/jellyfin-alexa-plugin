@@ -93,7 +93,7 @@ public class DeviceLibraryBindingFunnelTests : PluginTestBase
             }
         };
 
-        await handler.HandleRequestAsync(request, context, alexaSession: null, CancellationToken.None);
+        await handler.HandleRequestAsync(request, context, alexaSession: null, cancellationToken: CancellationToken.None);
 
         Assert.NotNull(handler.SeenUser);
         Assert.Equal(new List<string> { kids.ToString() }, handler.SeenUser!.AllowedLibraryIds);
@@ -130,7 +130,7 @@ public class DeviceLibraryBindingFunnelTests : PluginTestBase
 
         await handler.HandleRequestAsync(
             new IntentRequest { Type = "IntentRequest", Intent = new Intent { Name = "AnyIntent" } },
-            context, alexaSession: null, CancellationToken.None);
+            context, alexaSession: null, cancellationToken: CancellationToken.None);
 
         Assert.Same(user, handler.SeenUser);
     }

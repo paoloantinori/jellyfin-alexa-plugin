@@ -135,12 +135,17 @@ public class SimulatorController : ControllerBase
 
             _logger.LogInformation("Simulator executing intent {IntentName} with locale {Locale}", request.IntentName, locale);
 
+            // JF-950 item 1 review: the simulator fabricates the request itself,
+            // so it threads the already-resolved user instead of authenticating
+            // through the revocable access-token surface (the synthetic payload's
+            // accessToken value is not consulted downstream).
             SkillResponse skillResponse = await _pipeline.ExecuteAsync(
                 matchingHandler,
                 skillRequest.Request,
                 skillRequest.Context,
                 skillRequest.Session,
-                cts.Token).ConfigureAwait(false);
+                cts.Token,
+                user).ConfigureAwait(false);
 
             string responseJson = JsonConvert.SerializeObject(skillResponse, Formatting.Indented);
 

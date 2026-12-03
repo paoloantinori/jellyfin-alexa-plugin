@@ -153,6 +153,15 @@ public class DynamicEntitiesInterceptor : IResponseInterceptor
     /// </summary>
     private (Guid UserId, Func<Guid[]?>? ResolveScope, string? BoundLibraryId) ResolveUserWithLibraryScope(RequestContext context)
     {
+        // Internal callers that fabricated the request (the simulator, JF-950
+        // item 1 review) thread their already-resolved user: the token surface
+        // is a revocable credential and must not become their auth path.
+        if (context.ResolvedUser != null)
+        {
+            Entities.User? user = context.ResolvedUser;
+            return (user.Id, () => LibraryFilter.ResolveForUser(user, _libraryManager, _logger), null);
+        }
+
         // Voice-based identification takes priority (multi-user households)
         string? personId = context.AlexaContext?.System?.Person?.PersonId;
         if (!string.IsNullOrEmpty(personId))
@@ -165,21 +174,18 @@ public class DynamicEntitiesInterceptor : IResponseInterceptor
             // PersonId present but unmapped: the room binding still applies below.
         }
 
-        // Account linking fallback
+        // Account linking fallback (JF-950 item 1): the token resolves through
+        // the linking-token store, the same resolution the request controller's
+        // gate and the handler funnel apply, so this arm can never accept a
+        // token shape the funnel would refuse (random revocable tokens by
+        // hash; the legacy bare-GUID shape only while the user has never
+        // minted one). An unresolved token keeps the fail-closed verdict of
+        // the old parsed-but-stale branch: no user, no entity refresh.
         string? accessToken = context.AlexaContext?.System?.User?.AccessToken;
-        if (Guid.TryParse(accessToken, out Guid userId))
+        if (Alexa.Util.LinkingTokenStore.TryResolve(_config, accessToken, out Entities.User? linkedUser)
+            && linkedUser != null)
         {
-            Entities.User? user = _config.GetUserById(userId);
-            if (user == null)
-            {
-                // Parsed-but-stale token id (config wiped, the JF-588 shape): the
-                // funnel answers this same request with user-not-found, so entity
-                // values would leak every library's names onto a device the admin
-                // may have bound (fail-open, review round 2). Mirror the funnel's
-                // verdict: no user, no entity refresh.
-                _logger.LogDebug("Dynamic entities: token id {UserId} resolves to no plugin user; skipping entity refresh", userId);
-                return (Guid.Empty, null, null);
-            }
+            Guid userId = linkedUser.Id;
 
             // JF-327: dynamic entity values must reflect the device's bound library.
             // A person id that reached this arm is unmapped (not a recognized
@@ -189,11 +195,22 @@ public class DynamicEntitiesInterceptor : IResponseInterceptor
             // this user (review round 2).
             string? boundLibraryId = _config.GetDeviceLibraryBinding(
                 context.AlexaContext?.System?.Device?.DeviceID)?.LibraryId;
-            user = Alexa.Util.DeviceLibraryBindingResolver.Apply(context.AlexaContext, user, _config, _logger);
-            return (userId, () => LibraryFilter.ResolveForUser(user, _libraryManager, _logger), boundLibraryId);
+            var scopedUser = Alexa.Util.DeviceLibraryBindingResolver.Apply(context.AlexaContext, linkedUser, _config, _logger);
+            return (userId, () => LibraryFilter.ResolveForUser(scopedUser, _libraryManager, _logger), boundLibraryId);
         }
 
-        _logger.LogDebug("Could not resolve Jellyfin user ID for dynamic entities");
+        // Triage parity (JF-588): a legacy GUID that resolves to nobody keeps
+        // its own distinct debug line, so a wiped-config diagnosis does not
+        // collapse into the generic unresolvable-token bucket.
+        if (Guid.TryParse(accessToken, out Guid legacyUserId))
+        {
+            _logger.LogDebug("Dynamic entities: legacy token id {UserId} resolves to no plugin user; skipping entity refresh", legacyUserId);
+        }
+        else
+        {
+            _logger.LogDebug("Could not resolve Jellyfin user ID for dynamic entities");
+        }
+
         return (Guid.Empty, null, null);
     }
 

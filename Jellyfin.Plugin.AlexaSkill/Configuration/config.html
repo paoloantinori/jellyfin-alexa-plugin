@@ -1460,6 +1460,71 @@
                 songSynDesc.textContent = "Off by default. Only applies when Song title sync is on. Adds phonetic variants of English song titles for each locale's speech recognition (useful when spoken accents drift). Amazon caps every interaction model at 1.5MB of effective size; before each update the sync measures the result locally, and locales that would exceed the safety margin keep their PREVIOUS model instead of failing (the admin panel marks them, and you can turn this off or accept fewer synced titles).";
                 catGroup.appendChild(songSynDesc);
                 grid.appendChild(catGroup);
+
+                // ---- LINK SECURITY group (saved users only, JF-950 item 1) ----
+                // Each completed account linking issues a random access token; only
+                // its fingerprint is stored. Revoking cuts that Alexa link: the device
+                // must complete linking again to keep working. A link created before
+                // this feature keeps its old identifier-shaped token (not listed,
+                // not revocable here) and upgrades to a random token on the next re-link.
+                var linkGroup = document.createElement("div");
+                var linkGroupTitle = groupTitleEl("Linked Alexa Accounts");
+                linkGroup.appendChild(linkGroupTitle);
+                var noTokenNote = document.createElement("div");
+                noTokenNote.className = "fieldDescription";
+                noTokenNote.textContent = "No random linking tokens stored. Completing account linking issues one; a link created before this feature keeps working and upgrades to a random token on the next re-link. Only the five most recent tokens are kept; linking a sixth retires the oldest, and the device holding it must link again.";
+                var storedTokens = Array.isArray(user.ApiTokens) ? user.ApiTokens : [];
+                if (storedTokens.length === 0) {
+                    linkGroup.appendChild(noTokenNote);
+                } else {
+                    var tokenNote = document.createElement("div");
+                    tokenNote.className = "fieldDescription";
+                    tokenNote.style.cssText = "margin-bottom:0.6em;";
+                    tokenNote.textContent = "Each completed account linking issued one random access token (only its fingerprint is stored). Revoke one to cut that link; the device must link again.";
+                    linkGroup.appendChild(tokenNote);
+                    storedTokens.forEach(function (tok) {
+                        var tokRow = document.createElement("div");
+                        tokRow.setAttribute("data-token-hash", tok.TokenHash || "");
+                        // Inline styles (the page <style> block is not reliably applied).
+                        tokRow.style.cssText = "display:flex;align-items:center;gap:0.6em;margin-bottom:0.35em;";
+                        var tokLabel = document.createElement("span");
+                        tokLabel.className = "fieldDescription";
+                        tokLabel.style.cssText = "flex:1 1 auto;margin:0;";
+                        tokLabel.textContent = (tok.Label || "linked") +
+                            " (created " + fmtWhen(tok.CreatedAt) + ")";
+                        tokRow.appendChild(tokLabel);
+                        var revokeBtn = document.createElement("button");
+                        revokeBtn.type = "button";
+                        revokeBtn.setAttribute("is", "emby-button");
+                        revokeBtn.classList.add("raised", "raised-mini", "emby-button");
+                        revokeBtn.setAttribute("data-mini", "true");
+                        revokeBtn.title = "Revoke this linking token";
+                        revokeBtn.textContent = "Revoke";
+                        revokeBtn.addEventListener("click", function (e) {
+                            var rowEl = e.target.closest("[data-token-hash]");
+                            var hash = rowEl ? rowEl.getAttribute("data-token-hash") : "";
+                            if (!hash) { return; }
+                            Dashboard.showLoadingMsg();
+                            ApiClient.ajax({
+                                type: "DELETE",
+                                url: ApiClient.getUrl("alexaskill/api/user-skills/" + user.Id + "/linking-tokens/" + encodeURIComponent(hash))
+                            }).then(function () {
+                                Dashboard.hideLoadingMsg();
+                                rowEl.remove();
+                                var remaining = linkGroup.querySelectorAll("[data-token-hash]").length;
+                                if (remaining === 0) {
+                                    linkGroup.replaceChildren(linkGroupTitle, noTokenNote);
+                                }
+                            }, function (res) {
+                                Dashboard.hideLoadingMsg();
+                                showAjaxError(res, "revoke");
+                            });
+                        });
+                        tokRow.appendChild(revokeBtn);
+                        linkGroup.appendChild(tokRow);
+                    });
+                }
+                grid.appendChild(linkGroup);
                 } // end !isUnsaved Playback branch
 
                 // ---- INVOCATION & LIBRARIES group (full width) ----

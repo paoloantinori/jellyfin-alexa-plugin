@@ -3,6 +3,7 @@ using global::Alexa.NET.Request;
 using global::Alexa.NET.Request.Type;
 using global::Alexa.NET.Response;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
+using Jellyfin.Plugin.AlexaSkill.Entities;
 using AlexaSession = global::Alexa.NET.Request.Session;
 
 namespace Jellyfin.Plugin.AlexaSkill.Alexa.Pipeline;
@@ -26,6 +27,17 @@ public class RequestContext
         AlexaSession = alexaSession;
         Handler = handler;
     }
+
+    /// <summary>
+    /// Gets or sets the already-resolved plugin user for INTERNAL callers that
+    /// fabricate requests themselves (the simulator; JF-950 item 1 review).
+    /// When set, the handler funnel and the DynamicEntities interceptor use it
+    /// instead of resolving the user from the access token, so an internal
+    /// caller never has to authenticate through the revocable token surface.
+    /// Null on every Amazon-origin request (the real path always resolves from
+    /// the request's own token).
+    /// </summary>
+    public Entities.User? ResolvedUser { get; set; }
 
     /// <summary>
     /// Gets the Alexa skill request being processed.

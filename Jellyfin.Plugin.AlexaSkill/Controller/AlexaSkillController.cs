@@ -241,6 +241,13 @@ public class AlexaSkillController : ControllerBase
 
         user.JellyfinToken = authenticationResult.AccessToken;
         user.TryTransitionToReady();
+
+        // JF-950 item 1: the implicit-grant access token is a RANDOM revocable
+        // token, not the user id. The identifier Amazon stores and echoes back
+        // on every request must not itself be a credential on any future
+        // request path that skips the skill-binding gate. Only the SHA-256
+        // hash is persisted, in the same save as the JellyfinToken above.
+        string linkingToken = LinkingTokenStore.IssueToken(user);
         Plugin.Instance!.Configuration.PersistUnderLedgerLock();
 
         // Implicit grant: the access token is returned in the URL fragment per the Alexa
@@ -248,7 +255,7 @@ public class AlexaSkillController : ControllerBase
         // Fragment values are application/x-www-form-urlencoded (RFC 6749 §4.2.2): percent-encode
         // them so an opaque Amazon `state` containing reserved chars (#, &, +, =) can't corrupt
         // the fragment or break the CSRF round-trip. Escaping is a no-op for the common (safe) case.
-        string urlParams = $"access_token={Uri.EscapeDataString(user.Id.ToString())}&state={Uri.EscapeDataString(state)}&token_type=Bearer";
+        string urlParams = $"access_token={Uri.EscapeDataString(linkingToken)}&state={Uri.EscapeDataString(state)}&token_type=Bearer";
 
         // Use a temporary (302) redirect, NOT a permanent (301) one. RedirectPermanent (301) is
         // cacheable by the Alexa in-app webview and can cause account-linking loops on retry; 302
@@ -263,7 +270,7 @@ public class AlexaSkillController : ControllerBase
     /// Amazon based on the user's account marketplace — not the skill locale — and is the decisive
     /// signal when a region looks wrong (e.g. an es-MX skill bouncing to alexa.amazon.co.jp means
     /// the Amazon account is JP-marketplace). Logged at Information so it shows in default logs
-    /// without enabling Debug. Region only — the bearer token (== user id) is deliberately omitted.
+    /// without enabling Debug. Region only: the bearer token is deliberately omitted.
     /// (GitHub issue #11)
     /// </summary>
     /// <param name="redirectUri">The redirect_uri Amazon provided.</param>
@@ -359,10 +366,20 @@ public class AlexaSkillController : ControllerBase
                 return SkillResponseContent(ResponseBuilder.Tell("Unable to process your request. Please try linking your account again."));
             }
 
-            if (!Guid.TryParse(req.Context.System.User?.AccessToken, out Guid userId))
-            {
-                userId = Guid.Empty;
-            }
+            // JF-950 item 1: the incoming access token resolves through the
+            // linking-token store (random revocable tokens matched by SHA-256
+            // hash; the legacy bare-GUID shape resolves as the migration
+            // fallback inside the store). The skill-binding gate below still
+            // verifies the Amazon identity on every resolved shape; a token
+            // that resolves to nobody falls into the same unknown-user refusal
+            // the identifier-only lookup always produced.
+            LinkingTokenStore.TryResolve(Plugin.Instance!.Configuration, req.Context.System.User?.AccessToken, out Entities.User? tokenUser);
+            // Triage parity (JF-588): a legacy GUID that authenticates nobody
+            // keeps its own value in the scope and the refusal log below, so a
+            // wiped-config diagnosis does not collapse into Guid.Empty like the
+            // unparseable-token shapes do.
+            Guid userId = tokenUser?.Id
+                ?? (Guid.TryParse(req.Context.System.User?.AccessToken, out Guid legacyUserId) ? legacyUserId : Guid.Empty);
 
             string requestId = req.Request?.RequestId ?? Guid.NewGuid().ToString("N")[..8];
             string deviceId = req.Context.System.Device?.DeviceID ?? "unknown";
@@ -382,7 +399,7 @@ public class AlexaSkillController : ControllerBase
                 _logger.LogInformation("Processing Alexa request of type: {RequestType}", requestType);
                 _logger.LogDebug("Request body: {RequestBody}", RequestLogRedactor.Redact(body));
 
-                Entities.User? user = Plugin.Instance!.Configuration.GetUserById(userId);
+                Entities.User? user = tokenUser;
 
                 // Fall back to voice-based identification
                 if (user == null)
@@ -404,8 +421,9 @@ public class AlexaSkillController : ControllerBase
                 // skill. Signature verification only proves the request originates
                 // from some Alexa-certified skill; without this comparison any
                 // developer account could point its own skill at a public endpoint
-                // and, knowing a Jellyfin user id (the linking token), act as that
-                // user. Amazon sets ApplicationId inside the signed envelope, so
+                // and, knowing a linking token (the bare user id for pre-JF-950
+                // legacy links, still accepted as the migration fallback), act as
+                // that user. Amazon sets ApplicationId inside the signed envelope, so
                 // skill code cannot forge it: a mismatch is by construction a
                 // request routed here through a different skill. Fail closed on a
                 // missing ApplicationId or an unprovisioned user skill.
@@ -563,7 +581,8 @@ public class AlexaSkillController : ControllerBase
     /// the user's own skill. Signature verification alone proves the request
     /// comes from SOME Alexa-certified skill; without this binding any
     /// developer account could point its own skill at a public endpoint and,
-    /// knowing a Jellyfin user id (the linking token), act as that user.
+    /// knowing a linking token (the bare user id for pre-JF-950 legacy links,
+    /// still accepted as the migration fallback), act as that user.
     /// Amazon sets ApplicationId inside the signed envelope, so skill code
     /// cannot forge it. Fail closed: a missing ApplicationId or an
     /// unprovisioned user skill never binds.

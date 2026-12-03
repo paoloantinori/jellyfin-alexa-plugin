@@ -193,6 +193,15 @@ internal static class TestHelpers
     }
 
     /// <summary>
+    /// The shared SHA-256 hex digest for suites that derive an expected hash
+    /// independently of the production hashing site (the JF-950 linking-token
+    /// suites; independent derivation is the point, only the expression is
+    /// shared).
+    /// </summary>
+    internal static string Sha256Hex(string value)
+        => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
+
+    /// <summary>
     /// The ONE Jellyfin-user factory for tests that need a server-side user value
     /// (the JF-571 batch migrated all raw constructions here; the optional
     /// parameters absorb the non-default name/provider sites).
