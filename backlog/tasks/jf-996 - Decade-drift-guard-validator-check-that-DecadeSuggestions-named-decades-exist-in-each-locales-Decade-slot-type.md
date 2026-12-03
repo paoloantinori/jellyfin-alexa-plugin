@@ -3,9 +3,10 @@ id: JF-996
 title: >-
   Decade drift guard: validator check that DecadeSuggestions named decades exist
   in each locale's Decade slot type
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-30 06:52'
+updated_date: '2026-12-02 00:05'
 labels:
   - tooling
   - i18n
@@ -37,3 +38,9 @@ Found during a review round: filed the same turn per the review-recommendation d
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+["LANDED 2026-12-02: the decade drift guard is validator Phase 13 (ERROR level, CI-blocking), pushed through 6579c433 after the full gate chain (2-reviewer simplify with 8 fixes applied, code-review high with 5 findings applied: boundary-anchored phrase matching CJK-aware so the healthy ja sentence stays green, the nine-language decade-word hint table with extraction-verified provenance, the scalar-synonyms malformed-error channel, the loader reason detail restored to Phase 5, _it_markers through the shared cached loader). Batteries: validator PASS at the unchanged 315-warning baseline, locales PASS, pytest tests/scripts 530/530 (11 new cases including the three live drift probes 2050s/soixante-neuf/forties each exit-1 verified, template restored). The hidden selftest flag was DELETED in favor of the CI-wired pytest harness (test_decade_guard.py). FLAGGED FOR THE MAINTAINER (from the worker provenance pass): the ar template ships العشرينيات as the 2010s value and العشرينات as the 2020s, semantically odd, worth a look; outside this guard's scope. gate-exempt: DoD #1/#2 dotnet and #6/#7/#8 (validator script and test harness only, no plugin code, no model/locale content)."]
+<!-- SECTION:NOTES:END -->

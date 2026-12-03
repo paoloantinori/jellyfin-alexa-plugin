@@ -3,10 +3,10 @@ id: JF-999
 title: >-
   Capability hint misses the song not-found cascade tail (the highest-frequency
   content miss); make the cascade hint-aware via a shared append helper
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-01 10:23'
-updated_date: '2026-12-01 10:26'
+updated_date: '2026-12-01 11:33'
 labels:
   - enhancement
   - search
@@ -43,5 +43,5 @@ SECONDARY ANOMALY (investigate in the same round, separate commit if it is plugi
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-SECONDARY ANOMALY RESOLVED (2026-12-01, no plugin-side issue): the HTTP 400 on the Configuration GET was MY typo propagated through the morning's commands: I used plugin id c5df7de087774b3ca70d5c3dae35c9e (31 chars, missing a 9, invalid GUID) while the canonical id in .claude.local.md is c5df7de087774b3ca70d5c3dae359c9e (32 chars). With the correct id the GET reads fine. The JF-999 root cause is unaffected and now complete: with the CORRECT id the API confirms MissCapabilityHints=True in memory (and the XML persisted true), the simulator reproduces the no-hint song miss, therefore the raw-cascade-tail diagnosis stands. Process note: always copy the plugin id from .claude.local.md, never from command history.
+["LANDED + DEPLOYED 2026-12-01: commits ea3bf1b5 (implementation), f1ef835e+34fb24fb (simplify round: RecordingPlaySongHandler hoisted on the third-copy trigger, comment dedup, protected helper, YesIntent MediaNotFound arms wrapped), 72a7c6cc (review-fix round: MissTellAnyRequest single-sources the key at six request-agnostic sites including the resume-confirmation arm the review caught raw, exactly-once Equal pin, task file committed). Pushed 326e63e4..72a7c6cc, CI watch armed. Suite 6643/6643 both TFMs. Deployed to minix: md5 992e6fa2 active+loaded, config intact (1 user, flag True survived restart). LIVE PROOF: the simulator PlayLibrarySong miss now speaks the hint sentence on the deployed server (the exact utterance class the maintainer's Flex round found silent). RESIDUAL (filed, not blocking): the AlbumPlayService MediaNotFound sites (playlist head ~1398, album-shuffle head ~1694) need config threading to reach the hint (non-BaseHandler collaborator, the documented JF-994 skip class); NoIntentHandler's fuzzy-decline rides the shared cascade tail and now hints with the flag on (accepted design consequence). gate-exempt: DoD #7 E2E, no new intent, live simulator probe + device confirmation pending."]
 <!-- SECTION:NOTES:END -->

@@ -3,10 +3,10 @@ id: JF-998
 title: >-
   Upstream Jellyfin issue: orphaned alternate-version cleanup deletes real
   mis-linked episodes, blocked only by AncestorIds FK (data-loss class)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-30 19:24'
-updated_date: '2026-11-30 20:56'
+updated_date: '2026-12-01 23:45'
 labels:
   - upstream
   - bug
@@ -52,4 +52,12 @@ LOCAL NOTE: the 9 poisoned rows can be scrubbed locally after the upstream issue
 
 <!-- SECTION:NOTES:BEGIN -->
 ["PUBLISHED 2026-11-30: the update comment on jellyfin/jellyfin#17988 (https://github.com/jellyfin/jellyfin/issues/17988#issuecomment-7291655781) plus a follow-up addendum cross-referencing #18706 and #18081 (https://github.com/jellyfin/jellyfin/issues/17988#issuecomment-7291688301), and the issue title edited to \"Same-date episodes in one folder are grouped as alternate versions of one episode, and the orphaned-LocalAlternateVersion cleanup then deletes real items\". The writer mechanism was pinned EMPIRICALLY before posting (the maintainer refused the unverified hypothesis): clean official 12.4.0 container, tvshows library, Series/Season 2026 with three same-date .strm files -> B and C became alternate versions of A (OwnerId + PrimaryVersionId + LinkedChildren written); a fourth same-date file grouped on rescan; the same files in a no-collection-type library did NOT group. Code anchor: MovieResolver.ResolveMultipleInternal, the tvshows branch calls ResolveVideos<Episode>(..., supportMultiEditions: true, ...) with NO Series guard (the guard exists only in the null branch). GATES passed: gh-duplicate-gate (fresh research rounds before each post), gh-unslop-gate (audits declared in-transcript). REMAINING: (1) the maintainer's reply on the thread (the guard question: cleanup-side vs #18295); (2) LOCAL scrub decision for the 9 poisoned rows on the production DB (data-file surgery on a backup copy; still pending); (3) repro artifacts: container jf-repro on port 18096 still up, teardown pending maintainer confirmation."]
+
+LOCAL SCRUB EXECUTED 2026-12-01 21:18 (maintainer's explicit go): backup first (/home/pantinor/jellyfin.db.pre-scrub-20261201.bak, 192MB, WAL-safe .backup), Jellyfin stopped, surgery in a transaction with foreign_keys=ON: 118 episode LocalAlternateVersion links deleted (UPPER(ChildId) join, case-normalized) and 120 episode rows' OwnerId+PrimaryVersionId cleared; the 51 remaining version links all point at Audio items (legit song versions, preserved) and the Trailer extras ownership untouched. Integrity check ok. Post-restart: config intact, plugin + genre index reloaded, ZERO FK/orphaned/Error-refreshing events since 21:19 (the day's earlier 49 were all pre-scrub). CAVEAT: the WRITER bug is still live upstream (same-date grouping on the tvshows path): tomorrow's same-date podcast sync can regenerate links, so the scrub may need repeating until #17988 is fixed upstream; the backup remains for rollback.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Delivered in full: the upstream thread on jellyfin/jellyfin#17988 (title edited + two comments: the full mechanism comment https://github.com/jellyfin/jellyfin/issues/17988#issuecomment-7291655781 and the #18706/#18081 cross-ref addendum ...830 1), with the writer pinned EMPIRICALLY (clean-container repro: tvshows + same-date .strm siblings group as versions; MovieResolver tvshows branch has no Series guard), the delete-side data loss proven for the 3 no-second-parent rows, and the LOCAL SCRUB executed on production (2026-12-01 21:18, backup kept, zero post-scrub FK events). Passive from here: volunteer replies on the thread; any follow-up becomes a new task when someone answers. gate-exempt: no repo code or configuration changed by this task (upstream GitHub thread + production DB surgery + investigation only; the GitHub posts passed the repo's gh gates in-transcript).
+<!-- SECTION:FINAL_SUMMARY:END -->

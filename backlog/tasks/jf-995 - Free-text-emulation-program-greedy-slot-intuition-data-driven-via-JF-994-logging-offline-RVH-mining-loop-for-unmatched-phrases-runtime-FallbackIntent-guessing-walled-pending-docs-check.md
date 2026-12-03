@@ -4,10 +4,10 @@ title: >-
   Free-text emulation program: greedy-slot intuition (data-driven via JF-994
   logging) + offline RVH mining loop for unmatched phrases; runtime
   FallbackIntent guessing walled pending docs check
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-30 05:58'
-updated_date: '2026-11-30 06:06'
+updated_date: '2026-12-02 00:20'
 labels:
   - enhancement
   - nlu
@@ -51,4 +51,14 @@ FIRST STEP: verify on current Alexa docs that FallbackIntent still carries no tr
 
 <!-- SECTION:NOTES:BEGIN -->
 MAINTAINER CONSTRAINT 2026-11-30: the RVH dependency is a HOUSEHOLD asset, not a user prerequisite. No Jellyfin user may need any external integration for any core feature of this program. Consequences for the design: (1) v1 of the mining loop is maintainer-side tooling only: a script under scripts/ plus docs, reading whatever history source is available (the hassio RVH pull for us, or a manually exported/pasted history file for anyone else) and producing the proposed-rows report; ZERO plugin footprint, nothing ships to regular users. (2) If the mining loop ever grows a plugin surface (history upload/paste), it lands in an EXTRA/ADVANCED section of the config page, strictly opt-in, documented as optional, and must support MANUAL history provision, never only the hassio integration. (3) The greedy-slot intuition arm and the JF-994 miss logging remain dependency-free for every user.
+
+FIRST STEP COMPLETE 2026-12-02 (the docs check): the platform wall is CONFIRMED against current official Amazon docs, report at claudedocs/research_alexa-fallbackintent-transcript_2026-12-02.md. (1) The IntentRequest schema carries exactly requestId/timestamp/dialogState/locale/intent{name, confirmationStatus, slots}: the user's words arrive ONLY when a slot captured them, no raw-text or hypothesis field. (2) AMAZON.FallbackIntent arrives intent-name-only; the documented handler contract is GENERIC guidance (reorient), the words never leave the NLU layer. (3) No newer mechanism found: considered-intents live only in test tooling, voice history is customer-side, SMAPI metrics aggregate intents not utterances (confidence MEDIUM on this negative). CONSEQUENCE: the program commits to the two reachable arms as designed: greedy-slot intuition (measured by the JF-994 logging) + the offline RVH mining loop (maintainer-side tooling only, per the recorded constraint). NEXT: the mining loop's v1 script spec (a scripts/ tool reading whatever history source is available, producing the proposed-rows report; no plugin footprint).
+
+V1 DISPATCH 2026-12-02: the mining-loop script (scripts/rvh_mine.py) starts now per the orchestrator loop. Scope per the recorded constraint: maintainer-side tooling, zero plugin footprint, input-agnostic (any history dump), output = proposed-rows report for review, never auto-model-changes.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Delivered: the v1 offline RVH mining loop (scripts/rvh_mine.py + tests + docs section), maintainer-side tooling with zero plugin footprint. Shapes: jsonl/json-list (the hassio RVH pull) and text/headered-CSV (manual provision), auto-detected, unknown skipped with warnings; fallback and steal filters (the steal floor scoped to transport intents only, review-fixed); deterministic head-stripped clustering with start-anchored head patterns (chained heads compose; interior words never stripped, review-fixed); the proposed-rows markdown report with per-class correct totals. Rounds: implementation (f03171fe), the csv-import regression caught at merge (6a6f87df), simplify round applied, code-review high with 5 execution-verified findings applied (f147ec9a). Pushed through f147ec9a, pytest tests/scripts 567/567, CI green. The first REAL mining run over the household dump is the next usage step (the report feeds the maintainer-review then the nlu-debug-protocol gates for any model change). gate-exempt: DoD dotnet items and #6/#7/#8 (maintainer-side python tooling, zero plugin/model/locale content).
+<!-- SECTION:FINAL_SUMMARY:END -->
