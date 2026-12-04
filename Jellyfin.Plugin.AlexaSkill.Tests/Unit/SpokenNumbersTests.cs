@@ -95,6 +95,25 @@ public class SpokenNumbersTests
     }
 
     [Fact]
+    public void QueryVariants_NoNumberWordsOrDigits_NoSeparatorOnlyVariants()
+    {
+        // Review finding 1: ToDigits' screen-miss early return still normalizes
+        // separators (hyphens and double spaces to single spaces), so "ac-dc" used
+        // to yield the separator-only variant "ac dc" and pay the full warm-pool
+        // probe for it (plus a false "(spoken number words)" database retry on a
+        // cold index) - a variant carrying nothing the original query did not. A
+        // query with neither a number word nor a digit run yields ZERO variants.
+        Assert.Empty(SpokenNumbers.QueryVariants("ac-dc", "fr-FR"));
+        Assert.Empty(SpokenNumbers.QueryVariants("ac-dc", "en-US"));
+        Assert.Empty(SpokenNumbers.QueryVariants("ac-dc", "it-IT"));
+        Assert.Empty(SpokenNumbers.QueryVariants("pink  floyd", "fr-FR"));
+        Assert.Empty(SpokenNumbers.QueryVariants("soul-coughing", "it-IT"));
+
+        // The number-word query still yields its variants (the positive pin).
+        Assert.Equal(new[] { "u 2", "u2" }, SpokenNumbers.QueryVariants("u due", "it-IT"));
+    }
+
+    [Fact]
     public void DigitSynonyms_SplitsSpellsAndBaresDigits()
     {
         // The bare digit first-class: the trainer DELIVERS "2" for a spoken "due"
@@ -163,26 +182,49 @@ public class SpokenNumbersTests
     }
 
     [Fact]
-    public void GenerateSynonyms_AppendsDigitFormsAfterThePhoneticOnes()
+    public void GenerateSynonyms_ArtistOptIn_AppendsDigitFormsAfterThePhoneticOnes()
     {
         // fr carries the French phonetic family capped at PerNameVariantCap; the
         // digit forms append AFTER it, outside the cap (the PartialNameSynonyms
         // rule: rare shapes must never crowd the phonetic family out): the trailing
-        // positions pin both membership and ordering.
-        List<string> fr = PhoneticSynonymGenerator.GenerateSynonyms("M83", "fr-FR");
+        // positions pin both membership and ordering. The artist opt-in carries
+        // them (review finding 2); the plain two-argument form must not.
+        List<string> fr = PhoneticSynonymGenerator.GenerateSynonyms("M83", "fr-FR", includeDigitSynonyms: true);
         Assert.Equal("M 83", fr[^3]);
         Assert.Equal("M quatre-vingt-trois", fr[^2]);
         Assert.Equal("83", fr[^1]);
+        Assert.DoesNotContain("83", PhoneticSynonymGenerator.GenerateSynonyms("M83", "fr-FR"), StringComparer.Ordinal);
     }
 
     [Fact]
     public void GenerateSynonyms_DigitFormsOnCapFreeLocales_AndScope()
     {
         // en-US has no phonetic generator: the digit forms ARE the whole family.
-        Assert.Equal(new[] { "U 2", "U two", "2" }, PhoneticSynonymGenerator.GenerateSynonyms("U2", "en-US"));
+        Assert.Equal(new[] { "U 2", "U two", "2" }, PhoneticSynonymGenerator.GenerateSynonyms("U2", "en-US", includeDigitSynonyms: true));
         // Out-of-scope locales keep their pre-port behavior exactly (here: no
-        // family at all before the port, none after).
+        // family at all before the port, none after) even WITH the artist opt-in:
+        // the fr/en/it scope gate stands ahead of the opt-in.
         Assert.Empty(PhoneticSynonymGenerator.GenerateSynonyms("U2", "de-DE"));
+        Assert.Empty(PhoneticSynonymGenerator.GenerateSynonyms("U2", "de-DE", includeDigitSynonyms: true));
+    }
+
+    [Fact]
+    public void GenerateSynonyms_DigitForms_ArtistSurfacesOnly()
+    {
+        // Review finding 2: the JF-923.4 approved scope is ARTIST number-word
+        // recognition. The two-argument generator is what every NON-artist
+        // consumer rides (the song leg through SongTitlePreparation, the
+        // album/series/audiobook/movie catalog legs, the non-artist dynamic
+        // arms), and none of them may widen into digit synonyms silently: a
+        // spoken bare number word resolving to an arbitrary digit-bearing title
+        // is an ungated confidently-wrong play.
+        Assert.Empty(PhoneticSynonymGenerator.GenerateSynonyms("U2", "en-US"));
+        Assert.DoesNotContain("182", PhoneticSynonymGenerator.GenerateSynonyms("Blink-182", "it-IT"), StringComparer.Ordinal);
+        Assert.DoesNotContain(
+            "2",
+            SongTitlePreparation.SongSynonyms("U2", "it-IT", phoneticSynonymsEnabled: true),
+            StringComparer.Ordinal);
+        Assert.Equal(new[] { "U 2", "U due", "2" }, PhoneticSynonymGenerator.GenerateSynonyms("U2", "it-IT", includeDigitSynonyms: true));
     }
 
     [Fact]
@@ -191,12 +233,13 @@ public class SpokenNumbersTests
         // AC #1: the digit synonyms ride the ONE catalog construction path, so the
         // 140-char slot truncation applies to every form, and the bare digit (what
         // the trainer DELIVERS for a spoken number word) survives on the entry.
+        // The artist leg's generator (the opt-in form) is what feeds this path.
         string longName = new string('x', 130) + "2";
         CatalogValue? entry = CatalogValueFactory.Create(
             CatalogType.Artist,
             Guid.NewGuid(),
             longName,
-            PhoneticSynonymGenerator.GenerateSynonyms(longName, "it-IT"));
+            PhoneticSynonymGenerator.GenerateSynonyms(longName, "it-IT", includeDigitSynonyms: true));
 
         Assert.NotNull(entry);
         Assert.NotNull(entry!.Name.Synonyms);

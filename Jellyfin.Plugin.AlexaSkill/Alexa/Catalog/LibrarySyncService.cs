@@ -1806,9 +1806,19 @@ public class LibrarySyncService
         // the user's choice into the locale's phonetic generator per leg. The
         // effective-size consequence is the CatalogManager pre-flight guard's
         // job, which reads these payloads' bytes.
-        Func<string, string, List<string>> synonymGenerator = catalogType == CatalogType.Song
-            ? (name, syncLocale) => SongTitlePreparation.SongSynonyms(name, syncLocale, user.CatalogSongSynonymsEnabled)
-            : PhoneticSynonymGenerator.GenerateSynonyms;
+        // Review finding 2 (JF-923.4c): the digit synonyms are ARTIST-facing
+        // only. The Song leg keeps its JF-951 policy with NO digit forms (a
+        // spoken bare number word resolving to a digit-bearing song title is an
+        // ungated confidently-wrong play), every other non-artist type keeps
+        // the plain raw generator, and the Artist leg opts in through the
+        // explicit overload - the seed merge below shares this delegate, so the
+        // artist seeds flow through the same artist surface.
+        Func<string, string, List<string>> synonymGenerator = catalogType switch
+        {
+            CatalogType.Song => (name, syncLocale) => SongTitlePreparation.SongSynonyms(name, syncLocale, user.CatalogSongSynonymsEnabled),
+            CatalogType.Artist => (name, syncLocale) => PhoneticSynonymGenerator.GenerateSynonyms(name, syncLocale, includeDigitSynonyms: true),
+            _ => PhoneticSynonymGenerator.GenerateSynonyms,
+        };
 
         CatalogPayload payload = CatalogPayload.FromItems(catalogType, itemTuples, synonymGenerator, locale);
 
