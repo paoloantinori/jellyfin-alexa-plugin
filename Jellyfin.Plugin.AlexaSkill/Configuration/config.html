@@ -224,9 +224,10 @@
 
                     <details>
                         <summary><span class="accordion-title">Device Library Bindings</span></summary>
-                            <div class="fieldDescription">Bind an Echo device to a default library (JF-327): requests from that device only see the bound library, intersected with each user's own library restrictions. A recognized voice profile outranks the room. The device id is the Alexa DeviceID (visible in the plugin log lines or the Jellyfin session).</div>
+                            <div class="fieldDescription">Bind an Echo device to a default library (JF-327): requests from that device only see the bound library, intersected with each user's own library restrictions. A recognized voice profile outranks the room. The device id is the Alexa DeviceID: pick it from the list below (say anything to the skill from that device first, then reload this page), or copy it from the plugin log lines or the Jellyfin session.</div>
                             <div id="deviceBindingsTable" style="margin-bottom:1em;"></div>
                             <button is="emby-button" type="button" class="raised button-submit block" id="addDeviceBindingBtn" style="display:inline-block;">Add binding</button>
+                            <div id="recentDevicesList" style="margin-top:1em;"></div>
                     </details>
 
                     <details>
@@ -600,6 +601,7 @@
 
                     // Mood overrides (JF-355) — render array of {Mood, Genres} as "mood: genres" lines
                     renderDeviceBindings(config.DeviceLibraryBindings || []);
+                    loadRecentDevices();
 
                     var moodTA = document.querySelector("#MoodGenreOverrides");
                     if (moodTA) {
@@ -773,6 +775,74 @@
                     });
                 }
             }
+
+            // JF-923.2: the Alexa devices seen since the server started (the plugin's
+            // recent-devices endpoint), each with a "Use in binding" button that fills
+            // the Device Library Bindings editor's device id field (the first binding
+            // row with an empty id, else a freshly added row; the page's Save persists
+            // it). Layout-critical styles are inline (JF-365).
+            function loadRecentDevices() {
+                var host = document.querySelector("#recentDevicesList");
+                if (!host) { return; }
+                ApiClient.ajax({
+                    type: "GET",
+                    url: ApiClient.getUrl("alexaskill/api/recent-devices")
+                }).then(function (res) {
+                    return res.json();
+                }).then(function (devices) {
+                    host.innerHTML = "";
+                    if (!devices || devices.length === 0) {
+                        host.textContent = "No Alexa device has talked to the skill since the server started.";
+                        host.style.cssText = "margin-top:1em;color:#aaa;font-size:0.9em;";
+                        return;
+                    }
+                    var title = document.createElement("div");
+                    title.textContent = "Devices seen since the server started (click to use in a binding):";
+                    title.style.cssText = "color:#aaa;font-size:0.9em;margin-bottom:0.3em;";
+                    host.appendChild(title);
+                    devices.forEach(function (d) {
+                        var row = document.createElement("div");
+                        row.style.cssText = "display:flex;align-items:center;gap:0.6em;margin-bottom:0.25em;font-size:0.9em;flex-wrap:wrap;";
+                        var idSpan = document.createElement("span");
+                        idSpan.textContent = d.deviceId.length > 34 ? d.deviceId.slice(0, 28) + "…" + d.deviceId.slice(-6) : d.deviceId;
+                        idSpan.title = d.deviceId;
+                        idSpan.style.cssText = "font-family:monospace;color:#ccc;";
+                        var info = document.createElement("span");
+                        var kind = d.hasDisplay ? "screen" : "speaker";
+                        info.textContent = kind + ", last: " + d.lastRequest + " " + fmtWhen(d.lastSeenUtc);
+                        info.style.cssText = "color:#aaa;";
+                        row.appendChild(idSpan);
+                        row.appendChild(info);
+                        var btn = document.createElement("button");
+                        btn.type = "button";
+                        btn.setAttribute("is", "emby-button");
+                        btn.className = "raised";
+                        btn.textContent = "Use in binding";
+                        btn.style.cssText = "padding:0.2em 0.6em;font-size:0.85em;flex:0 0 auto;";
+                        btn.addEventListener("click", function () {
+                            var table = document.querySelector("#deviceBindingsTable");
+                            if (!table) { return; }
+                            var target = null;
+                            document.querySelectorAll("#deviceBindingsTable > div").forEach(function (bRow) {
+                                if (!target && !bRow.querySelector(".device-binding-id").value.trim()) { target = bRow; }
+                            });
+                            if (!target) { target = deviceBindingRow(null); table.appendChild(target); }
+                            target.querySelector(".device-binding-id").value = d.deviceId;
+                            info.textContent += " (filled, click Save)";
+                            btn.remove();
+                        });
+                        row.appendChild(btn);
+                        host.appendChild(row);
+                    });
+                }).catch(function () {
+                    host.innerHTML = "";
+                    var err = document.createElement("div");
+                    err.textContent = "Could not load the device list (the endpoint needs admin rights).";
+                    err.style.cssText = "margin-top:1em;color:#a55;font-size:0.9em;";
+                    host.appendChild(err);
+                });
+            }
+
             function deviceBindingRow(binding) {
                 var row = document.createElement("div");
                 row.style.cssText = "display:flex;gap:0.5em;align-items:center;margin-bottom:0.5em;flex-wrap:wrap;";

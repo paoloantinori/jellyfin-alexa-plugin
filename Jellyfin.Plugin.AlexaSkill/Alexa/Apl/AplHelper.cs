@@ -23,6 +23,7 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Apl;
 internal static class AplHelper
 {
     private const string AplInterfaceKey = "Alexa.Presentation.APL";
+    private const string DisplayInterfaceKey = "Display";
     private const string BackstackExtensionUri = "aplext:backstack:10";
     private const string TimeoutShort = "SHORT";
 
@@ -1052,6 +1053,22 @@ internal static class AplHelper
     public static bool DeviceSupportsApl(Context? context)
     {
         return context?.System?.Device?.SupportedInterfaces?.ContainsKey(AplInterfaceKey) == true;
+    }
+
+    /// <summary>
+    /// Whether the device declared ANY screen surface: the Display interface or APL
+    /// (JF-923.2, the ONE screen predicate for the seen-device registry; the launch
+    /// gates' APL-only checks above stay separate by design). Fails closed on a null
+    /// or empty SupportedInterfaces map: a device that omits capability data counts
+    /// as a speaker in the registry, not a screen.
+    /// </summary>
+    /// <param name="device">The Alexa device whose SupportedInterfaces to inspect.</param>
+    /// <returns>True when Display or the APL interface is declared.</returns>
+    public static bool DeviceHasDisplayOrApl(Device? device)
+    {
+        return device?.SupportedInterfaces != null
+            && (device.SupportedInterfaces.ContainsKey(DisplayInterfaceKey)
+                || device.SupportedInterfaces.ContainsKey(AplInterfaceKey));
     }
 
     /// <summary>
