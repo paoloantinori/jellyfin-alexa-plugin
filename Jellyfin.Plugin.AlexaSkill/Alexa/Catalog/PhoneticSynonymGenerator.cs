@@ -41,7 +41,7 @@ public static class PhoneticSynonymGenerator
 
         string prefix = Util.LocalePrefix.Of(locale);
 
-        return prefix switch
+        List<string> results = prefix switch
         {
             "it" => ItalianPhoneticSynonyms.Generate(name),
             "de" => GermanPhoneticSynonyms.Generate(name),
@@ -52,6 +52,16 @@ public static class PhoneticSynonymGenerator
             "nl" => DutchPhoneticSynonyms.Generate(name),
             _ => new List<string>()
         };
+
+        // JF-923.4: names with digits ("U2", "M83", "Blink-182") are spoken as number
+        // words, and the production trainer DELIVERS the digit ("suona brani di due"
+        // arrives with slot value "2", lab run 20261204-180459-u2-numberword-cov-a1),
+        // so the catalog value carries the bare digit plus the split and spelled
+        // forms. They ride OUTSIDE the phonetic cap (same rule as PartialNameSynonyms:
+        // rare shapes must not crowd the family out) and only for fr/en/it, the
+        // fork's coverage; every other locale keeps its pre-port behavior.
+        AppendDistinct(results, Util.SpokenNumbers.DigitSynonyms(name, locale));
+        return results;
     }
 
     /// <summary>

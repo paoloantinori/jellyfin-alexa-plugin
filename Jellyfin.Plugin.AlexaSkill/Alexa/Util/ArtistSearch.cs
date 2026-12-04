@@ -763,6 +763,9 @@ internal static class ArtistSearch
     /// invariant; a pool from a different publish breaks it). Null (the
     /// default) keeps the internal fetch; the database branch never consumes a
     /// pool.</param>
+    /// <param name="spokenNumberRetry">JF-923.4 internal: true on the cold-retry
+    /// recursion with a digit variant, so the retry does not recompute variants (a
+    /// digit form carries no number words to convert). Not a caller axis.</param>
     /// <returns>The matched artist candidates (possibly several; judgment is the caller's).</returns>
     public static async Task<IReadOnlyList<BaseItem>> SearchAsync(
         string musician,
@@ -776,7 +779,8 @@ internal static class ArtistSearch
         SearchResponseMode mode = SearchResponseMode.Thorough,
         bool asrCompoundWordFixEnabled = false,
         bool parallelDbTiers = false,
-        IReadOnlyList<BaseItem>? preloadedPool = null)
+        IReadOnlyList<BaseItem>? preloadedPool = null,
+        bool spokenNumberRetry = false)
     {
         // JF-643: the ONE query-side romanization for the artist chain (both the
         // in-memory tiers and every database tier below search Latin library names;
@@ -798,6 +802,44 @@ internal static class ArtistSearch
         // pinned (TryEntityFallbackAsync) adds no extra hop. Pin degrades to live
         // reads (the pre-JF-448 behavior) when the implementation cannot pin.
         IArtistIndex? pinned = artistIndex.Pin();
+
+        // JF-923.4 spoken numbers: "u due" / "m ottanta tre" never contain the digits
+        // of "U2" / "M83". When the query carries number words (fr/en/it only), prefer
+        // the digit form that actually names an artist in the warm index ("u2" before
+        // "u 2"); the cold database path retries the variants at the end of the chain
+        // instead. Two guards the fork lacked (dossier section 3, the mandatory fix)
+        // live in SpokenNumbers.ResolveQuery: (1) an ORIGINAL query that already
+        // names an artist is left alone, and (2) a variant substitutes only on an
+        // exact folded name or whole-token match, never a bare substring, so the
+        // spoken "due" cannot turn into "2" and ride a substring hit on "U2" or
+        // "Sum 41" instead of the name the user said.
+        string spokenNumberOriginal = musician;
+        IReadOnlyList<string> spokenNumberVariants = spokenNumberRetry
+            ? Array.Empty<string>()
+            : SpokenNumbers.QueryVariants(musician, locale);
+        if (spokenNumberVariants.Count > 0 && pinned?.IsReady == true)
+        {
+            var probePool = preloadedPool ?? pinned.GetArtists(LibraryFilter.ResolveForUser(user, libraryManager, logger));
+            string? substituted = SpokenNumbers.ResolveQuery(
+                spokenNumberOriginal,
+                spokenNumberVariants,
+                probePool.Select(a => QueryNameFor(pinned, a)));
+            if (substituted != null)
+            {
+                logger.LogInformation(
+                    "ArtistSearch: spoken number words in '{Query}' resolved to '{Variant}'",
+                    musician, substituted);
+                musician = substituted;
+            }
+
+            // The guards close the warm lane entirely: whether the original already
+            // named an artist or no variant names one exactly/whole-token, the
+            // retry lane below never sees a variant from a warm index. A cold
+            // (not-ready or disabled) index keeps the variants: there is no pool
+            // to validate against up front, so the retry validates its RESULTS
+            // through the same MatchesArtistName guard instead.
+            spokenNumberVariants = Array.Empty<string>();
+        }
 
         var totalSw = Stopwatch.StartNew();
         var tierSw = Stopwatch.StartNew();
@@ -1109,6 +1151,45 @@ internal static class ArtistSearch
         logger.LogInformation(
             "ArtistSearch: total duration={TotalMs}ms tier_reached={Tier} results={Count} query='{Query}' source={Source} mode={Mode}",
             totalSw.ElapsedMilliseconds, tierReached, artists.Count, musician, searchSource, mode);
+
+        // Cold-index retry with the digit forms of the spoken query (JF-923.4). A
+        // warm index never reaches here (the entry guard empties the variants after
+        // resolving or rejecting them); the cold lane has no pool to validate the
+        // variant against up front, so it validates the RESULTS: a hit the variant
+        // does not NAME (exact folded name or whole-token) is a substring capture
+        // ("2" riding "U2"), the exact wrong-artist shape the mandatory fix exists
+        // to prevent, and it is dropped. The ordered variants still land the right
+        // artist: "u 2" is rejected for "U2" and the compact "u2" accepts it.
+        if (artists.Count == 0 && spokenNumberVariants.Count > 0)
+        {
+            foreach (string variant in spokenNumberVariants)
+            {
+                logger.LogInformation(
+                    "ArtistSearch: retrying '{Query}' as '{Variant}' (spoken number words)",
+                    spokenNumberOriginal, variant);
+                IReadOnlyList<BaseItem> retried = await SearchAsync(
+                    variant,
+                    user,
+                    libraryManager,
+                    artistIndex,
+                    logger,
+                    dbQuery,
+                    locale,
+                    cancellationToken,
+                    mode,
+                    asrCompoundWordFixEnabled,
+                    parallelDbTiers,
+                    preloadedPool,
+                    spokenNumberRetry: true).ConfigureAwait(false);
+                artists = retried
+                    .Where(a => SpokenNumbers.MatchesArtistName(variant, a.Name ?? string.Empty))
+                    .ToList();
+                if (artists.Count > 0)
+                {
+                    break;
+                }
+            }
+        }
 
         return artists;
     }
