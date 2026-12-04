@@ -657,7 +657,15 @@ public class DynamicEntityBuilder : IDisposable
             return budget > 0;
         }
 
-        var synonyms = PhoneticSynonymGenerator.GenerateSynonyms(preparedName, locale);
+        // Review finding 2 (JF-923.4c): the digit synonyms are ARTIST-facing only
+        // (the JF-923.4 approved scope). This one funnel serves every dynamic slot
+        // type, so the opt-in rides exactly the ARTIST catalogType; album, series,
+        // audiobook and movie values keep the plain phonetic family, and a spoken
+        // bare number word cannot resolve to an arbitrary digit-bearing title.
+        var synonyms = PhoneticSynonymGenerator.GenerateSynonyms(
+            preparedName,
+            locale,
+            includeDigitSynonyms: catalogType == CatalogType.Artist);
 
         // JF-646 review: cap the ja dynamic arm BEFORE the cost arithmetic (the
         // kana forms are ordered first, so Take keeps them).

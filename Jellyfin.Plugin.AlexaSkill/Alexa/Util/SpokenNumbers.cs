@@ -57,10 +57,18 @@ public static class SpokenNumbers
     private static readonly Lazy<Dictionary<string, int>> ReverseUnion = new(BuildReverseUnion);
 
     // The ToDigits screen: every token that appears in any number word (so "pink"
-    // and "floyd" reject a query before the windowed scan).
-    private static readonly HashSet<string> NumberWordScreen = new(
-        ReverseUnion.Value.Keys.SelectMany(key => key.Split(' ')),
-        StringComparer.Ordinal);
+    // and "floyd" reject a query before the windowed scan). Lazy alongside the
+    // union (review finding 3): the old static initializer forced ReverseUnion.Value
+    // at TYPE init, so touching ANY member (IsSupported or DigitSynonyms from an
+    // out-of-scope de-DE catalog sync) built the full three-language dictionary;
+    // now an out-of-scope touch pays nothing. The screen's factory derives from
+    // ReverseUnion.Value, so the screen cannot exist without the union - the
+    // union-before-screen ordering invariant stays structural, not a hidden
+    // side-effect write.
+    private static readonly Lazy<HashSet<string>> NumberWordScreenLazy = new(
+        () => new HashSet<string>(
+            ReverseUnion.Value.Keys.SelectMany(key => key.Split(' ')),
+            StringComparer.Ordinal));
 
     /// <summary>
     /// Whether a locale prefix has its own number words here (JF-923.4 scope: the
@@ -116,7 +124,7 @@ public static class SpokenNumbers
         // Screen first (the common query carries no number words at all): unless
         // some token is itself a number-word token, the windowed scan below can
         // never match, so the per-window joins and folds are skipped entirely.
-        if (!tokens.Any(t => NumberWordScreen.Contains(Fold(t))))
+        if (!ScreenHit(tokens))
         {
             return string.Join(' ', tokens);
         }
@@ -149,10 +157,23 @@ public static class SpokenNumbers
     }
 
     /// <summary>
+    /// Whether any token of <paramref name="tokens"/> is itself a number-word
+    /// token: the screen <see cref="ToDigits"/> uses to skip its windowed scan,
+    /// shared with <see cref="QueryVariants"/> so the variant gate and the
+    /// conversion screen cannot drift on what counts as a number word.
+    /// </summary>
+    /// <param name="tokens">The separator-split tokens.</param>
+    /// <returns>True when at least one token is a number-word token.</returns>
+    private static bool ScreenHit(string[] tokens)
+        => tokens.Any(t => NumberWordScreenLazy.Value.Contains(Fold(t)));
+
+    /// <summary>
     /// The search queries to try when a spoken query carries number words: the digit
     /// form ("u 2") and its compact form ("u2"), in that order, both different from the
-    /// original. Empty when the query has no number words, or the locale is outside
-    /// the JF-923.4 scope (fr/en/it).
+    /// original. Empty when the query carries neither a number word nor a digit run,
+    /// or the locale is outside the JF-923.4 scope (fr/en/it); a separator-only
+    /// shape (hyphens, double spaces) is never a variant on its own (review
+    /// finding 1).
     /// </summary>
     /// <param name="query">The spoken query.</param>
     /// <param name="locale">The request locale.</param>
@@ -166,6 +187,21 @@ public static class SpokenNumbers
         }
 
         string original = SpelledLetterPeriod.Replace(query.Trim(), "$1");
+
+        // Variants exist ONLY for a query that carries number words or digits
+        // already (review finding 1): ToDigits' screen-miss early return still
+        // normalizes separators (hyphens and double spaces to single spaces), so
+        // without this gate every hyphenated or double-spaced fr/en/it query
+        // ("ac-dc") would gain a separator-only variant, pay the full warm-pool
+        // probe for it, and (on a cold index) a false "(spoken number words)"
+        // database retry - for a variant carrying nothing the original query
+        // did not.
+        string[] originalTokens = Separators.Split(original);
+        if (!DigitRun.IsMatch(original) && !ScreenHit(originalTokens))
+        {
+            return Array.Empty<string>();
+        }
+
         string spaced = ToDigits(original);
         var variants = new List<string>();
         if (!string.Equals(spaced, original, StringComparison.OrdinalIgnoreCase))
@@ -200,6 +236,12 @@ public static class SpokenNumbers
     /// (<c>DynamicEntityBuilder.TryAddSlotValue</c>) and drops the last-appended
     /// first, so under budget pressure it may lose digit forms the catalog keeps:
     /// the catalog (rebuilt at each sync) is the authoritative digit surface.
+    /// SCOPE (review finding 2): ARTIST-facing consumers only - the catalog
+    /// sync's Artist leg and the dynamic ARTIST slot type, the JF-923.4 approved
+    /// scope. Song, album, series and audiobook surfaces get NO digit synonyms:
+    /// a spoken bare number word resolving to an arbitrary digit-bearing title
+    /// is an ungated confidently-wrong play, and widening to titles would need
+    /// the multi-value ER arbitration plus a maintainer decision first.
     /// </summary>
     /// <param name="name">The catalog name.</param>
     /// <param name="locale">The catalog locale.</param>

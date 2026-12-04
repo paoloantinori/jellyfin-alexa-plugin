@@ -102,9 +102,11 @@ internal static class SongTitlePreparation
     /// <summary>
     /// The user-controlled form (JF-951): disabled yields the values-only
     /// shipped behavior (empty); enabled delegates to the locale's phonetic
-    /// generator, producing exactly what
-    /// <see cref="PhoneticSynonymGenerator.GenerateSynonyms"/> produces, so no
-    /// second synonym implementation exists.
+    /// generator, producing exactly what the two-argument
+    /// <see cref="PhoneticSynonymGenerator.GenerateSynonyms(string, string)"/>
+    /// produces (the plain phonetic family, NO digit synonyms: review finding 2
+    /// keeps <see cref="Util.SpokenNumbers.DigitSynonyms"/> artist-facing only),
+    /// so no second synonym implementation exists.
     /// </summary>
     /// <param name="name">The stripped catalog value.</param>
     /// <param name="locale">The sync locale.</param>

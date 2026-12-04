@@ -25,13 +25,39 @@ public static class PhoneticSynonymGenerator
 
     /// <summary>
     /// Generates phonetic variant strings for a name, using the rules
-    /// appropriate for the given locale.
+    /// appropriate for the given locale. Digit synonyms
+    /// (<see cref="Util.SpokenNumbers.DigitSynonyms"/>) are NOT included: they are
+    /// artist-facing only and ride the explicit
+    /// <see cref="GenerateSynonyms(string, string, bool)"/> opt-in.
     /// </summary>
     /// <param name="name">The artist or album name to generate synonyms for.</param>
     /// <param name="locale">The Alexa request locale (e.g. "it-IT", "de-DE").</param>
     /// <returns>A list of phonetic variant strings, or empty if no transformation is needed.</returns>
 #pragma warning disable CA1002 // Collection return type is intentional for caller convenience
     public static List<string> GenerateSynonyms(string name, string locale)
+#pragma warning restore CA1002
+        => GenerateSynonyms(name, locale, includeDigitSynonyms: false);
+
+    /// <summary>
+    /// The digit-synonym opt-in form (review finding 2): the JF-923.4 approved
+    /// scope is ARTIST number-word recognition, so ONLY the artist surfaces pass
+    /// <c>true</c> (the catalog sync's Artist leg, which the artist seed merge
+    /// shares, and the dynamic entities' ARTIST slot type). Every other consumer
+    /// keeps the two-argument form and gets NO digit synonyms: a spoken bare
+    /// number word resolving to an arbitrary digit-bearing song/album/series/
+    /// audiobook title is an ungated confidently-wrong play, the exact failure
+    /// class the JF-923.4 substitution guard exists to prevent, and widening the
+    /// digit forms to titles would need the multi-value ER arbitration plus a
+    /// maintainer decision first.
+    /// </summary>
+    /// <param name="name">The artist or album name to generate synonyms for.</param>
+    /// <param name="locale">The Alexa request locale (e.g. "it-IT", "de-DE").</param>
+    /// <param name="includeDigitSynonyms">Whether to append
+    /// <see cref="Util.SpokenNumbers.DigitSynonyms"/> after the phonetic family;
+    /// artist surfaces only.</param>
+    /// <returns>A list of phonetic variant strings, or empty if no transformation is needed.</returns>
+#pragma warning disable CA1002 // Collection return type is intentional for caller convenience
+    public static List<string> GenerateSynonyms(string name, string locale, bool includeDigitSynonyms)
 #pragma warning restore CA1002
     {
         if (string.IsNullOrWhiteSpace(locale))
@@ -60,7 +86,12 @@ public static class PhoneticSynonymGenerator
         // forms. They ride OUTSIDE the phonetic cap (same rule as PartialNameSynonyms:
         // rare shapes must not crowd the family out) and only for fr/en/it, the
         // fork's coverage; every other locale keeps its pre-port behavior.
-        AppendDistinct(results, Util.SpokenNumbers.DigitSynonyms(name, locale));
+        // Review finding 2: the append is the artist-only opt-in, never the default.
+        if (includeDigitSynonyms)
+        {
+            AppendDistinct(results, Util.SpokenNumbers.DigitSynonyms(name, locale));
+        }
+
         return results;
     }
 
