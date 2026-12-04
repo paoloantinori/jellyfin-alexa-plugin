@@ -1,0 +1,48 @@
+---
+id: DRAFT-4
+title: >-
+  Chromecast cast-target arm (follow-on after tier A): spike first, URL-based
+  receiver, dependency decision explicit
+status: Draft
+assignee: []
+created_date: '2026-12-04 17:36'
+labels: []
+dependencies: []
+references:
+  - claudedocs/research_cast-platforms_2026-12-04.md
+  - claudedocs/assessment_fork-jf43_2026-12-04.md
+parent_task_id: '923'
+priority: low
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Parent: JF-923 charter v2. DRAFT: this is a follow-on AFTER cast tier A (JF-923.5) ships and is device-proven; nothing here blocks or extends tier A.
+
+Maintainer preference, 2026-12-04 (verbatim intent): "per il supporto degli altri device, forse mi interessano di piu' chromecast e airplay che altro". Research basis (claudedocs/research_cast-platforms_2026-12-04.md): Chromecast = CASTV2 over TLS :8009, protobuf envelope + JSON payload, mDNS discovery; the Default Media Receiver plays plain HTTP URLs (precedents: pychromecast, OwnTone, VLC); receiver-side queues are documented. Architecturally the CLOSEST arm to the Sonos cast: hand the speaker an HTTP stream URL, it plays; no byte streaming by the sender.
+
+Open questions a spike must answer before any commitment:
+1. Protocol client options in .NET with a dated source each: hand-rolled CASTV2 protobuf+mDNS (zero-dep feasibility; protobuf wire format by hand), vs an existing library (name, license, maintenance state, transitive deps). The zero-new-NuGet value is a project norm; relaxing it for an isolated module is a MAINTAINER decision to surface with a concrete recommendation, not to assume.
+2. Queue semantics on the receiver: can the Default Media Receiver (or a custom receiver app, which needs a Google Cast SDK developer registration, 5 USD one-off per public sources, verify) hold a queue of our stream URLs and give next/previous natively, or does the controller drive transitions (the exact limitation the Sonos queue avoids)?
+3. Voice control shape: on a Chromecast-with-Alexa? that combination barely exists; realistically the user casts from an Echo request and transport goes through our skill or the TV remote: define which commands must work before calling it usable.
+4. Latency and error budget: mDNS discovery + CONNECT + LOAD versus the Alexa response window.
+
+AIRPLAY is deliberately NOT this task: per the research it is the hardest arm (AirPlay 2 requires MFi authentication and the sender STREAMS AUDIO BYTES, so our plugin would become an audio proxy/transcoder; L/XL estimate; a single .NET precedent, single-source). Reopen only if the maintainer accepts that architecture cost explicitly.
+
+Scope guard: this task produces a SPIKE REPORT first (answers + recommendation + go/no-go inputs); implementation is a separate task gated on the maintainer reading the spike.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 dotnet build passes with 0 errors
+- [ ] #2 dotnet test passes
+- [ ] #3 No new compiler warnings introduced
+- [ ] #4 Session attributes use proper DTOs not raw ValueTuples for serialization
+- [ ] #5 HttpClient instances are not shared across calls that modify BaseAddress
+- [ ] #6 NLU test fixtures updated if interaction model changed
+- [ ] #7 E2E test added for new intent or handler logic
+- [ ] #8 Locale response strings added to all 17 locales
+- [ ] #9 /simplify passed (no blocking cleanups remaining)
+- [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
+<!-- DOD:END -->
