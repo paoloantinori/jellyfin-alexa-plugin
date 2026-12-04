@@ -40,27 +40,31 @@ public class SpokenNumbersTests
     }
 
     [Theory]
-    [InlineData("u deux", "fr-FR", "u 2")]
-    [InlineData("U Deux", "fr-FR", "U 2")]
-    [InlineData("m quatre vingt trois", "fr-FR", "m 83")]
-    [InlineData("m quatre-vingt-trois", "fr-FR", "m 83")]
-    [InlineData("blink cent quatre vingt deux", "fr-FR", "blink 182")]
-    [InlineData("maroon cinq", "fr-FR", "maroon 5")]
-    [InlineData("u two", "en-US", "u 2")]
-    [InlineData("m eighty three", "en-GB", "m 83")]
-    [InlineData("sum forty-one", "en-US", "sum 41")]
-    [InlineData("u due", "it-IT", "u 2")]
-    [InlineData("m ottantatré", "it-IT", "m 83")]
-    [InlineData("m ottanta tre", "it-IT", "m 83")]
-    [InlineData("pink floyd", "fr-FR", "pink floyd")]
-    [InlineData("the beatles", "en-US", "the beatles")]
-    // The French ASR mixes English number words in ("u. two" for U2, fork device log).
-    [InlineData("u two", "fr-FR", "u 2")]
-    [InlineData("m eighty three", "fr-FR", "m 83")]
-    [InlineData("u deux", "en-US", "u 2")]
-    public void ToDigits_ReplacesNumberWords(string spoken, string locale, string expected)
+    // French words.
+    [InlineData("u deux", "u 2")]
+    [InlineData("U Deux", "U 2")]
+    [InlineData("m quatre vingt trois", "m 83")]
+    [InlineData("m quatre-vingt-trois", "m 83")]
+    [InlineData("blink cent quatre vingt deux", "blink 182")]
+    [InlineData("maroon cinq", "maroon 5")]
+    // English words.
+    [InlineData("u two", "u 2")]
+    [InlineData("m eighty three", "m 83")]
+    [InlineData("sum forty-one", "sum 41")]
+    // Italian words.
+    [InlineData("u due", "u 2")]
+    [InlineData("m ottantatré", "m 83")]
+    [InlineData("m ottanta tre", "m 83")]
+    // No number words at all.
+    [InlineData("pink floyd", "pink floyd")]
+    [InlineData("the beatles", "the beatles")]
+    // The locale-free signature IS the mixed-language pin: the French ASR wrote
+    // U2 as "u. two" (fork device log), an English number word inside a French
+    // request, so ToDigits reads the UNION of all three languages and every
+    // language's rows above convert with no locale involved at all.
+    public void ToDigits_ReplacesNumberWords(string spoken, string expected)
     {
-        Assert.Equal(expected, SpokenNumbers.ToDigits(spoken, LocalePrefix.Of(locale)));
+        Assert.Equal(expected, SpokenNumbers.ToDigits(spoken));
     }
 
     [Fact]

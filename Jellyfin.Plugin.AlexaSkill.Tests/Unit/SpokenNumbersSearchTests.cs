@@ -191,9 +191,6 @@ public class SpokenNumbersSearchTests
     // through the same MatchesArtistName guard.
     // ---------------------------------------------------------------
 
-    private static IArtistIndex DisabledArtistIndex()
-        => Mock.Of<IArtistIndex>(i => i.IsReady == false && i.IsDisabled == true);
-
     [Fact]
     public async Task SearchAsync_ColdIndexDigitSubstringHitFromDatabase_Dropped()
     {
@@ -205,7 +202,7 @@ public class SpokenNumbersSearchTests
             "due",
             user: null,
             libraryManager: Mock.Of<ILibraryManager>(),
-            artistIndex: DisabledArtistIndex(),
+            artistIndex: TestHelpers.DisabledArtistIndex(),
             logger: Logger,
             dbQuery: DigitSubstringDbQuery,
             locale: "it-IT",
@@ -225,7 +222,7 @@ public class SpokenNumbersSearchTests
             "u due",
             user: null,
             libraryManager: Mock.Of<ILibraryManager>(),
-            artistIndex: DisabledArtistIndex(),
+            artistIndex: TestHelpers.DisabledArtistIndex(),
             logger: Logger,
             dbQuery: DigitSubstringDbQuery,
             locale: "it-IT",
