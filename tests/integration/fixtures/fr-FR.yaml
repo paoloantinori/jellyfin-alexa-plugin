@@ -607,3 +607,82 @@ tests:
   - utterance: "lis les paroles"
     expected_intent: ShowLyricsIntent
     expected_slots: {}
+
+  # -------------------------------------------------------------------------
+  # JF-923.3: Tergin87's natural-wording rows (shuffle/repeat/queue/
+  # MediaInfo phrasing from a real French user's device-tested usage).
+  # All rows RED-UNTIL-DEPLOY (the JF-766 convention): the rebuilt model
+  # goes live only at the orchestrator's deploy + nlu-verify pass.
+  # -------------------------------------------------------------------------
+  - utterance: "mets le mode aléatoire"
+    expected_intent: ShuffleAllOnIntent
+    expected_slots: {}
+
+  - utterance: "d'activer la lecture aléatoire"
+    expected_intent: ShuffleAllOnIntent
+    expected_slots: {}
+
+  - utterance: "remets la lecture dans l'ordre"
+    expected_intent: ShuffleAllOffIntent
+    expected_slots: {}
+
+  - utterance: "d'arrêter la lecture aléatoire"
+    expected_intent: ShuffleAllOffIntent
+    expected_slots: {}
+
+  # Device-observed gap: no repeat-off phrasing was reachable by voice
+  # before these rows.
+  - utterance: "arrête la répétition"
+    expected_intent: LoopAllOffIntent
+    expected_slots: {}
+
+  - utterance: "d'arrêter la répétition"
+    expected_intent: LoopAllOffIntent
+    expected_slots: {}
+
+  - utterance: "c'est quoi cette chanson"
+    expected_intent: MediaInfoIntent
+    expected_slots: {}
+
+  # Close to InProgressMediaListIntent's 'qu'est-ce que j'écoute' row: the
+  # fork places this shape on MediaInfoIntent; if the live suite flips it,
+  # that competition is signal, not fixture noise.
+  - utterance: "qu'est-ce qu'on écoute"
+    expected_intent: MediaInfoIntent
+    expected_slots: {}
+
+  - utterance: "ajoute bohemian rhapsody à la suite"
+    expected_intent: AddToQueueIntent
+    expected_slots:
+      song: {}
+
+  - utterance: "d'ajouter bohemian rhapsody à la file d'attente"
+    expected_intent: AddToQueueIntent
+    expected_slots:
+      song: {}
+
+  - utterance: "enchaîne avec bohemian rhapsody"
+    expected_intent: PlayNextIntent
+    expected_slots:
+      song: {}
+
+  - utterance: "joue bohemian rhapsody juste après"
+    expected_intent: PlayNextIntent
+    expected_slots:
+      song: {}
+
+  - utterance: "de mettre bohemian rhapsody ensuite"
+    expected_intent: PlayNextIntent
+    expected_slots:
+      song: {}
+
+  # Device-observed gap: 'répète le titre' landed on BrowseLibraryIntent
+  # before this row existed. Either repeat-one intent is accepted
+  # (dual-accept; see the LoopSongOnIntent comment in the fr-FR template).
+  - utterance: "répète le titre"
+    expected_intent: LoopSongOnIntent|RepeatSingleOnIntent
+    expected_slots: {}
+
+  - utterance: "de répéter ce titre"
+    expected_intent: LoopSongOnIntent
+    expected_slots: {}
