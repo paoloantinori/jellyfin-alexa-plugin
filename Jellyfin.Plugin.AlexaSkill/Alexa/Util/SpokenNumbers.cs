@@ -1,0 +1,489 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace Jellyfin.Plugin.AlexaSkill.Alexa.Util;
+
+/// <summary>
+/// Numbers inside names, as Alexa hears and writes them (JF-923.4, ported from
+/// Tergin87/jellyfin-alexa-plugin@5ea6d467). An artist written "U2" or "M83" is spoken
+/// "u due" / "m ottantatré" (it), "u two" / "m eighty three" (en), "u deux" / "m
+/// quatre-vingt-trois" (fr), and Alexa's transcription keeps the words, so neither the
+/// catalog match nor the library search sees the digits. Two directions:
+/// <see cref="DigitSynonyms"/> spells a name's digits out for the catalog and dynamic
+/// entity synonyms, <see cref="QueryVariants"/> turns a spoken query's number words
+/// back into digits for the search. Scope is fr/en/it (the fork's coverage): every
+/// other locale keeps its pre-port behavior, and the catalogs carry the digit forms
+/// because the production trainer DELIVERS the digit (lab run
+/// 20261204-180459-u2-numberword-cov-a1: "suona brani di due" arrives with slot value
+/// "2"), so the synonym list must contain the bare digit for ER to resolve it.
+/// </summary>
+/// <remarks>
+/// Numbers 0 to 999 in French, English and Italian; matching is accent-, case- and
+/// hyphen-insensitive ("quatre-vingt-trois", "quatre vingt trois" and "Quatre Vingt
+/// Trois" all read 83).
+/// </remarks>
+public static class SpokenNumbers
+{
+    private const int MaxNumber = 999;
+    private const int MaxWindow = 5;
+
+    private static readonly string[] FrUnits = { "zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf" };
+    private static readonly string[] EnUnits = { "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen" };
+    private static readonly string[] EnTens = { string.Empty, string.Empty, "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety" };
+    private static readonly string[] ItUnits = { "zero", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci", "undici", "dodici", "tredici", "quattordici", "quindici", "sedici", "diciassette", "diciotto", "diciannove" };
+    private static readonly string[] ItTens = { string.Empty, string.Empty, "venti", "trenta", "quaranta", "cinquanta", "sessanta", "settanta", "ottanta", "novanta" };
+
+    private static readonly Regex DigitRun = new("\\d+", RegexOptions.CultureInvariant);
+    private static readonly Regex LetterDigitBoundary = new("(?<=\\p{L})(?=\\d)|(?<=\\d)(?=\\p{L})", RegexOptions.CultureInvariant);
+    private static readonly Regex Separators = new("[\\s\\-]+", RegexOptions.CultureInvariant);
+    private static readonly Regex NameTokens = new("[^\\p{L}\\p{N}]+", RegexOptions.CultureInvariant);
+
+    // Alexa writes a spelled letter with a period ("m. ottanta tre", fork device log
+    // for M83): the period is not part of any library name.
+    private static readonly Regex SpelledLetterPeriod = new("\\b(\\p{L}{1,2})\\.(?=\\s|$)", RegexOptions.CultureInvariant);
+
+    // Join a lone letter or word to an adjacent number ("u 2" -> "u2", "m 83" ->
+    // "m83"), the way band names are written; "maroon 5" stays as both forms are tried.
+    private static readonly Regex LetterDigitJoin = new("(?<=^|\\s)(\\p{L}{1,2})\\s+(\\d+)(?=\\s|$)|(?<=^|\\s)(\\d+)\\s+(\\p{L}{1,2})(?=\\s|$)", RegexOptions.CultureInvariant);
+
+    private static readonly Dictionary<string, Dictionary<string, int>> ReverseByLanguage = new(StringComparer.Ordinal);
+    private static readonly HashSet<string> NumberWordScreen = new(StringComparer.Ordinal);
+    private static readonly object ReverseLock = new();
+
+    /// <summary>
+    /// Whether a locale prefix has its own number words here (JF-923.4 scope: the
+    /// fork's fr/en/it coverage; every other locale keeps its pre-port behavior).
+    /// </summary>
+    /// <param name="language">The two-letter language code.</param>
+    /// <returns>True for fr, en and it.</returns>
+    public static bool IsSupported(string? language) => language is "fr" or "en" or "it";
+
+    /// <summary>
+    /// Spells a number in a language (0 to 999).
+    /// </summary>
+    /// <param name="n">The number.</param>
+    /// <param name="language">The two-letter language code (fr, en, it; anything else spells English).</param>
+    /// <returns>The words, hyphenated as the language writes them.</returns>
+    public static string Spell(int n, string? language)
+    {
+        if (n < 0 || n > MaxNumber)
+        {
+            return n.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return language switch
+        {
+            "fr" => SpellFrench(n),
+            "it" => SpellItalian(n),
+            _ => SpellEnglish(n),
+        };
+    }
+
+    /// <summary>
+    /// Replaces the number words of a spoken query by digits: "u due" gives "u 2",
+    /// "m ottanta tre" gives "m 83". Unchanged text comes back as is.
+    /// </summary>
+    /// <param name="text">The spoken text.</param>
+    /// <param name="language">The two-letter language code.</param>
+    /// <returns>The text with digits.</returns>
+    public static string ToDigits(string? text, string? language)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return text ?? string.Empty;
+        }
+
+        // Every supported language at once: the French ASR wrote U2 as "u. two"
+        // (fork device log), an English number word inside a French request. No
+        // number word means different values in two of the three languages, so the
+        // union is safe. The language only chooses the spelled form (Spell).
+        Dictionary<string, int> reverse = ReverseFor("*");
+        string[] tokens = Separators.Split(text.Trim());
+
+        // Screen first (the common query carries no number words at all): unless
+        // some token is itself a number-word token, the windowed scan below can
+        // never match, so the per-window joins and folds are skipped entirely.
+        if (!tokens.Any(t => NumberWordScreen.Contains(Fold(t))))
+        {
+            return string.Join(' ', tokens);
+        }
+
+        var output = new List<string>(tokens.Length);
+        int i = 0;
+        while (i < tokens.Length)
+        {
+            bool matched = false;
+            for (int window = Math.Min(MaxWindow, tokens.Length - i); window >= 1; window--)
+            {
+                string key = Fold(string.Join(' ', tokens, i, window));
+                if (reverse.TryGetValue(key, out int value))
+                {
+                    output.Add(value.ToString(CultureInfo.InvariantCulture));
+                    i += window;
+                    matched = true;
+                    break;
+                }
+            }
+
+            if (!matched)
+            {
+                output.Add(tokens[i]);
+                i++;
+            }
+        }
+
+        return string.Join(' ', output);
+    }
+
+    /// <summary>
+    /// The search queries to try when a spoken query carries number words: the digit
+    /// form ("u 2") and its compact form ("u2"), in that order, both different from the
+    /// original. Empty when the query has no number words, or the locale is outside
+    /// the JF-923.4 scope (fr/en/it).
+    /// </summary>
+    /// <param name="query">The spoken query.</param>
+    /// <param name="locale">The request locale.</param>
+    /// <returns>The variants.</returns>
+    public static IReadOnlyList<string> QueryVariants(string? query, string? locale)
+    {
+        string language = LocalePrefix.Of(locale ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(query) || !IsSupported(language))
+        {
+            return Array.Empty<string>();
+        }
+
+        string original = SpelledLetterPeriod.Replace(query.Trim(), "$1");
+        string spaced = ToDigits(original, language);
+        var variants = new List<string>();
+        if (!string.Equals(spaced, original, StringComparison.OrdinalIgnoreCase))
+        {
+            variants.Add(spaced);
+        }
+
+        // Alexa also writes "m 83" with the digits already there: the compact "m83" is
+        // how such names are spelled in a library, so it is a variant on its own.
+        string compact = Compact(spaced);
+        if (!string.Equals(compact, spaced, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(compact, original, StringComparison.OrdinalIgnoreCase))
+        {
+            variants.Add(compact);
+        }
+
+        return variants;
+    }
+
+    /// <summary>
+    /// The synonyms a name with digits needs so Alexa recognises it spoken: the bare
+    /// digit ("2" on "U2", what the production trainer DELIVERS for a spoken number
+    /// word, per lab run 20261204-180459-u2-numberword-cov-a1), the letter/digit split
+    /// ("U 2", "M 83") and the digits spelled out in the locale's language ("U due",
+    /// "M ottantatré"). Empty for names without digits and for locales outside the
+    /// JF-923.4 scope (fr/en/it; every other locale keeps its pre-port behavior).
+    /// The result rides OUTSIDE the phonetic per-name variant cap
+    /// (<c>PhoneticSynonymGenerator.PerNameVariantCap</c>)
+    /// (the JF-684 PartialNameSynonyms rule: rare shapes must not crowd out the
+    /// phonetic family) and is truncated downstream by CatalogValueFactory. The
+    /// DYNAMIC-entity path is a bounded budget that counts synonyms
+    /// (<c>DynamicEntityBuilder.TryAddSlotValue</c>) and drops the last-appended
+    /// first, so under budget pressure it may lose digit forms the catalog keeps:
+    /// the catalog (rebuilt at each sync) is the authoritative digit surface.
+    /// </summary>
+    /// <param name="name">The catalog name.</param>
+    /// <param name="locale">The catalog locale.</param>
+    /// <returns>The synonyms, distinct and different from the name.</returns>
+    public static IReadOnlyList<string> DigitSynonyms(string? name, string? locale)
+    {
+        string language = LocalePrefix.Of(locale ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(name) || !DigitRun.IsMatch(name) || !IsSupported(language))
+        {
+            return Array.Empty<string>();
+        }
+
+        string spaced = Separators.Replace(LetterDigitBoundary.Replace(name, " "), " ").Trim();
+        string spelled = DigitRun.Replace(spaced, m => int.TryParse(m.Value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n <= MaxNumber ? Spell(n, language) : m.Value);
+
+        var results = new List<string>();
+        foreach (string candidate in new[] { spaced, spelled })
+        {
+            if (!string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase)
+                && !results.Contains(candidate, StringComparer.OrdinalIgnoreCase))
+            {
+                results.Add(candidate);
+            }
+        }
+
+        // The bare digits themselves: ER receives "2" for a spoken "due" (verified
+        // live), so the digit run of the name must be a synonym on its own, not only
+        // embedded in the split and spelled forms. A name that IS the digit ("1989",
+        // "25") adds nothing here: the value itself is already what ER receives.
+        foreach (Match digit in DigitRun.Matches(spaced))
+        {
+            if (!string.Equals(digit.Value, name, StringComparison.OrdinalIgnoreCase)
+                && !results.Contains(digit.Value, StringComparer.OrdinalIgnoreCase))
+            {
+                results.Add(digit.Value);
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// The JF-923.4 substitution guard (the fork's mandatory fix, dossier section 3):
+    /// whether a query variant NAMES an artist, by exact folded-name equality or by
+    /// whole-token containment. The fork's original probe accepted any SUBSTRING hit,
+    /// so a single number word ("due" to "2") matched "U2" or "Sum 41" inside the
+    /// name and the search continued with the digit instead of the spoken name.
+    /// "2" is not a whole token of "U2" (one token, "u2") nor of "Sum 41" (41), so
+    /// neither artist can capture a bare spoken number word here.
+    /// </summary>
+    /// <param name="query">The query or variant to test.</param>
+    /// <param name="artistName">The candidate artist name.</param>
+    /// <returns>True on exact match or whole-token containment.</returns>
+    public static bool MatchesArtistName(string? query, string? artistName)
+    {
+        if (string.IsNullOrWhiteSpace(query) || string.IsNullOrWhiteSpace(artistName))
+        {
+            return false;
+        }
+
+        string foldedQuery = Fold(query);
+        string foldedName = Fold(artistName);
+        return NamesFolded(foldedQuery, TokenSet(foldedQuery), foldedName, TokenSet(foldedName));
+    }
+
+    /// <summary>
+    /// The one fold-and-tokenize pass <see cref="ResolveQuery"/> builds per artist
+    /// name; shared with <see cref="MatchesArtistName"/> so the single-name and
+    /// pool probes cannot drift on what "names" means.
+    /// </summary>
+    private static bool NamesFolded(string foldedQuery, HashSet<string> queryTokens, string foldedName, HashSet<string> nameTokens)
+        => string.Equals(foldedQuery, foldedName, StringComparison.Ordinal)
+            || (!IsBareSingleDigit(queryTokens)
+                && nameTokens.Count > 0
+                && queryTokens.Count > 0
+                && queryTokens.IsSubsetOf(nameTokens));
+
+    /// <summary>
+    /// A query that is nothing but ONE digit ("2"): the most promiscuous shape there
+    /// is (it whole-token-matches every digit-led name, "2 Chainz"), so it never
+    /// captures an artist by token containment; exact-name equality still applies.
+    /// A spoken "due chainz" arrives as the two-token variant "2 chainz" and matches
+    /// normally.
+    /// </summary>
+    private static bool IsBareSingleDigit(HashSet<string> queryTokens)
+        => queryTokens.Count == 1 && queryTokens.First().Length == 1 && char.IsDigit(queryTokens.First()[0]);
+
+    /// <summary>
+    /// The warm-index probe behind the SearchAsync substitution: the first variant
+    /// that NAMES an artist in the pool, or null. Null also covers an original query
+    /// that already names an artist (the substitution must not run) and the
+    /// no-variant-names-anything case; downstream both mean "search the original,
+    /// drop the variants", so one return value serves both. One materializing pass:
+    /// each artist name is folded and tokenized exactly once, then the original and
+    /// every variant are tested against it, so a 10k-artist pool costs one walk
+    /// however many variants the query carries.
+    /// </summary>
+    /// <param name="original">The spoken query as received.</param>
+    /// <param name="variants">The digit variants (<see cref="QueryVariants"/>).</param>
+    /// <param name="artistNames">The warm index's artist names (QueryNameFor keys).</param>
+    /// <returns>The variant to substitute, or null to keep the original.</returns>
+    public static string? ResolveQuery(string original, IReadOnlyList<string> variants, IEnumerable<string> artistNames)
+    {
+        var nameKeys = new List<(string Folded, HashSet<string> Tokens)>();
+        foreach (string name in artistNames)
+        {
+            string folded = Fold(name);
+            nameKeys.Add((folded, TokenSet(folded)));
+        }
+
+        string foldedOriginal = Fold(original);
+        if (nameKeys.Any(k => NamesFolded(foldedOriginal, TokenSet(foldedOriginal), k.Folded, k.Tokens)))
+        {
+            return null;
+        }
+
+        foreach (string variant in variants)
+        {
+            string foldedVariant = Fold(variant);
+            if (nameKeys.Any(k => NamesFolded(foldedVariant, TokenSet(foldedVariant), k.Folded, k.Tokens)))
+            {
+                return variant;
+            }
+        }
+
+        return null;
+    }
+
+    private static HashSet<string> TokenSet(string folded)
+        => new(NameTokens.Split(folded).Where(t => t.Length > 0), StringComparer.Ordinal);
+
+    private static string Compact(string spaced)
+        => LetterDigitJoin.Replace(spaced, m => m.Value.Replace(" ", string.Empty, StringComparison.Ordinal));
+
+    private static Dictionary<string, int> ReverseFor(string language)
+    {
+        lock (ReverseLock)
+        {
+            if (ReverseByLanguage.TryGetValue(language, out Dictionary<string, int>? cached))
+            {
+                return cached;
+            }
+
+            var reverse = new Dictionary<string, int>(StringComparer.Ordinal);
+            if (language == "*")
+            {
+                foreach (string each in new[] { "fr", "en", "it" })
+                {
+                    foreach (KeyValuePair<string, int> pair in ReverseFor(each))
+                    {
+                        reverse.TryAdd(pair.Key, pair.Value);
+                    }
+                }
+
+                // The ToDigits screen: every token that appears in any number word
+                // (so "pink" and "floyd" reject a query before the windowed scan).
+                foreach (string key in reverse.Keys)
+                {
+                    foreach (string token in key.Split(' '))
+                    {
+                        NumberWordScreen.Add(token);
+                    }
+                }
+
+                ReverseByLanguage[language] = reverse;
+                return reverse;
+            }
+
+            for (int n = 0; n <= MaxNumber; n++)
+            {
+                reverse.TryAdd(Fold(Spell(n, language)), n);
+            }
+
+            if (language == "it")
+            {
+                // Spoken Italian often separates tens and units ("ottanta tre").
+                for (int n = 21; n <= 99; n++)
+                {
+                    if (n % 10 != 0)
+                    {
+                        reverse.TryAdd(Fold(ItTens[n / 10] + " " + ItUnits[n % 10]), n);
+                    }
+                }
+            }
+
+            if (language == "fr")
+            {
+                // "quatre vingts" / "deux cents" with the plural the ASR sometimes writes.
+                reverse.TryAdd("quatre vingts", 80);
+                for (int h = 2; h <= 9; h++)
+                {
+                    reverse.TryAdd(Fold(FrUnits[h] + " cents"), h * 100);
+                }
+            }
+
+            ReverseByLanguage[language] = reverse;
+            return reverse;
+        }
+    }
+
+    private static string Fold(string text)
+        // The ONE plugin fold (JF-620, KeywordMatcher.FoldDiacritics) under the
+        // lowercase + separator collapse the number-word keys are built with.
+        => KeywordMatcher.FoldDiacritics(Separators.Replace(text, " ").Trim().ToLowerInvariant());
+
+    private static string SpellEnglish(int n)
+    {
+        if (n < 20)
+        {
+            return EnUnits[n];
+        }
+
+        if (n < 100)
+        {
+            return n % 10 == 0 ? EnTens[n / 10] : EnTens[n / 10] + "-" + EnUnits[n % 10];
+        }
+
+        string hundreds = EnUnits[n / 100] + " hundred";
+        return n % 100 == 0 ? hundreds : hundreds + " " + SpellEnglish(n % 100);
+    }
+
+    private static string SpellFrench(int n)
+    {
+        if (n < 20)
+        {
+            return FrUnits[n];
+        }
+
+        if (n < 100)
+        {
+            int tens = n / 10;
+            int units = n % 10;
+            switch (tens)
+            {
+                case 7:
+                case 9:
+                {
+                    // 70-79 and 90-99 ride on 60 and 80 plus 10-19.
+                    string baseWord = tens == 7 ? "soixante" : "quatre-vingt";
+                    int rest = n - (tens == 7 ? 60 : 80);
+                    return n == 71 ? "soixante et onze" : baseWord + "-" + FrUnits[rest];
+                }
+
+                case 8:
+                    return units == 0 ? "quatre-vingts" : "quatre-vingt-" + FrUnits[units];
+                default:
+                {
+                    string tensWord = tens switch { 2 => "vingt", 3 => "trente", 4 => "quarante", 5 => "cinquante", _ => "soixante" };
+                    return units == 0 ? tensWord : units == 1 ? tensWord + " et un" : tensWord + "-" + FrUnits[units];
+                }
+            }
+        }
+
+        int h = n / 100;
+        string hundreds = h == 1 ? "cent" : FrUnits[h] + " cent";
+        if (n % 100 == 0)
+        {
+            return h == 1 ? "cent" : hundreds + "s";
+        }
+
+        return hundreds + " " + SpellFrench(n % 100);
+    }
+
+    private static string SpellItalian(int n)
+    {
+        if (n < 20)
+        {
+            return ItUnits[n];
+        }
+
+        if (n < 100)
+        {
+            int tens = n / 10;
+            int units = n % 10;
+            string tensWord = ItTens[tens];
+            if (units == 0)
+            {
+                return tensWord;
+            }
+
+            // The tens word drops its final vowel before uno and otto; tre takes an accent.
+            string stem = units is 1 or 8 ? tensWord.Substring(0, tensWord.Length - 1) : tensWord;
+            return stem + (units == 3 ? "tré" : ItUnits[units]);
+        }
+
+        int h = n / 100;
+        string hundreds = h == 1 ? "cento" : ItUnits[h] + "cento";
+        if (n % 100 == 0)
+        {
+            return hundreds;
+        }
+
+        // "cento" drops its final o before otto/ottanta ("centotto", "centottantadue").
+        string rest = SpellItalian(n % 100);
+        return (rest[0] == 'o' ? hundreds.Substring(0, hundreds.Length - 1) : hundreds) + rest;
+    }
+}
