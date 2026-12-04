@@ -6289,7 +6289,7 @@ Placeholder legend:
 | `<mots du titre de la chanson>` | `{titleKeywords}` |
 | `<nom d'utilisateur>` | `{username}` |
 
-Complete phrase list (552 phrases across 74 commands):
+Complete phrase list (575 phrases across 74 commands):
 
 #### Play music
 
@@ -6665,6 +6665,12 @@ Complete phrase list (552 phrases across 74 commands):
 - `Mets <titre de la chanson> en fin de file d'attente`
 - `D'ajouter <titre de la chanson> à la file d'attente`
 - `D'ajouter <titre de la chanson> de <nom de l'artiste> à la file d'attente`
+- `D'ajouter <titre de la chanson> à la file`
+- `D'ajouter <titre de la chanson> de <nom de l'artiste> à la file`
+- `D'ajouter <titre de la chanson> à la suite`
+- `D'ajouter <titre de la chanson> de <nom de l'artiste> à la suite`
+- `De rajouter <titre de la chanson> à la file d'attente`
+- `De mettre <titre de la chanson> en fin de file d'attente`
 
 **Play next**
 
@@ -6684,6 +6690,10 @@ Complete phrase list (552 phrases across 74 commands):
 - `De jouer <titre de la chanson> ensuite`
 - `De jouer <titre de la chanson> de <nom de l'artiste> ensuite`
 - `De mettre <titre de la chanson> ensuite`
+- `De jouer <titre de la chanson> juste après`
+- `D'enchaîner avec <titre de la chanson>`
+- `D'enchaîner avec <titre de la chanson> de <nom de l'artiste>`
+- `De mettre <titre de la chanson> de <nom de l'artiste> ensuite`
 
 **Add the current song to a playlist**
 
@@ -6744,6 +6754,9 @@ Complete phrase list (552 phrases across 74 commands):
 - `De répéter ce titre`
 - `De répéter cette chanson`
 - `De répéter ce morceau`
+- `De mettre ce titre en boucle`
+- `De boucler sur ce titre`
+- `De répéter le titre`
 
 **Repeat the current track**
 
@@ -6771,6 +6784,9 @@ Complete phrase list (552 phrases across 74 commands):
 - `mélange les chansons`
 - `de mélanger la file d'attente`
 - `d'activer la lecture aléatoire`
+- `de mettre le mode aléatoire`
+- `d'activer le mode aléatoire`
+- `de mélanger les chansons`
 
 **Turn shuffle off**
 
@@ -6782,6 +6798,10 @@ Complete phrase list (552 phrases across 74 commands):
 - `remets la lecture dans l'ordre`
 - `de désactiver la lecture aléatoire`
 - `d'arrêter la lecture aléatoire`
+- `de désactiver le mode aléatoire`
+- `d'arrêter le mode aléatoire`
+- `d'enlever la lecture aléatoire`
+- `de remettre la lecture dans l'ordre`
 
 **Turn repeat off**
 
@@ -6795,6 +6815,9 @@ Complete phrase list (552 phrases across 74 commands):
 - `D'arrêter la répétition`
 - `D'arrêter la boucle`
 - `De désactiver la répétition`
+- `D'enlever la répétition`
+- `De ne plus répéter`
+- `D'arrêter de répéter`
 
 #### Favorites
 

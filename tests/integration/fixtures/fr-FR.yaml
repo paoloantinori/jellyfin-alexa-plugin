@@ -686,3 +686,170 @@ tests:
   - utterance: "de répéter ce titre"
     expected_intent: LoopSongOnIntent
     expected_slots: {}
+
+  # -------------------------------------------------------------------------
+  # JF-923.3b: one-shot wrapper twins (De/D' + infinitif) for the JF-923.3
+  # imperative rows of the six review-flagged intents (a scoped
+  # anti-pattern #12 completion, not an exhaustive locale sweep). All rows
+  # RED-UNTIL-DEPLOY (the JF-766 convention); lab runs
+  # 20261204-205834-jf9233b-before..20261204-220425-jf9233b-after-aa.
+  # 'de mettre le mode aléatoire' is a FIX: without it the tail generalizes
+  # to ShuffleAllOffIntent (stable 2/2 before-state), so the shuffle-ON
+  # one-shot turned shuffle OFF.
+  # -------------------------------------------------------------------------
+  - utterance: "de mettre le mode aléatoire"
+    expected_intent: ShuffleAllOnIntent
+    expected_slots: {}
+
+  - utterance: "d'activer le mode aléatoire"
+    expected_intent: ShuffleAllOnIntent
+    expected_slots: {}
+
+  - utterance: "de mélanger les chansons"
+    expected_intent: ShuffleAllOnIntent
+    expected_slots: {}
+
+  - utterance: "de désactiver le mode aléatoire"
+    expected_intent: ShuffleAllOffIntent
+    expected_slots: {}
+
+  - utterance: "d'arrêter le mode aléatoire"
+    expected_intent: ShuffleAllOffIntent
+    expected_slots: {}
+
+  - utterance: "d'enlever la lecture aléatoire"
+    expected_intent: ShuffleAllOffIntent
+    expected_slots: {}
+
+  - utterance: "de remettre la lecture dans l'ordre"
+    expected_intent: ShuffleAllOffIntent
+    expected_slots: {}
+
+  - utterance: "d'enlever la répétition"
+    expected_intent: LoopAllOffIntent
+    expected_slots: {}
+
+  - utterance: "de ne plus répéter"
+    expected_intent: LoopAllOffIntent
+    expected_slots: {}
+
+  - utterance: "d'arrêter de répéter"
+    expected_intent: LoopAllOffIntent
+    expected_slots: {}
+
+  - utterance: "d'ajouter bohemian rhapsody à la file"
+    expected_intent: AddToQueueIntent
+    expected_slots:
+      song: {}
+
+  - utterance: "d'ajouter bohemian rhapsody de queen à la file"
+    expected_intent: AddToQueueIntent
+    expected_slots:
+      song: {}
+      musician: {}
+
+  - utterance: "d'ajouter bohemian rhapsody à la suite"
+    expected_intent: AddToQueueIntent
+    expected_slots:
+      song: {}
+
+  - utterance: "d'ajouter bohemian rhapsody de queen à la suite"
+    expected_intent: AddToQueueIntent
+    expected_slots:
+      song: {}
+      musician: {}
+
+  - utterance: "de rajouter bohemian rhapsody à la file d'attente"
+    expected_intent: AddToQueueIntent
+    expected_slots:
+      song: {}
+
+  - utterance: "de mettre bohemian rhapsody en fin de file d'attente"
+    expected_intent: AddToQueueIntent
+    expected_slots:
+      song: {}
+
+  - utterance: "de jouer bohemian rhapsody juste après"
+    expected_intent: PlayNextIntent
+    expected_slots:
+      song: {}
+
+  - utterance: "d'enchaîner avec bohemian rhapsody"
+    expected_intent: PlayNextIntent
+    expected_slots:
+      song: {}
+
+  - utterance: "d'enchaîner avec bohemian rhapsody de queen"
+    expected_intent: PlayNextIntent
+    expected_slots:
+      song: {}
+      musician: {}
+
+  - utterance: "de mettre bohemian rhapsody de queen ensuite"
+    expected_intent: PlayNextIntent
+    expected_slots:
+      song: {}
+      musician: {}
+
+  - utterance: "de mettre ce titre en boucle"
+    expected_intent: LoopSongOnIntent
+    expected_slots: {}
+
+  - utterance: "de boucler sur ce titre"
+    expected_intent: LoopSongOnIntent
+    expected_slots: {}
+
+  # Dual-accept like the imperative sibling above: both repeat-one intents
+  # dual-accept into LoopSongOnIntentHandler, and the trainer has flipped
+  # this family across rebuilds in other locales.
+  - utterance: "de répéter le titre"
+    expected_intent: LoopSongOnIntent|RepeatSingleOnIntent
+    expected_slots: {}
+
+  # -------------------------------------------------------------------------
+  # JF-923.3b (code-review F3): fixture pins for the nine JF-923.3 fork
+  # wrapper tails that shipped without a pin. These rows are already live
+  # (the JF-923.3 rebuild went out 2026-12-04), so they are green-on-live
+  # rows, not RED-UNTIL-DEPLOY; all read their base intent on the lab model
+  # (run 20261204-225011-jf9233b-f3-tails).
+  # -------------------------------------------------------------------------
+  - utterance: "de mélanger la file d'attente"
+    expected_intent: ShuffleAllOnIntent
+    expected_slots: {}
+
+  - utterance: "de désactiver la lecture aléatoire"
+    expected_intent: ShuffleAllOffIntent
+    expected_slots: {}
+
+  - utterance: "d'arrêter la boucle"
+    expected_intent: LoopAllOffIntent
+    expected_slots: {}
+
+  - utterance: "de désactiver la répétition"
+    expected_intent: LoopAllOffIntent
+    expected_slots: {}
+
+  - utterance: "d'ajouter bohemian rhapsody de queen à la file d'attente"
+    expected_intent: AddToQueueIntent
+    expected_slots:
+      song: {}
+      musician: {}
+
+  - utterance: "de jouer bohemian rhapsody ensuite"
+    expected_intent: PlayNextIntent
+    expected_slots:
+      song: {}
+
+  - utterance: "de jouer bohemian rhapsody de queen ensuite"
+    expected_intent: PlayNextIntent
+    expected_slots:
+      song: {}
+      musician: {}
+
+  - utterance: "de répéter cette chanson"
+    expected_intent: LoopSongOnIntent
+    expected_slots: {}
+
+  - utterance: "de répéter ce morceau"
+    expected_intent: LoopSongOnIntent
+    expected_slots: {}
