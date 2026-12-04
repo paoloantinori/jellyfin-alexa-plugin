@@ -14,7 +14,9 @@ using Alexa.NET.Response;
 using Jellyfin.Plugin.AlexaSkill.Alexa;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Apl;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Pipeline;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Playback;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Diagnostics;
 using Jellyfin.Plugin.AlexaSkill.Controller.Handler;
@@ -384,6 +386,10 @@ public class AlexaSkillController : ControllerBase
             string requestId = req.Request?.RequestId ?? Guid.NewGuid().ToString("N")[..8];
             string deviceId = req.Context.System.Device?.DeviceID ?? "unknown";
             string requestType = req.Request?.Type ?? "unknown";
+            // JF-923.2: the device captured beside the deviceId read above (the same
+            // plain dereference shape, so the nullable flow state stays identical); the
+            // Record call below uses it after the skill-binding gate.
+            var seenDevice = req.Context.System.Device;
 
             _counters.IncrementRequests();
             _counters.IncrementType(requestType);
@@ -437,6 +443,17 @@ public class AlexaSkillController : ControllerBase
                         string.IsNullOrEmpty(user.UserSkill?.SkillId) ? "(no user skill)" : user.UserSkill.SkillId);
                     return SkillResponseContent(BaseHandler.DegradeForEventRequest(req.Request, "Unable to process your request. Please link your account again in the Jellyfin Alexa plugin settings."));
                 }
+
+                // JF-923.2 (the fork #43 RecentAlexaDevices port): the config page lists
+                // the devices seen here so a device id can be picked by a click in the
+                // Device Library Bindings editor instead of its id being copied from the
+                // log. Recorded AFTER the binding gate so devices talking through a
+                // foreign skill never enter the list; hasDisplay is the sticky display
+                // flag (Display or APL in SupportedInterfaces).
+                RecentAlexaDevices.Record(
+                    seenDevice?.DeviceID,
+                    req.Request is IntentRequest seenIntent ? seenIntent.Intent?.Name ?? requestType : requestType,
+                    AplHelper.DeviceHasDisplayOrApl(seenDevice));
 
                 if (req.Request == null)
                 {

@@ -168,6 +168,15 @@ public class User
     public bool? AnnounceAudioPlays { get; set; }
 
     /// <summary>
+    /// Gets or sets a per-user override for whether "play album X" resumes at the first
+    /// track not yet finished (the default, normal media behavior) or always starts the
+    /// album from track 1. When null (not explicitly set), the global
+    /// <see cref="Configuration.PluginConfiguration.DefaultAlbumResumeEnabled"/> default
+    /// (true) is used.
+    /// </summary>
+    public bool? AlbumResumeEnabled { get; set; }
+
+    /// <summary>
     /// Gets or sets a per-user override for whether music (Audio items) plays via VideoApp
     /// (native seek bar, requires ffmpeg video-audio encode) or plain AudioPlayer (raw stream,
     /// zero ffmpeg, instant, no seek bar). When null (not explicitly set), the global

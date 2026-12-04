@@ -307,6 +307,21 @@ public class ConfigurationController : ControllerBase
             }
         }
 
+        // Handle AlbumResumeEnabled (JF-923.1: album replay resume; boolean or null to inherit)
+        if (req.TryGetValue("AlbumResumeEnabled", out var albumResumeUserToken))
+        {
+            if (albumResumeUserToken.Type == JTokenType.Boolean)
+            {
+                pluginUser!.AlbumResumeEnabled = albumResumeUserToken.Value<bool>();
+                updated = true;
+            }
+            else if (albumResumeUserToken.Type == JTokenType.Null)
+            {
+                pluginUser!.AlbumResumeEnabled = null;
+                updated = true;
+            }
+        }
+
         // Handle DiagnosticInteractionLogging (JF-393 per-user diag logging; boolean or null to inherit)
         if (req.TryGetValue("DiagnosticInteractionLogging", out var dilToken))
         {
@@ -636,6 +651,9 @@ public class ConfigurationController : ControllerBase
 
         if (req.TryGetValue("AnnounceAudioPlays", out var announceAudioToken) && announceAudioToken.Type == JTokenType.Boolean)
         { config.AnnounceAudioPlays = announceAudioToken.Value<bool>(); updated = true; }
+
+        if (req.TryGetValue("DefaultAlbumResumeEnabled", out var albumResumeToken) && albumResumeToken.Type == JTokenType.Boolean)
+        { config.DefaultAlbumResumeEnabled = albumResumeToken.Value<bool>(); updated = true; }
 
         if (req.TryGetValue("AnnounceCrossMediaSubstitution", out var announceCrossMediaToken) && announceCrossMediaToken.Type == JTokenType.Boolean)
         { config.AnnounceCrossMediaSubstitution = announceCrossMediaToken.Value<bool>(); updated = true; }
@@ -1251,6 +1269,26 @@ public class ConfigurationController : ControllerBase
             otherUsersWithStoredIds,
             message
         });
+    }
+
+    /// <summary>
+    /// The Alexa devices seen since the server started (most recent first), backing the
+    /// device picker in the Device Library Bindings editor on the config page (JF-923.2,
+    /// the fork #43 RecentAlexaDevices port).
+    /// </summary>
+    /// <returns>The device list.</returns>
+    [HttpGet("recent-devices")]
+    [Authorize(Policy = "RequiresElevation")]
+    public ActionResult GetRecentDevices()
+    {
+        return new JsonResult(Alexa.Playback.RecentAlexaDevices.Snapshot().Select(d => new
+        {
+            deviceId = d.DeviceId,
+            firstSeenUtc = d.FirstSeenUtc,
+            lastSeenUtc = d.LastSeenUtc,
+            lastRequest = d.LastRequest,
+            hasDisplay = d.HasDisplay,
+        }).ToList());
     }
 
     /// <summary>

@@ -224,9 +224,10 @@
 
                     <details>
                         <summary><span class="accordion-title">Device Library Bindings</span></summary>
-                            <div class="fieldDescription">Bind an Echo device to a default library (JF-327): requests from that device only see the bound library, intersected with each user's own library restrictions. A recognized voice profile outranks the room. The device id is the Alexa DeviceID (visible in the plugin log lines or the Jellyfin session).</div>
+                            <div class="fieldDescription">Bind an Echo device to a default library (JF-327): requests from that device only see the bound library, intersected with each user's own library restrictions. A recognized voice profile outranks the room. The device id is the Alexa DeviceID: pick it from the list below (say anything to the skill from that device first, then reload this page), or copy it from the plugin log lines or the Jellyfin session.</div>
                             <div id="deviceBindingsTable" style="margin-bottom:1em;"></div>
                             <button is="emby-button" type="button" class="raised button-submit block" id="addDeviceBindingBtn" style="display:inline-block;">Add binding</button>
+                            <div id="recentDevicesList" style="margin-top:1em;"></div>
                     </details>
 
                     <details>
@@ -239,6 +240,10 @@
                             <div class="checkboxContainer checkboxContainer-withDescription">
                                 <label><input type="checkbox" is="emby-checkbox" id="PauseKeepsSession" /> <span>Keep Session Open on Pause</span></label>
                                 <div class="fieldDescription checkboxFieldDescription">Keep the Alexa session open when you pause, so a bare follow-up command like "play jazz" reaches this skill instead of the device's default music service. The window only lasts a few seconds after the pause, and only bare transport commands stay in-skill; fresh music requests still go to the default music service. Audio always stops either way; only the session stays open. Off by default: pause ends the session silently. "Stop" and "Cancel" always close the session regardless of this toggle.</div>
+                            </div>
+                            <div class="checkboxContainer checkboxContainer-withDescription">
+                                <label><input type="checkbox" is="emby-checkbox" id="DefaultAlbumResumeEnabled" /> <span>Resume Albums Where You Left Off</span></label>
+                                <div class="fieldDescription checkboxFieldDescription">On (default): "play album X" starts at the first track you have not finished yet. Off: an album always starts at track 1 and the whole album is queued. Per-user overrides take precedence.</div>
                             </div>
                             <div class="checkboxContainer checkboxContainer-withDescription">
                                 <label><input type="checkbox" is="emby-checkbox" id="MissCapabilityHints" /> <span>Capability Hint on Misses</span></label>
@@ -558,6 +563,7 @@
                     ["RadioModeEnabled", "PodcastsEnabled", "LiveTvEnabled", "SleepTimerEnabled",
                      "QueueManagementEnabled", "BrowseLibraryEnabled", "RecommendationsEnabled",
                      "AplVisualsEnabled", "VideoPlaybackEnabled", "ResumeOfferEnabled", "ResumeAnnounceTitle", "DefaultAnnounceNowPlaying","AnnounceAudioPlays","AnnounceCrossMediaSubstitution","AsrCompoundWordFixEnabled", "SeekEnabled", "PauseAnnouncePosition",
+                     "DefaultAlbumResumeEnabled",
                      "ShuffleArtistSongs", "NativeControlsForAudio", "NativeControlsForBooks"].forEach(function(f) {
                         document.querySelector("#" + f).checked = config[f] !== false;
                     });
@@ -595,6 +601,7 @@
 
                     // Mood overrides (JF-355) — render array of {Mood, Genres} as "mood: genres" lines
                     renderDeviceBindings(config.DeviceLibraryBindings || []);
+                    loadRecentDevices();
 
                     var moodTA = document.querySelector("#MoodGenreOverrides");
                     if (moodTA) {
@@ -767,6 +774,73 @@
                         host.appendChild(deviceBindingRow(null));
                     });
                 }
+            }
+
+            // JF-923.2: the Alexa devices seen since the server started (the plugin's
+            // recent-devices endpoint), each with a "Use in binding" button that fills
+            // the Device Library Bindings editor's device id field (the first binding
+            // row with an empty id, else a freshly added row; the page's Save persists
+            // it). Layout-critical styles are inline (JF-365).
+            function loadRecentDevices() {
+                var host = document.querySelector("#recentDevicesList");
+                if (!host) { return; }
+                ApiClient.ajax({
+                    type: "GET",
+                    url: ApiClient.getUrl("alexaskill/api/recent-devices")
+                }).then(function (res) {
+                    return res.json();
+                }).then(function (devices) {
+                    host.innerHTML = "";
+                    if (!devices || devices.length === 0) {
+                        host.textContent = "No Alexa device has talked to the skill since the server started.";
+                        host.style.cssText = "margin-top:1em;color:#aaa;font-size:0.9em;";
+                        return;
+                    }
+                    var title = document.createElement("div");
+                    title.textContent = "Devices seen since the server started (click to use in a binding):";
+                    title.style.cssText = "color:#aaa;font-size:0.9em;margin-bottom:0.3em;";
+                    host.appendChild(title);
+                    devices.forEach(function (d) {
+                        var row = document.createElement("div");
+                        row.style.cssText = "display:flex;align-items:center;gap:0.6em;margin-bottom:0.25em;font-size:0.9em;flex-wrap:wrap;";
+                        var idSpan = document.createElement("span");
+                        idSpan.textContent = d.deviceId.length > 34 ? d.deviceId.slice(0, 28) + "…" + d.deviceId.slice(-6) : d.deviceId;
+                        idSpan.title = d.deviceId;
+                        idSpan.style.cssText = "font-family:monospace;color:#ccc;";
+                        var info = document.createElement("span");
+                        var kind = d.hasDisplay ? "screen" : "speaker";
+                        info.textContent = kind + ", last: " + d.lastRequest + " " + fmtWhen(d.lastSeenUtc);
+                        info.style.cssText = "color:#aaa;";
+                        row.appendChild(idSpan);
+                        row.appendChild(info);
+                        var btn = document.createElement("button");
+                        btn.type = "button";
+                        btn.setAttribute("is", "emby-button");
+                        btn.className = "raised";
+                        btn.textContent = "Use in binding";
+                        btn.style.cssText = "padding:0.2em 0.6em;font-size:0.85em;flex:0 0 auto;";
+                        btn.addEventListener("click", function () {
+                            var table = document.querySelector("#deviceBindingsTable");
+                            if (!table) { return; }
+                            var target = null;
+                            document.querySelectorAll("#deviceBindingsTable > div").forEach(function (bRow) {
+                                if (!target && !bRow.querySelector(".device-binding-id").value.trim()) { target = bRow; }
+                            });
+                            if (!target) { target = deviceBindingRow(null); table.appendChild(target); }
+                            target.querySelector(".device-binding-id").value = d.deviceId;
+                            info.textContent += " (filled, click Save)";
+                            btn.remove();
+                        });
+                        row.appendChild(btn);
+                        host.appendChild(row);
+                    });
+                }).catch(function () {
+                    host.innerHTML = "";
+                    var err = document.createElement("div");
+                    err.textContent = "Could not load the device list (the endpoint needs admin rights).";
+                    err.style.cssText = "margin-top:1em;color:#a55;font-size:0.9em;";
+                    host.appendChild(err);
+                });
             }
 
             function deviceBindingRow(binding) {
@@ -1401,6 +1475,12 @@
                 pbGroup.appendChild(panelField(null, dilSel,
                     'Write one "[diag]" log line per request/playback event for this user (troubleshooting voice-command routing).'));
 
+                var areSel = panelSelect("AlbumResumeEnabled", "Album Resume",
+                    [{v:"inherit",t:"Use default (global)"},{v:"true",t:"Resume from last position"},{v:"false",t:"Always start at track 1"}],
+                    triStateCurrent(user.AlbumResumeEnabled));
+                pbGroup.appendChild(panelField(null, areSel,
+                    'When on, "play album X" starts at the first track this user has not finished yet. When off, an album always starts at track 1. Overrides the global default.'));
+
                 // Announce-position checkbox — emby checkboxContainer pattern
                 var announceField = document.createElement("div");
                 announceField.className = "checkboxContainer checkboxContainer-withDescription";
@@ -1646,6 +1726,7 @@
                     ["RadioModeEnabled", "PodcastsEnabled", "LiveTvEnabled", "SleepTimerEnabled",
                      "QueueManagementEnabled", "BrowseLibraryEnabled", "RecommendationsEnabled",
                      "AplVisualsEnabled", "VideoPlaybackEnabled", "ResumeOfferEnabled", "ResumeAnnounceTitle", "DefaultAnnounceNowPlaying","AnnounceAudioPlays","AnnounceCrossMediaSubstitution","AsrCompoundWordFixEnabled", "SeekEnabled", "PauseAnnouncePosition",
+                     "DefaultAlbumResumeEnabled",
                      "ShuffleArtistSongs", "NativeControlsForAudio", "NativeControlsForBooks"].forEach(function(f) {
                         config[f] = document.querySelector("#" + f).checked;
                     });
@@ -1848,6 +1929,7 @@
                                 var anpSel = field("AnnounceNowPlaying");
                                 var aapSel = field("AnnounceAudioPlays");
                                 var dilSel = field("DiagnosticInteractionLogging");
+                                var areSel = field("AlbumResumeEnabled");
                                 var announcePos = field("AnnouncePositionOnResume");
                                 var songSync = field("CatalogSongSyncEnabled");
                                 var songSyn = field("CatalogSongSynonymsEnabled");
@@ -1868,7 +1950,7 @@
                                 function triStateReadable(sel) {
                                     return !sel || ["inherit", "true", "false"].indexOf(sel.value) >= 0;
                                 }
-                                if (!triStateReadable(vaaSel) || !triStateReadable(anpSel) || !triStateReadable(aapSel) || !triStateReadable(dilSel)) {
+                                if (!triStateReadable(vaaSel) || !triStateReadable(anpSel) || !triStateReadable(aapSel) || !triStateReadable(dilSel) || !triStateReadable(areSel)) {
                                     skippedRows++;
                                     continue;
                                 }
@@ -1887,7 +1969,8 @@
                                     "VideoAppForAudio": triState(vaaSel),
                                     "AnnounceNowPlaying": triState(anpSel),
                                     "AnnounceAudioPlays": triState(aapSel),
-                                    "DiagnosticInteractionLogging": triState(dilSel)
+                                    "DiagnosticInteractionLogging": triState(dilSel),
+                                    "AlbumResumeEnabled": triState(areSel)
                                 };
 
                                 perRowPromises.push(ApiClient.ajax({
