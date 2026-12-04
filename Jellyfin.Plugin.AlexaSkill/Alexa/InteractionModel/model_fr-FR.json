@@ -73,7 +73,10 @@
           "active le mode aléatoire",
           "mélange les chansons",
           "de mélanger la file d'attente",
-          "d'activer la lecture aléatoire"
+          "d'activer la lecture aléatoire",
+          "de mettre le mode aléatoire",
+          "d'activer le mode aléatoire",
+          "de mélanger les chansons"
         ]
       },
       {
@@ -86,7 +89,11 @@
           "enlève la lecture aléatoire",
           "remets la lecture dans l'ordre",
           "de désactiver la lecture aléatoire",
-          "d'arrêter la lecture aléatoire"
+          "d'arrêter la lecture aléatoire",
+          "de désactiver le mode aléatoire",
+          "d'arrêter le mode aléatoire",
+          "d'enlever la lecture aléatoire",
+          "de remettre la lecture dans l'ordre"
         ]
       },
       {
@@ -101,7 +108,10 @@
           "Arrête de répéter",
           "D'arrêter la répétition",
           "D'arrêter la boucle",
-          "De désactiver la répétition"
+          "De désactiver la répétition",
+          "D'enlever la répétition",
+          "De ne plus répéter",
+          "D'arrêter de répéter"
         ]
       },
       {
@@ -877,7 +887,13 @@
           "Rajoute {song} à la file d'attente",
           "Mets {song} en fin de file d'attente",
           "D'ajouter {song} à la file d'attente",
-          "D'ajouter {song} de {musician} à la file d'attente"
+          "D'ajouter {song} de {musician} à la file d'attente",
+          "D'ajouter {song} à la file",
+          "D'ajouter {song} de {musician} à la file",
+          "D'ajouter {song} à la suite",
+          "D'ajouter {song} de {musician} à la suite",
+          "De rajouter {song} à la file d'attente",
+          "De mettre {song} en fin de file d'attente"
         ]
       },
       {
@@ -908,7 +924,11 @@
           "Enchaîne avec {song} de {musician}",
           "De jouer {song} ensuite",
           "De jouer {song} de {musician} ensuite",
-          "De mettre {song} ensuite"
+          "De mettre {song} ensuite",
+          "De jouer {song} juste après",
+          "D'enchaîner avec {song}",
+          "D'enchaîner avec {song} de {musician}",
+          "De mettre {song} de {musician} ensuite"
         ]
       },
       {
@@ -1092,7 +1112,10 @@
           "Boucle sur ce titre",
           "De répéter ce titre",
           "De répéter cette chanson",
-          "De répéter ce morceau"
+          "De répéter ce morceau",
+          "De mettre ce titre en boucle",
+          "De boucler sur ce titre",
+          "De répéter le titre"
         ]
       },
       {
