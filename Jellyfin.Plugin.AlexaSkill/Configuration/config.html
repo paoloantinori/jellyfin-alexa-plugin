@@ -241,6 +241,10 @@
                                 <div class="fieldDescription checkboxFieldDescription">Keep the Alexa session open when you pause, so a bare follow-up command like "play jazz" reaches this skill instead of the device's default music service. The window only lasts a few seconds after the pause, and only bare transport commands stay in-skill; fresh music requests still go to the default music service. Audio always stops either way; only the session stays open. Off by default: pause ends the session silently. "Stop" and "Cancel" always close the session regardless of this toggle.</div>
                             </div>
                             <div class="checkboxContainer checkboxContainer-withDescription">
+                                <label><input type="checkbox" is="emby-checkbox" id="DefaultAlbumResumeEnabled" /> <span>Resume Albums Where You Left Off</span></label>
+                                <div class="fieldDescription checkboxFieldDescription">On (default): "play album X" starts at the first track you have not finished yet. Off: an album always starts at track 1 and the whole album is queued. Per-user overrides take precedence.</div>
+                            </div>
+                            <div class="checkboxContainer checkboxContainer-withDescription">
                                 <label><input type="checkbox" is="emby-checkbox" id="MissCapabilityHints" /> <span>Capability Hint on Misses</span></label>
                                 <div class="fieldDescription checkboxFieldDescription">When Alexa cannot find what you asked for, append a short reminder of what the skill can do (play an artist, a genre, an audiobook, browse your library). Off by default: useful for discovering commands, but it repeats on every failed request, which many users find annoying. The hint is skipped where the skill has nothing constructive to add (nothing playing, nothing to restart, no synced lyrics) and where it already suggests concrete alternatives; a content miss during active playback still carries the hint.</div>
                             </div>
@@ -558,6 +562,7 @@
                     ["RadioModeEnabled", "PodcastsEnabled", "LiveTvEnabled", "SleepTimerEnabled",
                      "QueueManagementEnabled", "BrowseLibraryEnabled", "RecommendationsEnabled",
                      "AplVisualsEnabled", "VideoPlaybackEnabled", "ResumeOfferEnabled", "ResumeAnnounceTitle", "DefaultAnnounceNowPlaying","AnnounceAudioPlays","AnnounceCrossMediaSubstitution","AsrCompoundWordFixEnabled", "SeekEnabled", "PauseAnnouncePosition",
+                     "DefaultAlbumResumeEnabled",
                      "ShuffleArtistSongs", "NativeControlsForAudio", "NativeControlsForBooks"].forEach(function(f) {
                         document.querySelector("#" + f).checked = config[f] !== false;
                     });
@@ -768,7 +773,6 @@
                     });
                 }
             }
-
             function deviceBindingRow(binding) {
                 var row = document.createElement("div");
                 row.style.cssText = "display:flex;gap:0.5em;align-items:center;margin-bottom:0.5em;flex-wrap:wrap;";
@@ -1401,6 +1405,12 @@
                 pbGroup.appendChild(panelField(null, dilSel,
                     'Write one "[diag]" log line per request/playback event for this user (troubleshooting voice-command routing).'));
 
+                var areSel = panelSelect("AlbumResumeEnabled", "Album Resume",
+                    [{v:"inherit",t:"Use default (global)"},{v:"true",t:"Resume from last position"},{v:"false",t:"Always start at track 1"}],
+                    triStateCurrent(user.AlbumResumeEnabled));
+                pbGroup.appendChild(panelField(null, areSel,
+                    'When on, "play album X" starts at the first track this user has not finished yet. When off, an album always starts at track 1. Overrides the global default.'));
+
                 // Announce-position checkbox — emby checkboxContainer pattern
                 var announceField = document.createElement("div");
                 announceField.className = "checkboxContainer checkboxContainer-withDescription";
@@ -1646,6 +1656,7 @@
                     ["RadioModeEnabled", "PodcastsEnabled", "LiveTvEnabled", "SleepTimerEnabled",
                      "QueueManagementEnabled", "BrowseLibraryEnabled", "RecommendationsEnabled",
                      "AplVisualsEnabled", "VideoPlaybackEnabled", "ResumeOfferEnabled", "ResumeAnnounceTitle", "DefaultAnnounceNowPlaying","AnnounceAudioPlays","AnnounceCrossMediaSubstitution","AsrCompoundWordFixEnabled", "SeekEnabled", "PauseAnnouncePosition",
+                     "DefaultAlbumResumeEnabled",
                      "ShuffleArtistSongs", "NativeControlsForAudio", "NativeControlsForBooks"].forEach(function(f) {
                         config[f] = document.querySelector("#" + f).checked;
                     });
@@ -1848,6 +1859,7 @@
                                 var anpSel = field("AnnounceNowPlaying");
                                 var aapSel = field("AnnounceAudioPlays");
                                 var dilSel = field("DiagnosticInteractionLogging");
+                                var areSel = field("AlbumResumeEnabled");
                                 var announcePos = field("AnnouncePositionOnResume");
                                 var songSync = field("CatalogSongSyncEnabled");
                                 var songSyn = field("CatalogSongSynonymsEnabled");
@@ -1868,7 +1880,7 @@
                                 function triStateReadable(sel) {
                                     return !sel || ["inherit", "true", "false"].indexOf(sel.value) >= 0;
                                 }
-                                if (!triStateReadable(vaaSel) || !triStateReadable(anpSel) || !triStateReadable(aapSel) || !triStateReadable(dilSel)) {
+                                if (!triStateReadable(vaaSel) || !triStateReadable(anpSel) || !triStateReadable(aapSel) || !triStateReadable(dilSel) || !triStateReadable(areSel)) {
                                     skippedRows++;
                                     continue;
                                 }
@@ -1887,7 +1899,8 @@
                                     "VideoAppForAudio": triState(vaaSel),
                                     "AnnounceNowPlaying": triState(anpSel),
                                     "AnnounceAudioPlays": triState(aapSel),
-                                    "DiagnosticInteractionLogging": triState(dilSel)
+                                    "DiagnosticInteractionLogging": triState(dilSel),
+                                    "AlbumResumeEnabled": triState(areSel)
                                 };
 
                                 perRowPromises.push(ApiClient.ajax({

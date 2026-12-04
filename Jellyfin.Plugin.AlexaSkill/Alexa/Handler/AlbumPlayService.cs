@@ -719,8 +719,27 @@ public sealed class AlbumPlayService
         // in-progress track of the whole album (the scan returns on the first hit
         // and the page is a list prefix). resumePosition never affects WHICH
         // track the scan picks, only the returned ticks.
-        (int startIndex, long albumPageResumeTicks) = ResumeMath.FindResumeTrackIndex(
-            albumItems, jellyfinUser, userDataManager, resumePosition: true);
+        // AlbumResumeEnabled off (JF-923.1, the fork #43 port): "play album X" always
+        // means the whole album from track 1. The page resume scan is skipped entirely
+        // on the off path (its answer would be discarded, and it pays one UserData read
+        // per track), and the tracker override and the deep-resume gate below are both
+        // held closed by the same flag.
+        bool albumResumeEnabled = GetAlbumResumeEnabled(user);
+        int startIndex;
+        long albumPageResumeTicks;
+        if (albumResumeEnabled)
+        {
+            (startIndex, albumPageResumeTicks) = ResumeMath.FindResumeTrackIndex(
+                albumItems, jellyfinUser, userDataManager, resumePosition: true);
+        }
+        else
+        {
+            _logger.LogInformation(
+                "{Label}: album resume disabled; starting '{AlbumName}' at track 1",
+                logLabel, album.Name);
+            startIndex = 0;
+            albumPageResumeTicks = 0;
+        }
 
         // The continuation bookkeeping, computed here so the deep-resume block below
         // can rebase it: how many tracks the page has consumed (the database offset
@@ -794,7 +813,8 @@ public sealed class AlbumPlayService
             continuationTotalCount = rePage.ContinuationTotalCount;
             continuationHasMore = rePage.ContinuationHasMore;
         }
-        if (_launch.GetVideoAppForAudio(user)
+        if (albumResumeEnabled
+            && _launch.GetVideoAppForAudio(user)
             && Interface.VideoAppCapabilities.DeviceSupportsVideoApp(context)
             && Plugin.Instance?.AudiobookPositionTracker?.GetPositionTicks(album.Id.ToString()) is long tracked and > 0)
         {
@@ -903,7 +923,7 @@ public sealed class AlbumPlayService
         bool albumResumeProbeHit = false;
         // One gate, two consumers (the probe and the deep fetch it releases):
         // the twin book head hoists the same shape (deepResumeEligible).
-        bool albumDeepResumeGateOpen = !trackerOverrideEngaged && albumPageResumeTicks == 0 && continuationHasMore;
+        bool albumDeepResumeGateOpen = albumResumeEnabled && !trackerOverrideEngaged && albumPageResumeTicks == 0 && continuationHasMore;
         if (albumDeepResumeGateOpen)
         {
             albumResumeProbeHit = await QueueContinuationFetcher.MayHaveResumeRelevantUserDataAsync(
@@ -1509,7 +1529,9 @@ public sealed class AlbumPlayService
     /// HARD CONSTRAINT: the launch passes NO collectionParentId/collectionStartTicks.
     /// The JF-625 seek-mode concat those feed is a source-order whole-album timeline; a
     /// shuffled album is not a coherent concat timeline, so this arm always plays
-    /// per-track AudioPlayer with the device queue driving advance.
+    /// per-track AudioPlayer with the device queue driving advance. JF-923.1: this arm
+    /// NEVER resumes regardless of the album-resume flag (a shuffled album starts
+    /// fresh; it reads no user data at all, by the same fresh-play rule).
     /// </summary>
     /// <param name="libraryManager">Library manager for querying albums and tracks.</param>
     /// <param name="userManager">User manager for resolving the Jellyfin user.</param>
@@ -1911,6 +1933,26 @@ public sealed class AlbumPlayService
     /// the property even before the move.
     /// </summary>
     private bool IsMusicEnabled => (Plugin.Instance?.Configuration ?? _config).MusicEnabled;
+
+    /// <summary>
+    /// JF-923.1 (the fork #43 AlbumResumeEnabled port, per-user override shape): the
+    /// effective album-resume answer for a user, falling back to the global default.
+    /// Per-user setting (when explicitly set, i.e. non-null) takes precedence. The same
+    /// per-user-then-global resolver shape as ProgressReporter.GetPostPlayBehavior.
+    /// </summary>
+    /// <param name="user">The plugin user (per-user override).</param>
+    /// <returns>True (the default) when album replay resumes from the last position.</returns>
+    private bool GetAlbumResumeEnabled(Entities.User? user)
+    {
+        if (user?.AlbumResumeEnabled is { } userPref)
+        {
+            _logger.LogDebug("AlbumResumeEnabled: user={UserId} on={On} source=PerUser", user.Id, userPref);
+            return userPref;
+        }
+
+        _logger.LogDebug("AlbumResumeEnabled: user={UserId} on={On} source=GlobalDefault", user?.Id, (Plugin.Instance?.Configuration ?? _config).DefaultAlbumResumeEnabled);
+        return (Plugin.Instance?.Configuration ?? _config).DefaultAlbumResumeEnabled;
+    }
 
     /// <summary>Delegates to RetryHelper.ExecuteWithRequestBudgetAsync with
     /// the composition-injected request budget and this class's logger; kept as a thin alias so the moved

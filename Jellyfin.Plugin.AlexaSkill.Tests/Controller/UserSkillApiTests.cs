@@ -378,6 +378,32 @@ public class UserSkillApiTests : PluginTestBase, IDisposable
         Assert.False(_config.Users[0].CatalogSongSynonymsEnabled);
     }
 
+    /// <summary>
+    /// JF-923.1: the album-resume tri-state override round-trips through the PATCH
+    /// endpoint (true, false, and null = inherit the global default).
+    /// </summary>
+    [Fact]
+    public async Task UpdateUserSkill_AlbumResumeEnabled_RoundTripsTriState()
+    {
+        var id = Guid.NewGuid();
+        AddUserDirect(id, "alice");
+        Assert.Null(_config.Users[0].AlbumResumeEnabled);
+
+        await _controller.UpdateUserSkill(id.ToString(), JsonConvert.SerializeObject(new { AlbumResumeEnabled = false }));
+        Assert.False(_config.Users[0].AlbumResumeEnabled);
+
+        await _controller.UpdateUserSkill(id.ToString(), JsonConvert.SerializeObject(new { AlbumResumeEnabled = true }));
+        Assert.True(_config.Users[0].AlbumResumeEnabled);
+
+        // null clears the override back to "inherit the global default".
+        await _controller.UpdateUserSkill(id.ToString(), JsonConvert.SerializeObject(new { AlbumResumeEnabled = (bool?)null }));
+        Assert.Null(_config.Users[0].AlbumResumeEnabled);
+
+        // Absent key: untouched.
+        await _controller.UpdateUserSkill(id.ToString(), JsonConvert.SerializeObject(new { AllowedLibraryIds = new List<string>() }));
+        Assert.Null(_config.Users[0].AlbumResumeEnabled);
+    }
+
     [Fact]
     public async Task UpdateUserSkill_AllowedLibraryIds_EmptyArray_ClearsToNull()
     {

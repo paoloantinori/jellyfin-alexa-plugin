@@ -322,6 +322,15 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public bool NativeControlsForBooks { get; set; } = false;
 
+    /// <summary>
+    /// Default for whether "play album X" resumes at the first track not yet finished
+    /// (true, normal media behavior) or always starts the album from track 1 with the
+    /// whole album queued. Per-user override: <see cref="Entities.User.AlbumResumeEnabled"/>.
+    /// The album-shuffle twin (JF-974) never resumes regardless of this flag: a shuffled
+    /// album starts fresh.
+    /// </summary>
+    public bool DefaultAlbumResumeEnabled { get; set; } = true;
+
     public int InitialFetchSize { get; set; } = 5;
     public int ContinuationBatchSize { get; set; } = 10;
     public int PrefetchThreshold { get; set; } = 2;
