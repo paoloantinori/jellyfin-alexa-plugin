@@ -1950,8 +1950,9 @@ public sealed class AlbumPlayService
             return userPref;
         }
 
-        _logger.LogDebug("AlbumResumeEnabled: user={UserId} on={On} source=GlobalDefault", user?.Id, (Plugin.Instance?.Configuration ?? _config).DefaultAlbumResumeEnabled);
-        return (Plugin.Instance?.Configuration ?? _config).DefaultAlbumResumeEnabled;
+        var config = Plugin.Instance?.Configuration ?? _config;
+        _logger.LogDebug("AlbumResumeEnabled: user={UserId} on={On} source=GlobalDefault", user?.Id, config.DefaultAlbumResumeEnabled);
+        return config.DefaultAlbumResumeEnabled;
     }
 
     /// <summary>Delegates to RetryHelper.ExecuteWithRequestBudgetAsync with

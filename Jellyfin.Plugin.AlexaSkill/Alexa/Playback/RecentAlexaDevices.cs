@@ -37,7 +37,6 @@ public static class RecentAlexaDevices
         }
 
         DateTime now = nowUtc ?? DateTime.UtcNow;
-        int before = Devices.Count;
         Devices.AddOrUpdate(
             deviceId,
             _ => new RecentAlexaDevice(deviceId, now, now, lastRequest, hasDisplay),
@@ -48,9 +47,10 @@ public static class RecentAlexaDevices
                 HasDisplay = previous.HasDisplay || hasDisplay,
             });
 
-        // Only an insert can exceed the capacity, so the eviction scan (a sort over
-        // the whole map) is skipped on the steady-state update path.
-        if (Devices.Count > Capacity && Devices.Count > before)
+        // Only an insert can exceed the capacity (an update replaces an existing
+        // entry and cannot grow the count), so the eviction scan (a sort over the
+        // whole map) is skipped on the steady-state update path.
+        if (Devices.Count > Capacity)
         {
             int excess = Devices.Count - Capacity;
             foreach (RecentAlexaDevice stale in Devices.Values.OrderBy(e => e.LastSeenUtc).Take(excess))
