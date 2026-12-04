@@ -49,9 +49,18 @@ public static class SpokenNumbers
     // "m83"), the way band names are written; "maroon 5" stays as both forms are tried.
     private static readonly Regex LetterDigitJoin = new("(?<=^|\\s)(\\p{L}{1,2})\\s+(\\d+)(?=\\s|$)|(?<=^|\\s)(\\d+)\\s+(\\p{L}{1,2})(?=\\s|$)", RegexOptions.CultureInvariant);
 
-    private static readonly Dictionary<string, Dictionary<string, int>> ReverseByLanguage = new(StringComparer.Ordinal);
-    private static readonly HashSet<string> NumberWordScreen = new(StringComparer.Ordinal);
-    private static readonly object ReverseLock = new();
+    // The union reverse (fr + en + it, first wins on a key collision) as the ONLY
+    // cached mapping: ToDigits always reads the union, so one Lazy holds it. The
+    // screen's initializer derives from the same lazy value, so the screen cannot
+    // exist without the union - the ordering invariant is structural, not a hidden
+    // side-effect write inside the builder.
+    private static readonly Lazy<Dictionary<string, int>> ReverseUnion = new(BuildReverseUnion);
+
+    // The ToDigits screen: every token that appears in any number word (so "pink"
+    // and "floyd" reject a query before the windowed scan).
+    private static readonly HashSet<string> NumberWordScreen = new(
+        ReverseUnion.Value.Keys.SelectMany(key => key.Split(' ')),
+        StringComparer.Ordinal);
 
     /// <summary>
     /// Whether a locale prefix has its own number words here (JF-923.4 scope: the
@@ -84,12 +93,13 @@ public static class SpokenNumbers
 
     /// <summary>
     /// Replaces the number words of a spoken query by digits: "u due" gives "u 2",
-    /// "m ottanta tre" gives "m 83". Unchanged text comes back as is.
+    /// "m ottanta tre" gives "m 83". Unchanged text comes back as is. Language-free
+    /// by design: every supported language's words are read at once (only
+    /// <see cref="Spell"/> is language-specific).
     /// </summary>
     /// <param name="text">The spoken text.</param>
-    /// <param name="language">The two-letter language code.</param>
     /// <returns>The text with digits.</returns>
-    public static string ToDigits(string? text, string? language)
+    public static string ToDigits(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -99,8 +109,8 @@ public static class SpokenNumbers
         // Every supported language at once: the French ASR wrote U2 as "u. two"
         // (fork device log), an English number word inside a French request. No
         // number word means different values in two of the three languages, so the
-        // union is safe. The language only chooses the spelled form (Spell).
-        Dictionary<string, int> reverse = ReverseFor("*");
+        // union is safe.
+        Dictionary<string, int> reverse = ReverseUnion.Value;
         string[] tokens = Separators.Split(text.Trim());
 
         // Screen first (the common query carries no number words at all): unless
@@ -156,7 +166,7 @@ public static class SpokenNumbers
         }
 
         string original = SpelledLetterPeriod.Replace(query.Trim(), "$1");
-        string spaced = ToDigits(original, language);
+        string spaced = ToDigits(original);
         var variants = new List<string>();
         if (!string.Equals(spaced, original, StringComparison.OrdinalIgnoreCase))
         {
@@ -197,7 +207,7 @@ public static class SpokenNumbers
     public static IReadOnlyList<string> DigitSynonyms(string? name, string? locale)
     {
         string language = LocalePrefix.Of(locale ?? string.Empty);
-        if (string.IsNullOrWhiteSpace(name) || !DigitRun.IsMatch(name) || !IsSupported(language))
+        if (string.IsNullOrWhiteSpace(name) || !IsSupported(language) || !DigitRun.IsMatch(name))
         {
             return Array.Empty<string>();
         }
@@ -206,7 +216,7 @@ public static class SpokenNumbers
         string spelled = DigitRun.Replace(spaced, m => int.TryParse(m.Value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n <= MaxNumber ? Spell(n, language) : m.Value);
 
         var results = new List<string>();
-        foreach (string candidate in new[] { spaced, spelled })
+        void AddIfDistinct(string candidate)
         {
             if (!string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase)
                 && !results.Contains(candidate, StringComparer.OrdinalIgnoreCase))
@@ -215,17 +225,16 @@ public static class SpokenNumbers
             }
         }
 
+        AddIfDistinct(spaced);
+        AddIfDistinct(spelled);
+
         // The bare digits themselves: ER receives "2" for a spoken "due" (verified
         // live), so the digit run of the name must be a synonym on its own, not only
         // embedded in the split and spelled forms. A name that IS the digit ("1989",
         // "25") adds nothing here: the value itself is already what ER receives.
         foreach (Match digit in DigitRun.Matches(spaced))
         {
-            if (!string.Equals(digit.Value, name, StringComparison.OrdinalIgnoreCase)
-                && !results.Contains(digit.Value, StringComparer.OrdinalIgnoreCase))
-            {
-                results.Add(digit.Value);
-            }
+            AddIfDistinct(digit.Value);
         }
 
         return results;
@@ -251,18 +260,21 @@ public static class SpokenNumbers
         }
 
         string foldedQuery = Fold(query);
+        HashSet<string> queryTokens = TokenSet(foldedQuery);
         string foldedName = Fold(artistName);
-        return NamesFolded(foldedQuery, TokenSet(foldedQuery), foldedName, TokenSet(foldedName));
+        return NamesFolded(foldedQuery, queryTokens, IsBareSingleDigit(queryTokens), foldedName, TokenSet(foldedName));
     }
 
     /// <summary>
     /// The one fold-and-tokenize pass <see cref="ResolveQuery"/> builds per artist
     /// name; shared with <see cref="MatchesArtistName"/> so the single-name and
-    /// pool probes cannot drift on what "names" means.
+    /// pool probes cannot drift on what "names" means. The query's token set and
+    /// bare-single-digit flag are pure functions of the query text, so the caller
+    /// computes each once instead of re-deriving them per artist name.
     /// </summary>
-    private static bool NamesFolded(string foldedQuery, HashSet<string> queryTokens, string foldedName, HashSet<string> nameTokens)
+    private static bool NamesFolded(string foldedQuery, HashSet<string> queryTokens, bool queryIsBareSingleDigit, string foldedName, HashSet<string> nameTokens)
         => string.Equals(foldedQuery, foldedName, StringComparison.Ordinal)
-            || (!IsBareSingleDigit(queryTokens)
+            || (!queryIsBareSingleDigit
                 && nameTokens.Count > 0
                 && queryTokens.Count > 0
                 && queryTokens.IsSubsetOf(nameTokens));
@@ -275,7 +287,15 @@ public static class SpokenNumbers
     /// normally.
     /// </summary>
     private static bool IsBareSingleDigit(HashSet<string> queryTokens)
-        => queryTokens.Count == 1 && queryTokens.First().Length == 1 && char.IsDigit(queryTokens.First()[0]);
+    {
+        if (queryTokens.Count != 1)
+        {
+            return false;
+        }
+
+        string only = queryTokens.First();
+        return only.Length == 1 && char.IsDigit(only[0]);
+    }
 
     /// <summary>
     /// The warm-index probe behind the SearchAsync substitution: the first variant
@@ -300,8 +320,13 @@ public static class SpokenNumbers
             nameKeys.Add((folded, TokenSet(folded)));
         }
 
+        // Fold and tokenize the original (and each variant below) exactly once:
+        // the sets are pure functions of the query text, so the per-artist
+        // predicates re-derived the same values on every iteration.
         string foldedOriginal = Fold(original);
-        if (nameKeys.Any(k => NamesFolded(foldedOriginal, TokenSet(foldedOriginal), k.Folded, k.Tokens)))
+        HashSet<string> originalTokens = TokenSet(foldedOriginal);
+        bool originalIsBareDigit = IsBareSingleDigit(originalTokens);
+        if (nameKeys.Any(k => NamesFolded(foldedOriginal, originalTokens, originalIsBareDigit, k.Folded, k.Tokens)))
         {
             return null;
         }
@@ -309,7 +334,9 @@ public static class SpokenNumbers
         foreach (string variant in variants)
         {
             string foldedVariant = Fold(variant);
-            if (nameKeys.Any(k => NamesFolded(foldedVariant, TokenSet(foldedVariant), k.Folded, k.Tokens)))
+            HashSet<string> variantTokens = TokenSet(foldedVariant);
+            bool variantIsBareDigit = IsBareSingleDigit(variantTokens);
+            if (nameKeys.Any(k => NamesFolded(foldedVariant, variantTokens, variantIsBareDigit, k.Folded, k.Tokens)))
             {
                 return variant;
             }
@@ -324,70 +351,57 @@ public static class SpokenNumbers
     private static string Compact(string spaced)
         => LetterDigitJoin.Replace(spaced, m => m.Value.Replace(" ", string.Empty, StringComparison.Ordinal));
 
-    private static Dictionary<string, int> ReverseFor(string language)
+    private static Dictionary<string, int> BuildReverseUnion()
     {
-        lock (ReverseLock)
+        var reverse = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (string each in new[] { "fr", "en", "it" })
         {
-            if (ReverseByLanguage.TryGetValue(language, out Dictionary<string, int>? cached))
+            foreach (KeyValuePair<string, int> pair in BuildReverse(each))
             {
-                return cached;
+                reverse.TryAdd(pair.Key, pair.Value);
             }
-
-            var reverse = new Dictionary<string, int>(StringComparer.Ordinal);
-            if (language == "*")
-            {
-                foreach (string each in new[] { "fr", "en", "it" })
-                {
-                    foreach (KeyValuePair<string, int> pair in ReverseFor(each))
-                    {
-                        reverse.TryAdd(pair.Key, pair.Value);
-                    }
-                }
-
-                // The ToDigits screen: every token that appears in any number word
-                // (so "pink" and "floyd" reject a query before the windowed scan).
-                foreach (string key in reverse.Keys)
-                {
-                    foreach (string token in key.Split(' '))
-                    {
-                        NumberWordScreen.Add(token);
-                    }
-                }
-
-                ReverseByLanguage[language] = reverse;
-                return reverse;
-            }
-
-            for (int n = 0; n <= MaxNumber; n++)
-            {
-                reverse.TryAdd(Fold(Spell(n, language)), n);
-            }
-
-            if (language == "it")
-            {
-                // Spoken Italian often separates tens and units ("ottanta tre").
-                for (int n = 21; n <= 99; n++)
-                {
-                    if (n % 10 != 0)
-                    {
-                        reverse.TryAdd(Fold(ItTens[n / 10] + " " + ItUnits[n % 10]), n);
-                    }
-                }
-            }
-
-            if (language == "fr")
-            {
-                // "quatre vingts" / "deux cents" with the plural the ASR sometimes writes.
-                reverse.TryAdd("quatre vingts", 80);
-                for (int h = 2; h <= 9; h++)
-                {
-                    reverse.TryAdd(Fold(FrUnits[h] + " cents"), h * 100);
-                }
-            }
-
-            ReverseByLanguage[language] = reverse;
-            return reverse;
         }
+
+        return reverse;
+    }
+
+    /// <summary>
+    /// One language's number words to numbers, as a pure build (no cache, no
+    /// lock; the union above is the only cached form).
+    /// </summary>
+    /// <param name="language">The two-letter language code.</param>
+    /// <returns>The language's folded number-word keys with their values.</returns>
+    private static Dictionary<string, int> BuildReverse(string language)
+    {
+        var reverse = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int n = 0; n <= MaxNumber; n++)
+        {
+            reverse.TryAdd(Fold(Spell(n, language)), n);
+        }
+
+        if (language == "it")
+        {
+            // Spoken Italian often separates tens and units ("ottanta tre").
+            for (int n = 21; n <= 99; n++)
+            {
+                if (n % 10 != 0)
+                {
+                    reverse.TryAdd(Fold(ItTens[n / 10] + " " + ItUnits[n % 10]), n);
+                }
+            }
+        }
+
+        if (language == "fr")
+        {
+            // "quatre vingts" / "deux cents" with the plural the ASR sometimes writes.
+            reverse.TryAdd("quatre vingts", 80);
+            for (int h = 2; h <= 9; h++)
+            {
+                reverse.TryAdd(Fold(FrUnits[h] + " cents"), h * 100);
+            }
+        }
+
+        return reverse;
     }
 
     private static string Fold(string text)
@@ -447,7 +461,7 @@ public static class SpokenNumbers
         string hundreds = h == 1 ? "cent" : FrUnits[h] + " cent";
         if (n % 100 == 0)
         {
-            return h == 1 ? "cent" : hundreds + "s";
+            return h == 1 ? hundreds : hundreds + "s";
         }
 
         return hundreds + " " + SpellFrench(n % 100);

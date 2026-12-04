@@ -1901,6 +1901,16 @@ internal static class TestHelpers
 
     internal static IArtistIndex ReadyArtistIndex()
         => Mock.Of<IArtistIndex>(i => i.IsReady == true);
+
+    /// <summary>
+    /// The third readiness shape beside the pair above: a warming-gate-DISABLED
+    /// index (the JF-419 MaxLoadAttempts state). Hoisted here from
+    /// SpokenNumbersSearchTests' private copy (the JF-807 one-owner rule): the
+    /// JF-923.4 cold-lane retry pins drive it (no pool to validate the variants
+    /// against, so the DB retry validates its RESULTS through the guard).
+    /// </summary>
+    internal static IArtistIndex DisabledArtistIndex()
+        => Mock.Of<IArtistIndex>(i => i.IsReady == false && i.IsDisabled == true);
 }
 
 /// <summary>
