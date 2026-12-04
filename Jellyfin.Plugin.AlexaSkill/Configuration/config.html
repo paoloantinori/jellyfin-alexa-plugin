@@ -224,7 +224,7 @@
 
                     <details>
                         <summary><span class="accordion-title">Device Library Bindings</span></summary>
-                            <div class="fieldDescription">Bind an Echo device to a default library (JF-327): requests from that device only see the bound library, intersected with each user's own library restrictions. A recognized voice profile outranks the room. The device id is the Alexa DeviceID: pick it from the list below (say anything to the skill from that device first, then reload this page), or copy it from the plugin log lines or the Jellyfin session.</div>
+                            <div class="fieldDescription">Bind an Echo device to a default library (JF-327): requests from that device only see the bound library, intersected with each user's own library restrictions. A recognized voice profile outranks the room. The device id is the Alexa DeviceID: pick it from the list below (say anything to the skill from that device on an account linked to a plugin user, then reload this page), or copy it from the plugin log lines or the Jellyfin session.</div>
                             <div id="deviceBindingsTable" style="margin-bottom:1em;"></div>
                             <button is="emby-button" type="button" class="raised button-submit block" id="addDeviceBindingBtn" style="display:inline-block;">Add binding</button>
                             <div id="recentDevicesList" style="margin-top:1em;"></div>
@@ -829,6 +829,12 @@
                             if (!target) { target = deviceBindingRow(null); table.appendChild(target); }
                             target.querySelector(".device-binding-id").value = d.deviceId;
                             info.textContent += " (filled, click Save)";
+                            if (!target.querySelector(".device-binding-lib").value) {
+                                var libWarn = document.createElement("span");
+                                libWarn.textContent = "Pick a library for this row: Save drops a row that has a device id but no library.";
+                                libWarn.style.cssText = "width:100%;color:#e5a00d;font-size:0.85em;";
+                                target.appendChild(libWarn);
+                            }
                             btn.remove();
                         });
                         row.appendChild(btn);
