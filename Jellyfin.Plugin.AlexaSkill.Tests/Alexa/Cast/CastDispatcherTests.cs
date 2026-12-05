@@ -172,7 +172,7 @@ public class CastDispatcherTests
 
         using (scope)
         {
-            var dispatcher = target == null ? _dispatcher : new CastDispatcher(target, library ?? MusicLibrary(), TestHelpers.CreateDeviceQueueManager("cast-dispatcher"), new Mock<IUserManager>().Object, Microsoft.Extensions.Logging.LoggerFactory.Create(b => { }).CreateLogger<CastDispatcher>());
+            var dispatcher = target == null ? _dispatcher : BuildDispatcher(target, library ?? MusicLibrary());
             string before = Serialize(response);
             SkillResponse after = await dispatcher.TryCastAsync(request, deviceId, response, UserId, TimeSpan.FromMilliseconds(elapsedMs));
 

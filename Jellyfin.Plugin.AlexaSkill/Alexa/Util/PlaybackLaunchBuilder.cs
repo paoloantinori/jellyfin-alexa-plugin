@@ -2456,6 +2456,18 @@ public sealed class PlaybackLaunchBuilder
     }
 
     /// <summary>
+    /// Whether <see cref="BuildCastStreamUrl"/> can mint for this configuration at all
+    /// (JF-923.5): the proxy flag on and a non-empty token secret, exactly the mint's own
+    /// null conditions read as flags, so a precondition gate pays no HMAC mint. MUST stay
+    /// in sync with the mint's conditions; the dispatcher's URL-shape battery
+    /// (Launch_Urls_AreCredentialFreeProxyShape) guards that sync.
+    /// </summary>
+    /// <param name="config">The live plugin configuration.</param>
+    /// <returns>True when the credential-free cast URL shape is available.</returns>
+    internal static bool CanMintCastUrl(PluginConfiguration config)
+        => config.StreamProxyEnabled && !string.IsNullOrEmpty(config.StreamTokenSecret);
+
+    /// <summary>
     /// Get a cover art image URL for the given item (JF-950 item 2): the signed-token
     /// image-proxy URL when <see cref="PluginConfiguration.StreamProxyEnabled"/> (default),
     /// the legacy api_key-bearing Items image URL otherwise (byte-identical rollback).

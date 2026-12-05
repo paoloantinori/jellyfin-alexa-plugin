@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Alexa.NET;
 using Alexa.NET.Request;
 using Alexa.NET.Request.Type;
 using Alexa.NET.Response;
@@ -170,7 +171,8 @@ public sealed class CastDispatcher
         // The URL shape precondition: the cast mint refuses the legacy api_key fallback
         // shape (a long-lived Jellyfin credential must never enter the speaker's queue,
         // design section 6), so the proxy flag and a real token secret are required.
-        if (PlaybackLaunchBuilder.BuildCastStreamUrl(config, launchItemId.ToString(), userId) == null)
+        // Flags-only check: no URL is minted and discarded just to read the gate.
+        if (!PlaybackLaunchBuilder.CanMintCastUrl(config))
         {
             _logger.LogInformation("Cast: stream proxy or token secret unavailable, device {DeviceId} keeps the AudioPlayer response", deviceId);
             return skillResponse;
@@ -198,17 +200,11 @@ public sealed class CastDispatcher
 
         // The launch batch's URLs mint here; one null aborts the whole cast BEFORE the
         // target is touched (a half-minted cast would be worse than none).
-        var firstBatch = new List<CastTrack>(firstBatchItems.Count);
-        foreach (MediaBrowser.Controller.Entities.BaseItem item in firstBatchItems)
+        List<CastTrack>? firstBatch = MintTracks(firstBatchItems, config, userId);
+        if (firstBatch == null)
         {
-            string? url = PlaybackLaunchBuilder.BuildCastStreamUrl(config, item.Id.ToString(), userId);
-            if (url == null)
-            {
-                _logger.LogInformation("Cast: stream URL unavailable, device {DeviceId} keeps the AudioPlayer response", deviceId);
-                return skillResponse;
-            }
-
-            firstBatch.Add(ToCastTrack(item, url));
+            _logger.LogInformation("Cast: stream URL unavailable, device {DeviceId} keeps the AudioPlayer response", deviceId);
+            return skillResponse;
         }
 
         List<Guid> overflowIds = playOrder.Skip(LaunchBatchCap).ToList();
@@ -226,7 +222,7 @@ public sealed class CastDispatcher
             case CastOutcome.Launched:
                 string speaker = string.IsNullOrWhiteSpace(binding.Label) ? binding.Host : binding.Label;
                 _logger.LogInformation("Cast: launched on {Host} for device {DeviceId}, item {ItemId}", binding.Host, deviceId, launchItemId.ToString("N"));
-                return BuildCastConfirmation(skillResponse, BaseHandler.GetLocalePublic(request), speaker);
+                return BuildCastConfirmation(BaseHandler.GetLocalePublic(request), speaker);
             case CastOutcome.NotApplicable:
                 _logger.LogDebug("Cast: target declined the launch on {Host} (device {DeviceId}), the AudioPlayer response goes out unchanged", binding.Host, deviceId);
                 return skillResponse;
@@ -239,26 +235,14 @@ public sealed class CastDispatcher
 
     /// <summary>
     /// Rebuilds the response as the cast confirmation: the play directives are dropped
-    /// (the Echo must not also start the same queue), the session-ending Tell names the
-    /// speaker, and the session attributes are cleared (a session-ending response carries
-    /// none, JF-387's terminal shape).
+    /// (the Echo must not also start the same queue) and the codebase's session-ending
+    /// Tell idiom (ResponseBuilder.Tell, BaseHandler's confirmation shape) names the
+    /// speaker. A fresh Tell response carries no session attributes and Version "1.0",
+    /// which is JF-387's terminal shape exactly (every pipeline response is "1.0", so
+    /// the old hand-built copy of the original's Version was inert).
     /// </summary>
-    private static SkillResponse BuildCastConfirmation(SkillResponse original, string locale, string speaker)
-    {
-        return new SkillResponse
-        {
-            Version = original.Version,
-            SessionAttributes = null,
-            Response = new ResponseBody
-            {
-                OutputSpeech = new PlainTextOutputSpeech
-                {
-                    Text = ResponseStrings.Get("CastLaunchedOnSpeaker", locale, speaker),
-                },
-                ShouldEndSession = true,
-            },
-        };
-    }
+    private static SkillResponse BuildCastConfirmation(string locale, string speaker)
+        => ResponseBuilder.Tell(ResponseStrings.Get("CastLaunchedOnSpeaker", locale, speaker));
 
     /// <summary>
     /// The play-order ids from the device queue, starting at the launched item and
@@ -275,8 +259,11 @@ public sealed class CastDispatcher
             return new List<Guid> { launchItemId };
         }
 
-        string launchId = launchItemId.ToString("N");
-        int startIndex = queue.ItemIds.FindIndex(id => StreamTokenCodec.NamesItem(id, launchId));
+        // The launch id is the loop invariant: compare each row's PARSED token against
+        // the Guid directly instead of NamesItem, which would re-parse the invariant's
+        // string form on every scanned row (identical semantics: the launch id always
+        // parses, so NamesItem's second leg was constant-true).
+        int startIndex = queue.ItemIds.FindIndex(id => StreamTokenCodec.TryGetItemId(id, out Guid rowItemId) && rowItemId == launchItemId);
         if (startIndex < 0)
         {
             return new List<Guid> { launchItemId };
@@ -394,13 +381,31 @@ public sealed class CastDispatcher
             throw new InvalidOperationException($"a tail page on device {deviceId} is not castable music, the tail aborts");
         }
 
+        List<CastTrack>? tracks = MintTracks(items, config, userId);
+        if (tracks == null)
+        {
+            throw new InvalidOperationException("cast stream URL unavailable for a tail item, the tail aborts");
+        }
+
+        return tracks;
+    }
+
+    /// <summary>
+    /// Mints every item's cast URL and maps the batch to tracks, in play order. Null when
+    /// any mint refuses (proxy off or an empty secret): the launch batch and the tail
+    /// pages both abort on a null mint, a half-minted batch is never sent, so the two
+    /// call sites keep only their differing null handling (log-and-return the original
+    /// response vs throw).
+    /// </summary>
+    private static List<CastTrack>? MintTracks(IReadOnlyList<MediaBrowser.Controller.Entities.BaseItem> items, PluginConfiguration config, Guid userId)
+    {
         var tracks = new List<CastTrack>(items.Count);
         foreach (MediaBrowser.Controller.Entities.BaseItem item in items)
         {
             string? url = PlaybackLaunchBuilder.BuildCastStreamUrl(config, item.Id.ToString(), userId);
             if (url == null)
             {
-                throw new InvalidOperationException("cast stream URL unavailable for a tail item, the tail aborts");
+                return null;
             }
 
             tracks.Add(ToCastTrack(item, url));
