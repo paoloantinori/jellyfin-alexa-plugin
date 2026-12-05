@@ -231,6 +231,18 @@
                     </details>
 
                     <details>
+                        <summary><span class="accordion-title">Cast (EXPERIMENTAL)</span></summary>
+                            <div class="fieldDescription">EXPERIMENTAL, off by default, never device-verified on a Sonos Era 100: when enabled, a device bound below has its FRESH music plays (new playback, not resume/skip) cast to the configured speaker instead of playing on the Echo. The speaker must be able to reach this server's public address. On any cast failure the play simply happens on the Echo as usual.</div>
+                            <div class="checkboxContainer checkboxContainer-withDescription">
+                                <label><input type="checkbox" is="emby-checkbox" id="CastEnabled" /> <span>Enable cast for bound devices (EXPERIMENTAL)</span></label>
+                                <div class="fieldDescription checkboxFieldDescription">Off by default. Cast targets are per device: a device without an entry below keeps the Echo AudioPlayer behavior unchanged.</div>
+                            </div>
+                            <div id="castBindingsTable" style="margin-bottom:1em;"></div>
+                            <button is="emby-button" type="button" class="raised button-submit block" id="addCastBindingBtn" style="display:inline-block;">Add cast target</button>
+                            <div class="fieldDescription" style="margin-top:0.5em;">Host is the speaker's LAN address (IP or name); Sonos speakers answer on port 1400. The Alexa Device ID comes from the device picker in the Device Library Bindings section (click "Use in binding" there fills an empty row in this table too), or from the plugin log lines.</div>
+                    </details>
+
+                    <details>
                         <summary><span class="accordion-title">Playback Preferences</span></summary>
                             <div class="fieldDescription">Fine-tune how audio is delivered to Alexa devices. Changes take effect on the next playback request.</div>
                             <div class="checkboxContainer checkboxContainer-withDescription">
@@ -601,6 +613,8 @@
 
                     // Mood overrides (JF-355) — render array of {Mood, Genres} as "mood: genres" lines
                     renderDeviceBindings(config.DeviceLibraryBindings || []);
+                    renderCastBindings(config.CastTargetBindings || []);
+                    document.querySelector("#CastEnabled").checked = config.CastEnabled === true;
                     loadRecentDevices();
 
                     var moodTA = document.querySelector("#MoodGenreOverrides");
@@ -835,6 +849,17 @@
                                 libWarn.style.cssText = "width:100%;color:#e5a00d;font-size:0.85em;";
                                 target.appendChild(libWarn);
                             }
+                            // JF-923.5: the same click fills an empty CAST binding row too
+                            // (the device picker serves both editors).
+                            var castTable = document.querySelector("#castBindingsTable");
+                            if (castTable) {
+                                var castTarget = null;
+                                castTable.querySelectorAll("#castBindingsTable > div").forEach(function (cRow) {
+                                    if (!castTarget && !cRow.querySelector(".cast-binding-id").value.trim()) { castTarget = cRow; }
+                                });
+                                if (!castTarget) { castTarget = castBindingRow(null); castTable.appendChild(castTarget); }
+                                castTarget.querySelector(".cast-binding-id").value = d.deviceId;
+                            }
                             btn.remove();
                         });
                         row.appendChild(btn);
@@ -907,6 +932,84 @@
                         libraryId: lib,
                         libraryName: opt ? opt.textContent : "",
                         deviceName: row.querySelector(".device-binding-name").value.trim()
+                    });
+                });
+                return out;
+            }
+
+            // JF-923.5: the cast target bindings editor (per-device speaker host; per-device
+            // BY DESIGN, no global cast host). Same row mechanics as the Device Library
+            // Bindings editor; the RecentAlexaDevices picker fills an empty row here too.
+            function renderCastBindings(bindings) {
+                var host = document.querySelector("#castBindingsTable");
+                if (!host) { return; }
+                host.innerHTML = "";
+                (bindings || []).forEach(function (b) { host.appendChild(castBindingRow(b)); });
+                var addBtn = document.querySelector("#addCastBindingBtn");
+                if (addBtn && !addBtn._wired) {
+                    addBtn._wired = true;
+                    addBtn.addEventListener("click", function () {
+                        host.appendChild(castBindingRow(null));
+                    });
+                }
+            }
+
+            function castBindingRow(binding) {
+                var row = document.createElement("div");
+                row.style.cssText = "display:flex;gap:0.5em;align-items:center;margin-bottom:0.5em;flex-wrap:wrap;";
+                var name = document.createElement("input");
+                name.setAttribute("is", "emby-input");
+                name.type = "text";
+                name.placeholder = "Label (e.g. Kitchen speaker)";
+                name.value = binding ? (binding.Label || "") : "";
+                name.style.cssText = "flex:1 1 120px;min-width:110px;";
+                name.className = "cast-binding-name";
+                var id = document.createElement("input");
+                id.setAttribute("is", "emby-input");
+                id.type = "text";
+                id.placeholder = "Alexa Device ID";
+                id.value = binding ? (binding.DeviceId || "") : "";
+                id.style.cssText = "flex:2 1 220px;min-width:180px;";
+                id.className = "cast-binding-id";
+                var hostInput = document.createElement("input");
+                hostInput.setAttribute("is", "emby-input");
+                hostInput.type = "text";
+                hostInput.placeholder = "Speaker host (IP or name)";
+                hostInput.value = binding ? (binding.Host || "") : "";
+                hostInput.style.cssText = "flex:1 1 140px;min-width:130px;";
+                hostInput.className = "cast-binding-host";
+                var kind = document.createElement("select");
+                kind.setAttribute("is", "emby-select");
+                kind.style.cssText = "flex:0 1 130px;min-width:110px;";
+                kind.className = "cast-binding-kind";
+                var sonos = document.createElement("option");
+                sonos.value = "sonos";
+                sonos.textContent = "Sonos";
+                kind.appendChild(sonos);
+                kind.value = binding && binding.TargetKind ? binding.TargetKind : "sonos";
+                var del = document.createElement("button");
+                del.setAttribute("is", "emby-button");
+                del.type = "button";
+                del.className = "raised";
+                del.textContent = "Remove";
+                del.style.cssText = "flex:0 0 auto;";
+                del.addEventListener("click", function () { row.remove(); });
+                row.appendChild(name); row.appendChild(id); row.appendChild(hostInput); row.appendChild(kind); row.appendChild(del);
+                return row;
+            }
+
+            function collectCastBindings() {
+                var out = [];
+                document.querySelectorAll("#castBindingsTable > div").forEach(function (row) {
+                    var id = row.querySelector(".cast-binding-id").value.trim();
+                    var host = row.querySelector(".cast-binding-host").value.trim();
+                    // A row needs BOTH a device id and a host: Save drops an incomplete row.
+                    if (!id || !host) { return; }
+                    out.push({
+                        deviceId: id,
+                        host: host,
+                        label: row.querySelector(".cast-binding-name").value.trim(),
+                        targetKind: row.querySelector(".cast-binding-kind").value
                     });
                 });
                 return out;
@@ -1846,7 +1949,9 @@
                         DefaultPostPlayBehavior: config.DefaultPostPlayBehavior,
                         DefaultCrossMediaArtistSuggestion: config.DefaultCrossMediaArtistSuggestion,
                         DefaultDiagnosticInteractionLogging: config.DefaultDiagnosticInteractionLogging,
-                        DeviceLibraryBindings: collectDeviceBindings()
+                        DeviceLibraryBindings: collectDeviceBindings(),
+                        CastEnabled: document.querySelector("#CastEnabled").checked,
+                        CastTargetBindings: collectCastBindings()
                     };
                     ApiClient.ajax({
                         type: "PATCH",

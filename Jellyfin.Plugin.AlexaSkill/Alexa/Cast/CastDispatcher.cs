@@ -1,0 +1,411 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Alexa.NET.Request;
+using Alexa.NET.Request.Type;
+using Alexa.NET.Response;
+using Alexa.NET.Response.Directive;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Playback;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
+using Jellyfin.Plugin.AlexaSkill.Configuration;
+using MediaBrowser.Controller.Library;
+using Microsoft.Extensions.Logging;
+using User = Jellyfin.Plugin.AlexaSkill.Entities.User;
+
+namespace Jellyfin.Plugin.AlexaSkill.Alexa.Cast;
+
+/// <summary>
+/// The tier A cast dispatcher (JF-923.5): the ONE post-pipeline seam the controller calls
+/// (design section 1). Every decision is a cheap precondition read; ANY miss returns the
+/// ORIGINAL response untouched, and the whole body is wrapped so any exception (budget,
+/// target failure, or a dispatcher bug) also returns the original response unchanged.
+/// That wrap is the fork's defect class closed at the source. Logging names host and item
+/// ids only, never URLs and never SOAP bodies (they carry the stream token).
+/// </summary>
+public sealed class CastDispatcher
+{
+    /// <summary>The cast's own budget in milliseconds, independent of the request token (design section 3).</summary>
+    public const int CastBudgetMs = 2000;
+
+    /// <summary>The cast is skipped when the pipeline already consumed this much of the request wall clock (design section 3).</summary>
+    public const int PipelineElapsedSkipMs = 5000;
+
+    /// <summary>
+    /// Launch-batch cap: only this many queue items are resolved, gated, and URL-minted
+    /// on the launch path (all inside the request wall clock, before the budgeted launch);
+    /// the remainder of the play order and the continuation pages are resolved, gated, and
+    /// minted lazily page by page in the background tail. The eager segment is bounded to
+    /// cap in-memory item-cache hits plus cap HMAC mints (milliseconds), which is the
+    /// documented residual against Alexa's ~8s window on top of the design's 5s skip + 2s
+    /// budget arithmetic (design section 3).
+    /// </summary>
+    internal const int LaunchBatchCap = 50;
+
+    private readonly ICastTarget _castTarget;
+    private readonly ILibraryManager _libraryManager;
+    private readonly DeviceQueueManager _deviceQueueManager;
+    private readonly IUserManager _userManager;
+    private readonly ILogger<CastDispatcher> _logger;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CastDispatcher"/> class.
+    /// </summary>
+    /// <param name="castTarget">The cast target (the Sonos arm is the only tier A implementation).</param>
+    /// <param name="libraryManager">The Jellyfin library manager (queue item resolution, music gate).</param>
+    /// <param name="deviceQueueManager">The per-device queue owner (the play order source).</param>
+    /// <param name="userManager">The Jellyfin user manager (continuation fetch user).</param>
+    /// <param name="logger">The logger.</param>
+    public CastDispatcher(
+        ICastTarget castTarget,
+        ILibraryManager libraryManager,
+        DeviceQueueManager deviceQueueManager,
+        IUserManager userManager,
+        ILogger<CastDispatcher> logger)
+    {
+        _castTarget = castTarget;
+        _libraryManager = libraryManager;
+        _deviceQueueManager = deviceQueueManager;
+        _userManager = userManager;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Attempts the cast after the pipeline produced its response. Returns the ORIGINAL
+    /// response unchanged unless every precondition held and the target reported
+    /// <see cref="CastOutcome.Launched"/>, in which case the response speaks the cast
+    /// confirmation instead of carrying the play directive (the Echo would otherwise also
+    /// start playing the same queue, design sections 1+3). The request-level cancellation
+    /// is deliberately NOT a parameter: the cast's budget is its own CTS (design section
+    /// 3), so a request-level cancel never shortens a cast in flight.
+    /// </summary>
+    /// <param name="request">The Alexa request (the class gate and the locale source).</param>
+    /// <param name="deviceId">The requesting device id (the binding key).</param>
+    /// <param name="skillResponse">The pipeline's response; NEVER mutated on any miss or failure.</param>
+    /// <param name="userId">The plugin user id (the fetch user and URL mint selector).</param>
+    /// <param name="pipelineElapsed">How much of the request wall clock the pipeline consumed.</param>
+    /// <returns>The response to serialize: the original, or the cast confirmation.</returns>
+    public async Task<SkillResponse> TryCastAsync(
+        Request request,
+        string deviceId,
+        SkillResponse skillResponse,
+        Guid userId,
+        TimeSpan pipelineElapsed)
+    {
+        // The whole body is wrapped: any exception returns the original response unchanged
+        // (design section 1, the fork's defect class closed at the source).
+        try
+        {
+            return await TryCastCoreAsync(request, deviceId, skillResponse, userId, pipelineElapsed).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Cast dispatcher fault: the original AudioPlayer response goes out unchanged (device {DeviceId})", deviceId);
+            return skillResponse;
+        }
+    }
+
+    /// <param name="request">The Alexa request (the class gate and the locale source).</param>
+    /// <param name="deviceId">The requesting device id (the binding key).</param>
+    /// <param name="skillResponse">The pipeline's response; NEVER mutated on any miss or failure.</param>
+    /// <param name="userId">The plugin user id (the fetch user and URL mint selector).</param>
+    /// <param name="pipelineElapsed">How much of the request wall clock the pipeline consumed.</param>
+    private async Task<SkillResponse> TryCastCoreAsync(
+        Request request,
+        string deviceId,
+        SkillResponse skillResponse,
+        Guid userId,
+        TimeSpan pipelineElapsed)
+    {
+        // Class gate (design section 1): IntentRequest and LaunchRequest ONLY. The
+        // allowlist subsumes BaseHandler.IsTapRequest/IsEventRequest (taps ARE events in
+        // that classification, and an event response must stay the keep-alive ack: the
+        // tap contract bans outputSpeech, JF-983), and also excludes the classes neither
+        // predicate names (SessionEnded, SystemExceptionEncountered).
+        if (request is not (IntentRequest or LaunchRequest))
+        {
+            return skillResponse;
+        }
+
+        // Config is read LIVE per call (design section 10): an injected snapshot goes stale
+        // after a config replace (the known JF-1005 stale-read class).
+        PluginConfiguration? config = Plugin.Instance?.Configuration;
+        if (config == null || !config.CastEnabled)
+        {
+            return skillResponse;
+        }
+
+        CastTargetBinding? binding = config.GetCastTargetBinding(deviceId);
+        if (binding == null || !_castTarget.Matches(binding))
+        {
+            // Every other Echo in a cast household sits here permanently: Debug.
+            _logger.LogDebug("Cast: device {DeviceId} has no cast binding, the AudioPlayer response goes out unchanged", deviceId);
+            return skillResponse;
+        }
+
+        // Round-1 scope: a fresh ReplaceAll music play at offset 0. An offset-bearing play
+        // (resume/jump/skip) means the Echo path already carries a position and a cast
+        // would restart from the head (design sections 1+4, R2-F2), so it is a miss.
+        if (skillResponse.Response?.Directives?.OfType<AudioPlayerPlayDirective>().FirstOrDefault()
+            is not { } playDirective
+            || playDirective.PlayBehavior != PlayBehavior.ReplaceAll
+            || playDirective.AudioItem?.Stream == null
+            || playDirective.AudioItem.Stream.OffsetInMilliseconds != 0
+            || !StreamTokenCodec.TryGetItemId(playDirective.AudioItem.Stream.Token, out Guid launchItemId))
+        {
+            return skillResponse;
+        }
+
+        // Hard requirement 1 (design section 3): the cast is skipped when the pipeline
+        // already consumed 5s or more of the request wall clock.
+        if (pipelineElapsed.TotalMilliseconds >= PipelineElapsedSkipMs)
+        {
+            _logger.LogInformation("Cast: skipped, the pipeline consumed {ElapsedMs} ms of the request budget (device {DeviceId})", (int)pipelineElapsed.TotalMilliseconds, deviceId);
+            return skillResponse;
+        }
+
+        // The URL shape precondition: the cast mint refuses the legacy api_key fallback
+        // shape (a long-lived Jellyfin credential must never enter the speaker's queue,
+        // design section 6), so the proxy flag and a real token secret are required.
+        if (PlaybackLaunchBuilder.BuildCastStreamUrl(config, launchItemId.ToString(), userId) == null)
+        {
+            _logger.LogInformation("Cast: stream proxy or token secret unavailable, device {DeviceId} keeps the AudioPlayer response", deviceId);
+            return skillResponse;
+        }
+
+        User? pluginUser = config.GetUserById(userId);
+        if (pluginUser == null)
+        {
+            _logger.LogInformation("Cast: plugin user {UserId} not found, device {DeviceId} keeps the AudioPlayer response", userId, deviceId);
+            return skillResponse;
+        }
+
+        // The play order: the device queue from the launched item (the same order the Echo
+        // queue carries, duplicates preserved like PlaylistTrackResolver keeps them). Only
+        // the launch batch resolves eagerly; the overflow ids ride the tail.
+        List<Guid> playOrder = ResolvePlayOrderIds(deviceId, launchItemId);
+        List<MediaBrowser.Controller.Entities.BaseItem> firstBatchItems = ResolveItems(playOrder.Take(LaunchBatchCap));
+        if (firstBatchItems.Count == 0 || !CastMusicGate.IsCastableMusic(firstBatchItems, _libraryManager))
+        {
+            // Non-music queues never cast (hard requirement 2, design section 4). Debug:
+            // a book or video play on a bound device is a legitimate steady state.
+            _logger.LogDebug("Cast: queue on device {DeviceId} is not castable music ({Count} item(s) resolved), the AudioPlayer response goes out unchanged", deviceId, firstBatchItems.Count);
+            return skillResponse;
+        }
+
+        // The launch batch's URLs mint here; one null aborts the whole cast BEFORE the
+        // target is touched (a half-minted cast would be worse than none).
+        var firstBatch = new List<CastTrack>(firstBatchItems.Count);
+        foreach (MediaBrowser.Controller.Entities.BaseItem item in firstBatchItems)
+        {
+            string? url = PlaybackLaunchBuilder.BuildCastStreamUrl(config, item.Id.ToString(), userId);
+            if (url == null)
+            {
+                _logger.LogInformation("Cast: stream URL unavailable, device {DeviceId} keeps the AudioPlayer response", deviceId);
+                return skillResponse;
+            }
+
+            firstBatch.Add(ToCastTrack(item, url));
+        }
+
+        List<Guid> overflowIds = playOrder.Skip(LaunchBatchCap).ToList();
+        Func<CancellationToken, Task<IReadOnlyList<CastTrack>>>? fetchMore = BuildFetchMore(deviceId, userId, pluginUser, overflowIds);
+
+        var castRequest = new CastRequest(binding.Host, firstBatch, fetchMore);
+
+        // The cast's OWN budget, linked to nothing: the request-level cancel never
+        // shortens the cast and the cast never eats request budget (design section 3).
+        using var budgetCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(CastBudgetMs));
+        CastOutcome outcome = await _castTarget.TryLaunchAsync(castRequest, budgetCts.Token).ConfigureAwait(false);
+
+        switch (outcome)
+        {
+            case CastOutcome.Launched:
+                string speaker = string.IsNullOrWhiteSpace(binding.Label) ? binding.Host : binding.Label;
+                _logger.LogInformation("Cast: launched on {Host} for device {DeviceId}, item {ItemId}", binding.Host, deviceId, launchItemId.ToString("N"));
+                return BuildCastConfirmation(skillResponse, BaseHandler.GetLocalePublic(request), speaker);
+            case CastOutcome.NotApplicable:
+                _logger.LogDebug("Cast: target declined the launch on {Host} (device {DeviceId}), the AudioPlayer response goes out unchanged", binding.Host, deviceId);
+                return skillResponse;
+            default:
+                // Failed: triage gold, Information minimum (design section 14, open question 2).
+                _logger.LogInformation("Cast: launch failed on {Host} (device {DeviceId}), the original AudioPlayer response goes out unchanged", binding.Host, deviceId);
+                return skillResponse;
+        }
+    }
+
+    /// <summary>
+    /// Rebuilds the response as the cast confirmation: the play directives are dropped
+    /// (the Echo must not also start the same queue), the session-ending Tell names the
+    /// speaker, and the session attributes are cleared (a session-ending response carries
+    /// none, JF-387's terminal shape).
+    /// </summary>
+    private static SkillResponse BuildCastConfirmation(SkillResponse original, string locale, string speaker)
+    {
+        return new SkillResponse
+        {
+            Version = original.Version,
+            SessionAttributes = null,
+            Response = new ResponseBody
+            {
+                OutputSpeech = new PlainTextOutputSpeech
+                {
+                    Text = ResponseStrings.Get("CastLaunchedOnSpeaker", locale, speaker),
+                },
+                ShouldEndSession = true,
+            },
+        };
+    }
+
+    /// <summary>
+    /// The play-order ids from the device queue, starting at the launched item and
+    /// following the queue (the fork's PlayOrder semantics), or the single launched item
+    /// when the queue is empty or does not contain it. Duplicates are PRESERVED
+    /// (PlaylistTrackResolver's convention: a repeated track plays twice), and queue rows
+    /// that parse to no item id are skipped.
+    /// </summary>
+    private List<Guid> ResolvePlayOrderIds(string deviceId, Guid launchItemId)
+    {
+        DeviceQueue? queue = _deviceQueueManager.GetQueue(deviceId);
+        if (queue == null || queue.ItemIds.Count == 0)
+        {
+            return new List<Guid> { launchItemId };
+        }
+
+        string launchId = launchItemId.ToString("N");
+        int startIndex = queue.ItemIds.FindIndex(id => StreamTokenCodec.NamesItem(id, launchId));
+        if (startIndex < 0)
+        {
+            return new List<Guid> { launchItemId };
+        }
+
+        var ordered = new List<Guid>(queue.ItemIds.Count - startIndex);
+        for (int i = startIndex; i < queue.ItemIds.Count; i++)
+        {
+            if (StreamTokenCodec.TryGetItemId(queue.ItemIds[i], out Guid id))
+            {
+                ordered.Add(id);
+            }
+        }
+
+        return ordered;
+    }
+
+    /// <summary>
+    /// Resolves item ids through the library manager, skipping ids that resolve to
+    /// nothing (a library remap between launch and cast must not veto the whole queue on
+    /// one vanished id; the launch batch emptying out entirely is the veto).
+    /// </summary>
+    private List<MediaBrowser.Controller.Entities.BaseItem> ResolveItems(IEnumerable<Guid> ids)
+    {
+        var resolved = new List<MediaBrowser.Controller.Entities.BaseItem>();
+        foreach (Guid id in ids)
+        {
+            if (_libraryManager.GetItemById(id) is { } item)
+            {
+                resolved.Add(item);
+            }
+        }
+
+        return resolved;
+    }
+
+    /// <summary>
+    /// Maps a Jellyfin item to a cast track (metadata + its minted URL).
+    /// </summary>
+    private static CastTrack ToCastTrack(MediaBrowser.Controller.Entities.BaseItem item, string url)
+    {
+        string? artist = null;
+        string? album = null;
+        if (item is MediaBrowser.Controller.Entities.Audio.Audio audio)
+        {
+            artist = audio.Artists?.FirstOrDefault();
+            album = audio.Album;
+        }
+
+        TimeSpan? duration = item.RunTimeTicks is { } ticks && ticks > 0 ? TimeSpan.FromTicks(ticks) : null;
+        return new CastTrack(item.Id, item.Name ?? string.Empty, artist, album, item.Container, duration, url);
+    }
+
+    /// <summary>
+    /// Builds the continuation source for the background tail (design section 9): first
+    /// the play-order items beyond the launch batch cap (resolved, gated, and minted
+    /// lazily per cap-sized page), then the progressive queue's remaining pages via
+    /// <see cref="QueueContinuationStore"/> and <see cref="QueueContinuationFetcher"/>.
+    /// Null when the queue is complete by construction (no store entry and the play order
+    /// fits the cap; the JF-927 shuffle arm leaves no store entry, so a shuffled queue
+    /// never fetches). Every page is music-gated page-wise: a non-music row aborts the
+    /// tail (the launch batch was gated whole before launch, so what already plays is
+    /// music; the staged gate is the launch-batch cap's documented cost).
+    /// </summary>
+    private Func<CancellationToken, Task<IReadOnlyList<CastTrack>>>? BuildFetchMore(
+        string deviceId,
+        Guid userId,
+        User pluginUser,
+        List<Guid> overflowIds)
+    {
+        QueueContinuation? continuation = QueueContinuationStore.Get(userId, deviceId);
+        if (overflowIds.Count == 0 && continuation == null)
+        {
+            return null;
+        }
+
+        int overflowCursor = 0;
+
+        return async cancellationToken =>
+        {
+            if (overflowCursor < overflowIds.Count)
+            {
+                int take = Math.Min(LaunchBatchCap, overflowIds.Count - overflowCursor);
+                List<MediaBrowser.Controller.Entities.BaseItem> items = ResolveItems(overflowIds.GetRange(overflowCursor, take));
+                overflowCursor += take;
+                return GateAndMintPage(items, deviceId, userId);
+            }
+
+            if (continuation == null)
+            {
+                return Array.Empty<CastTrack>();
+            }
+
+            IReadOnlyList<MediaBrowser.Controller.Entities.BaseItem> batch = QueueContinuationFetcher.FetchNextBatch(
+                continuation, _libraryManager, _userManager, _logger, pluginUser);
+            if (batch.Count == 0)
+            {
+                return Array.Empty<CastTrack>();
+            }
+
+            return GateAndMintPage(batch, deviceId, userId);
+        };
+    }
+
+    /// <summary>
+    /// One tail page: gate it page-wise (a non-music row aborts the tail; the exception
+    /// lands in the target's one-warning tail handler), then mint every URL. A null mint
+    /// aborts the tail the same way.
+    /// </summary>
+    private List<CastTrack> GateAndMintPage(IReadOnlyList<MediaBrowser.Controller.Entities.BaseItem> items, string deviceId, Guid userId)
+    {
+        PluginConfiguration? config = Plugin.Instance?.Configuration;
+        if (config == null || !CastMusicGate.IsCastableMusic(items, _libraryManager))
+        {
+            throw new InvalidOperationException($"a tail page on device {deviceId} is not castable music, the tail aborts");
+        }
+
+        var tracks = new List<CastTrack>(items.Count);
+        foreach (MediaBrowser.Controller.Entities.BaseItem item in items)
+        {
+            string? url = PlaybackLaunchBuilder.BuildCastStreamUrl(config, item.Id.ToString(), userId);
+            if (url == null)
+            {
+                throw new InvalidOperationException("cast stream URL unavailable for a tail item, the tail aborts");
+            }
+
+            tracks.Add(ToCastTrack(item, url));
+        }
+
+        return tracks;
+    }
+}

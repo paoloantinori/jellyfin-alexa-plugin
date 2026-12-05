@@ -15,6 +15,7 @@ using Jellyfin.Plugin.AlexaSkill.Alexa;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Apl;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Cast;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Pipeline;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Playback;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
@@ -56,6 +57,7 @@ public class AlexaSkillController : ControllerBase
     private readonly RequestCounters _counters;
     private readonly RequestPipeline _pipeline;
     private readonly IEnumerable<BaseHandler> _handlers;
+    private readonly CastDispatcher? _castDispatcher;
 
     private readonly CsrfTokenHandler _csrfTokenHandler;
 
@@ -68,13 +70,16 @@ public class AlexaSkillController : ControllerBase
     /// <param name="counters">Request counters for metrics.</param>
     /// <param name="pipeline">The request pipeline for interceptor-based request processing.</param>
     /// <param name="handlers">The registered intent/event handlers.</param>
+    /// <param name="castDispatcher">The tier A cast dispatcher (JF-923.5); optional so
+    /// explicit constructions (tests) stay valid, DI supplies the production singleton.</param>
     public AlexaSkillController(
         IUserManager userManager,
         ISessionManager sessionManager,
         ILoggerFactory loggerFactory,
         RequestCounters counters,
         RequestPipeline pipeline,
-        IEnumerable<BaseHandler> handlers)
+        IEnumerable<BaseHandler> handlers,
+        CastDispatcher? castDispatcher = null)
     {
         _userManager = userManager;
         _sessionManager = sessionManager;
@@ -82,6 +87,7 @@ public class AlexaSkillController : ControllerBase
         _counters = counters;
         _pipeline = pipeline;
         _handlers = handlers;
+        _castDispatcher = castDispatcher;
 
         _csrfTokenHandler = Plugin.Instance!.CsrfTokenHandler;
     }
@@ -510,7 +516,26 @@ public class AlexaSkillController : ControllerBase
                     _logger.LogDebug("Routing to FindSongIntentHandler due to active FindSong session (NLU intent was {Intent})", intentName);
                 }
 
+                var pipelineStopwatch = System.Diagnostics.Stopwatch.StartNew();
                 SkillResponse skillResponse = await _pipeline.ExecuteAsync(selectedHandler, req.Request, req.Context, req.Session, cts.Token).ConfigureAwait(false);
+                pipelineStopwatch.Stop();
+
+                // JF-923.5 tier A: the ONE post-pipeline cast seam. The dispatcher's
+                // precondition battery (request class, live CastEnabled flag, per-device
+                // binding, directive shape, offset 0, music gate, 5s skip) returns the
+                // ORIGINAL response unchanged on every miss, and its wrapped body returns
+                // the original on ANY failure or fault, so a device without a cast binding
+                // keeps byte-identical responses by construction (design section 2).
+                if (_castDispatcher != null)
+                {
+                    // user.Id, NOT the token-derived userId above: a voice-profile
+                    // (personId) user resolves with a Guid.Empty token id, and the cast
+                    // path keys config lookup, URL minting, and the continuation store on
+                    // the PLUGIN user id (code-review F1).
+                    skillResponse = await _castDispatcher.TryCastAsync(
+                        req.Request, deviceId, skillResponse, user.Id, pipelineStopwatch.Elapsed).ConfigureAwait(false);
+                }
+
                 return SkillResponseContent(skillResponse);
             }
         }

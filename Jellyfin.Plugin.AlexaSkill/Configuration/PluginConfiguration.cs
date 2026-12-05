@@ -111,6 +111,16 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool StreamProxyEnabled { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets the cast tier A opt-in (JF-923.5): when on, a device with a
+    /// <see cref="CastTargetBindings"/> entry has its fresh music plays (AudioPlayer.Play
+    /// ReplaceAll at offset 0) cast to the configured speaker via its native queue instead
+    /// of playing on the Echo. DEFAULT OFF and EXPERIMENTAL-until-device-test: without a
+    /// recorded Era 100 device test this ships dark and is never claimed "working"
+    /// (charter v2 punto 4, the dossier declaration rule).
+    /// </summary>
+    public bool CastEnabled { get; set; } = false;
+
+    /// <summary>
     /// Gets or sets the base URL the stream proxy uses for its SERVER-SIDE fetches from
     /// Jellyfin (JF-950 item 2). Must point at the loopback/interface address of the
     /// Jellyfin process the plugin runs inside (default http://localhost:8096), NOT
@@ -509,6 +519,38 @@ public class PluginConfiguration : BasePluginConfiguration
 #pragma warning disable CA2227
     public Collection<DeviceLibraryBinding> DeviceLibraryBindings { get; set; } = new();
 #pragma warning restore CA2227
+
+    /// <summary>
+    /// Gets or sets the per-device cast bindings (JF-923.5 tier A): an Alexa device whose
+    /// deviceId has an entry here casts its fresh music plays to the entry's speaker host
+    /// when <see cref="CastEnabled"/> is on. Per-device BY DESIGN (charter hard requirement
+    /// 3): there is NO global cast host, so a device that is not explicitly bound keeps the
+    /// Echo AudioPlayer path byte-identically. Multiple Sonos speakers supported; the
+    /// TargetKind selects the cast arm (null and "sonos" mean Sonos, design section 5).
+    /// Stored as a list because XmlSerializer cannot serialize Dictionary.
+    /// </summary>
+#pragma warning disable CA2227
+    public Collection<CastTargetBinding> CastTargetBindings { get; set; } = new();
+#pragma warning restore CA2227
+
+    /// <summary>
+    /// Finds the cast binding for an Alexa device id, or null when the device is not
+    /// bound. Case-insensitive device id compare (the same shape as
+    /// <see cref="GetDeviceLibraryBinding"/>).
+    /// </summary>
+    /// <param name="deviceId">The Alexa device id from the request context.</param>
+    /// <returns>The binding, or null.</returns>
+    public CastTargetBinding? GetCastTargetBinding(string? deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+        {
+            return null;
+        }
+
+        return CastTargetBindings.FirstOrDefault(b =>
+            string.Equals(b.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(b.Host));
+    }
 
     /// <summary>
     /// Finds the library binding for an Alexa device id, or null when the device is
@@ -1251,4 +1293,27 @@ public class DeviceLibraryBinding
 
     /// <summary>Display-only label for the device (e.g. "Cucina", "Kids room").</summary>
     public string DeviceName { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// XML-serializable admin mapping of an Alexa device (an Echo) to a cast target speaker
+/// (JF-923.5 tier A). DeviceId is the raw Alexa device id from the request context; Host
+/// is the speaker's LAN host (IP address or name) its UPnP AVTransport service answers
+/// on; Label is display-only (and the spoken confirmation's speaker name); TargetKind
+/// selects the cast arm (null and "sonos" mean Sonos, so pre-kind XML deserializes
+/// unchanged, design section 5 R2-F9).
+/// </summary>
+public class CastTargetBinding
+{
+    /// <summary>The Alexa device id (Context.System.Device.DeviceID).</summary>
+    public string DeviceId { get; set; } = string.Empty;
+
+    /// <summary>The cast target's LAN host (IP address or name).</summary>
+    public string Host { get; set; } = string.Empty;
+
+    /// <summary>Display-only label for the speaker; also the spoken confirmation's speaker name.</summary>
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>The cast target kind. Null and "sonos" mean the Sonos arm; a second arm adds its own value.</summary>
+    public string? TargetKind { get; set; }
 }
