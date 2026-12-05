@@ -150,8 +150,39 @@ public class SonosCastTargetTests
         Assert.Equal(expected, SonosCastTarget.FormatHms(TimeSpan.FromSeconds(seconds)));
     }
 
-    // --- Target kind matching (design section 5) ---
+    // --- Host normalization (review finding: IPv6 and scheme handling) ---
 
+    [Theory]
+    [InlineData("192.168.1.50", "http://192.168.1.50:1400")]
+    [InlineData("192.168.1.50:1409", "http://192.168.1.50:1409")]
+    [InlineData("sonos.kitchen.lan", "http://sonos.kitchen.lan:1400")]
+    [InlineData("fe80::1", "http://[fe80::1]:1400")]
+    [InlineData("::1", "http://[::1]:1400")]
+    [InlineData("[fe80::1]", "http://[fe80::1]:1400")]
+    [InlineData("[fe80::1]:1409", "http://[fe80::1]:1409")]
+    [InlineData(" 192.168.1.50 ", "http://192.168.1.50:1400")]
+    public void ControlBase_BuildsAUriParseableBaseForEveryHostShape(string host, string expected)
+    {
+        string built = SonosCastTarget.ControlBase(host);
+
+        Assert.Equal(expected, built);
+        // The whole point of the normalization: the base must parse as a URI authority
+        // instead of throwing UriFormatException on the cast path.
+        Assert.True(Uri.TryCreate(built + "/xml/device_description.xml", UriKind.Absolute, out Uri? _), $"{built} must be a parseable absolute URI");
+    }
+
+    [Theory]
+    [InlineData("http://192.168.1.50")]
+    [InlineData("https://sonos.kitchen.lan")]
+    public void ControlBase_SchemeBearingHost_RejectedWithAClearMessage(string host)
+    {
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(() => SonosCastTarget.ControlBase(host));
+
+        Assert.Contains("bare host", ex.Message, StringComparison.Ordinal);
+        Assert.Contains(host, ex.Message, StringComparison.Ordinal);
+    }
+
+    // --- Target kind matching (design section 5) ---
     [Theory]
     [InlineData(null, true)]
     [InlineData("", true)]

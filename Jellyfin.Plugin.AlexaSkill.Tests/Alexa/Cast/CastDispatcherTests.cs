@@ -123,6 +123,28 @@ public class CastDispatcherTests
 
     private static string Serialize(SkillResponse response) => JsonConvert.SerializeObject(response);
 
+    private static SkillResponse ReplaceAllPlayFor(Guid launchItemId)
+    {
+        var directive = new AudioPlayerPlayDirective
+        {
+            PlayBehavior = PlayBehavior.ReplaceAll,
+            AudioItem = new AudioItem
+            {
+                Stream = new AudioItemStream
+                {
+                    Url = "https://jf.example.com/alexaskill/api/stream/audio/x?token=t&u=u",
+                    Token = launchItemId.ToString("N"),
+                    OffsetInMilliseconds = 0,
+                },
+            },
+        };
+        return new SkillResponse
+        {
+            Version = "1.0",
+            Response = new ResponseBody { Directives = new List<IDirective> { directive }, ShouldEndSession = true },
+        };
+    }
+
     // --- The byte-identity matrix (design section 2): every row asserts the ORIGINAL
     // response byte-identical (the same instance), and the cast target untouched except
     // where the row explicitly arms one. ---
@@ -293,6 +315,91 @@ public class CastDispatcherTests
 
             await _dispatcher.TryCastAsync(MusicIntent(), deviceId, ReplaceAllPlay(), UserId, TimeSpan.Zero);
             Assert.NotNull(_target.Requests.Single().FetchMore);
+        }
+        finally
+        {
+            Jellyfin.Plugin.AlexaSkill.Alexa.QueueContinuationStore.Remove(UserId, deviceId);
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task FetchMore_OverflowPageAllUnresolved_ReturnsEmptySkipPageThenServesTheContinuation()
+    {
+        ApplyConfig(_liveConfig);
+        string deviceId = "amzn1.ask.device.OVERFLOW";
+        _liveConfig.CastTargetBindings.Add(new CastTargetBinding { DeviceId = deviceId, Host = "192.168.1.77" });
+        var queueManager = TestHelpers.CreateDeviceQueueManager("cast-overflow");
+        try
+        {
+            // The queue spans the launch-batch cap: 50 resolvable songs, then ONE
+            // overflow id whose item is gone (a source album deleted/rescanned between
+            // launch and tail), and a continuation entry that still serves two items.
+            Guid launchItemId = Guid.NewGuid();
+            var rowTokens = new List<string> { launchItemId.ToString("N") };
+            var knownIds = new HashSet<Guid> { launchItemId };
+            while (rowTokens.Count < CastDispatcher.LaunchBatchCap)
+            {
+                Guid id = Guid.NewGuid();
+                rowTokens.Add(id.ToString("N"));
+                knownIds.Add(id);
+            }
+
+            rowTokens.Add(Guid.NewGuid().ToString("N")); // the vanished overflow id
+            queueManager.SetQueue(deviceId, rowTokens, 0);
+
+            var continuationSongs = new List<MediaBrowser.Controller.Entities.BaseItem>
+            {
+                new MediaBrowser.Controller.Entities.Audio.Audio { Id = Guid.NewGuid(), Name = "tail 1" },
+                new MediaBrowser.Controller.Entities.Audio.Audio { Id = Guid.NewGuid(), Name = "tail 2" },
+            };
+            var library = new Mock<ILibraryManager>();
+            foreach (Guid id in knownIds)
+            {
+                library.Setup(l => l.GetItemById(id))
+                    .Returns(new MediaBrowser.Controller.Entities.Audio.Audio { Id = id, Name = $"song {id.ToString("N")[..4]}" });
+            }
+
+            // The vanished id (and any other unknown id) resolves to nothing: the loose
+            // mock answers null where no explicit setup exists.
+            library.Setup(l => l.GetItemsResult(It.IsAny<MediaBrowser.Controller.Entities.InternalItemsQuery>()))
+                .Returns(new MediaBrowser.Model.Querying.QueryResult<MediaBrowser.Controller.Entities.BaseItem> { Items = continuationSongs, TotalRecordCount = 2 });
+
+            var continuation = new Jellyfin.Plugin.AlexaSkill.Alexa.QueueContinuation
+            {
+                SourceType = "Album",
+                ParentId = Guid.NewGuid(),
+                UserId = Guid.NewGuid(),
+                StartIndex = 0,
+                TotalCount = 2,
+            };
+            Jellyfin.Plugin.AlexaSkill.Alexa.QueueContinuationStore.Set(UserId, deviceId, continuation);
+
+            var dispatcher = new CastDispatcher(
+                _target,
+                library.Object,
+                queueManager,
+                new Mock<IUserManager>().Object,
+                Microsoft.Extensions.Logging.LoggerFactory.Create(b => { }).CreateLogger<CastDispatcher>());
+            await dispatcher.TryCastAsync(MusicIntent(), deviceId, ReplaceAllPlayFor(launchItemId), UserId, TimeSpan.Zero);
+
+            Func<CancellationToken, Task<IReadOnlyList<CastTrack>?>>? fetchMore = _target.Requests.Single().FetchMore;
+            Assert.NotNull(fetchMore);
+
+            // Page 1: the overflow page resolved to ZERO items. The contract this pins:
+            // an EMPTY page (keep going), never the null that the pre-fix tail read as
+            // terminal, silently truncating everything behind the vanished album.
+            IReadOnlyList<CastTrack>? page1 = await fetchMore!(CancellationToken.None);
+            Assert.NotNull(page1);
+            Assert.Empty(page1);
+
+            // Page 2: the continuation is served PAST the unresolved page.
+            IReadOnlyList<CastTrack>? page2 = await fetchMore(CancellationToken.None);
+            Assert.NotNull(page2);
+            Assert.Equal(new[] { continuationSongs[0].Id, continuationSongs[1].Id }, page2.Select(t => t.ItemId));
+
+            // Page 3: the source is genuinely exhausted now (null is the only terminal).
+            Assert.Null(await fetchMore(CancellationToken.None));
         }
         finally
         {

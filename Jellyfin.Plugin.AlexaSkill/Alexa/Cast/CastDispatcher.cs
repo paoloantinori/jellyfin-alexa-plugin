@@ -208,7 +208,7 @@ public sealed class CastDispatcher
         }
 
         List<Guid> overflowIds = playOrder.Skip(LaunchBatchCap).ToList();
-        Func<CancellationToken, Task<IReadOnlyList<CastTrack>>>? fetchMore = BuildFetchMore(deviceId, userId, pluginUser, overflowIds);
+        Func<CancellationToken, Task<IReadOnlyList<CastTrack>?>>? fetchMore = BuildFetchMore(deviceId, userId, pluginUser, overflowIds);
 
         var castRequest = new CastRequest(binding.Host, firstBatch, fetchMore);
 
@@ -221,7 +221,12 @@ public sealed class CastDispatcher
         {
             case CastOutcome.Launched:
                 string speaker = string.IsNullOrWhiteSpace(binding.Label) ? binding.Host : binding.Label;
-                _logger.LogInformation("Cast: launched on {Host} for device {DeviceId}, item {ItemId}", binding.Host, deviceId, launchItemId.ToString("N"));
+                // The interceptor logging note: the response body snapshot logged above
+                // this line was taken BEFORE the cast seam and still carries the
+                // AudioPlayer.Play directive, which a Launched cast REPLACES with the
+                // spoken confirmation; the line states it so a triage reader does not
+                // see a contradiction between the logged body and the spoken response.
+                _logger.LogInformation("Cast: launched on {Host} for device {DeviceId}, item {ItemId}; the response body logged above was replaced by the spoken cast confirmation, the play directive never reached the device", binding.Host, deviceId, launchItemId.ToString("N"));
                 return BuildCastConfirmation(BaseHandler.GetLocalePublic(request), speaker);
             case CastOutcome.NotApplicable:
                 _logger.LogDebug("Cast: target declined the launch on {Host} (device {DeviceId}), the AudioPlayer response goes out unchanged", binding.Host, deviceId);
@@ -324,11 +329,16 @@ public sealed class CastDispatcher
     /// <see cref="QueueContinuationStore"/> and <see cref="QueueContinuationFetcher"/>.
     /// Null when the queue is complete by construction (no store entry and the play order
     /// fits the cap; the JF-927 shuffle arm leaves no store entry, so a shuffled queue
-    /// never fetches). Every page is music-gated page-wise: a non-music row aborts the
-    /// tail (the launch batch was gated whole before launch, so what already plays is
-    /// music; the staged gate is the launch-batch cap's documented cost).
+    /// never fetches). The TERMINAL signal is a null result; an EMPTY list is a skip-me
+    /// page: an overflow page whose ids all resolved to nothing (a source album deleted
+    /// or rescanned mid-cast) must not silently truncate the remaining queue, so the
+    /// empty page is returned as keep-going and the next call falls through to the next
+    /// overflow page or the continuation. Every non-empty page is music-gated
+    /// page-wise: a non-music row aborts the tail (the launch batch was gated whole
+    /// before launch, so what already plays is music; the staged gate is the
+    /// launch-batch cap's documented cost).
     /// </summary>
-    private Func<CancellationToken, Task<IReadOnlyList<CastTrack>>>? BuildFetchMore(
+    private Func<CancellationToken, Task<IReadOnlyList<CastTrack>?>>? BuildFetchMore(
         string deviceId,
         Guid userId,
         User pluginUser,
@@ -354,14 +364,14 @@ public sealed class CastDispatcher
 
             if (continuation == null)
             {
-                return Array.Empty<CastTrack>();
+                return null;
             }
 
             IReadOnlyList<MediaBrowser.Controller.Entities.BaseItem> batch = QueueContinuationFetcher.FetchNextBatch(
                 continuation, _libraryManager, _userManager, _logger, pluginUser);
             if (batch.Count == 0)
             {
-                return Array.Empty<CastTrack>();
+                return null;
             }
 
             return GateAndMintPage(batch, deviceId, userId);

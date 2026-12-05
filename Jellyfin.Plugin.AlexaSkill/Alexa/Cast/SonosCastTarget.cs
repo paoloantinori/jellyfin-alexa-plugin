@@ -114,7 +114,20 @@ public sealed class SonosCastTarget : ICastTarget
         string host = request.Host;
         SemaphoreSlim hostLock = _hostLocks.GetOrAdd(host, _ => new SemaphoreSlim(1, 1));
 
-        await hostLock.WaitAsync(budget).ConfigureAwait(false);
+        try
+        {
+            await hostLock.WaitAsync(budget).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (budget.IsCancellationRequested)
+        {
+            // The wait itself ate the budget (a concurrent launch or tail append holds
+            // the host mutex): nothing was sent to the speaker, so Failed is the honest
+            // triage outcome, not an exception out of the target (code-review: the
+            // wait sat outside the failure mapping, so budget expiry here threw).
+            _logger.LogWarning("Sonos cast: budget expired on {Host} while waiting for the host mutex, nothing was sent to the speaker", host);
+            return CastOutcome.Failed;
+        }
+
         try
         {
             // Design section 8: the launch sequence holds the per-host mutex for its WHOLE
@@ -423,13 +436,19 @@ public sealed class SonosCastTarget : ICastTarget
 
             // The progressive queue only materializes its first page at launch (the rest
             // normally arrive on PlaybackNearlyFinished, which a cast never receives):
-            // drain the remaining pages here so the speaker holds the whole queue.
+            // drain the remaining pages here so the speaker holds the whole queue. NULL
+            // is the terminal signal; an EMPTY page is skip-me (an overflow page whose
+            // ids all resolved to nothing): the source may still serve more, so the
+            // loop asks again instead of truncating the queue. The token bound on the
+            // loop keeps a source that keeps answering empty pages from spinning past
+            // the tail timeout (an empty page never reaches AppendOneAsync, where the
+            // token and the generation check would otherwise bite).
             if (request.FetchMore != null)
             {
-                while (true)
+                while (!cts.IsCancellationRequested)
                 {
-                    IReadOnlyList<CastTrack> batch = await request.FetchMore(cts.Token).ConfigureAwait(false);
-                    if (batch.Count == 0)
+                    IReadOnlyList<CastTrack>? batch = await request.FetchMore(cts.Token).ConfigureAwait(false);
+                    if (batch is null)
                     {
                         break;
                     }
@@ -565,14 +584,69 @@ public sealed class SonosCastTarget : ICastTarget
     }
 
     /// <summary>
-    /// Builds the base of the speaker's AVTransport endpoints: the Sonos port 1400 is
-    /// appended unless the configured host already carries an explicit port (so a user
-    /// with a nonstandard port can type "192.168.1.50:1409" and it is honored verbatim).
+    /// Whether a configured cast host carries a URL scheme prefix ("http://..."), the
+    /// one host shape every cast would build a malformed base from. The ONE definition:
+    /// <c>ControlBase</c> rejects it at dial time and the config PATCH rejects it at
+    /// save time, so the two checks cannot drift on what counts as scheme-bearing.
     /// </summary>
-    /// <param name="host">The configured speaker host (IP or name, optionally host:port).</param>
+    /// <param name="host">The configured host text.</param>
+    /// <returns>True when the host names a URL instead of a bare host.</returns>
+    internal static bool IsSchemeBearingHost(string host)
+        => host.Contains("://", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Builds the base of the speaker's AVTransport endpoints: the Sonos port 1400 is
+    /// appended unless the configured host already names an explicit port (so a user
+    /// with a nonstandard port can type "192.168.1.50:1409", or "[fe80::1]:1409", and
+    /// it is honored verbatim). A BARE IPv6 literal (several colons, no brackets) is
+    /// bracketed, which the URI authority grammar requires: unbracketed it would throw
+    /// <see cref="UriFormatException"/> on every call with no hint at the cause. A
+    /// scheme prefix is rejected with a clear message (the host config names a HOST,
+    /// never a URL; the config PATCH enforces the same rule at save time, this guard
+    /// keeps a hand-edited config row from dying as a bare parse failure).
+    /// </summary>
+    /// <param name="host">The configured speaker host (IP, name, host:port, or a bare/bracketed IPv6 literal, optionally with :port).</param>
     /// <returns>The base URL text (path appended by the callers).</returns>
     internal static string ControlBase(string host)
-        => host.Contains(':') ? $"http://{host}" : $"http://{host}:1400";
+    {
+        string trimmed = host.Trim();
+        if (IsSchemeBearingHost(trimmed))
+        {
+            throw new InvalidOperationException($"the Sonos cast host '{trimmed}' carries a URL scheme; configure the bare host (IP, name, host:port, or [ipv6]:port)");
+        }
+
+        if (trimmed.StartsWith('['))
+        {
+            // Bracketed IPv6: an explicit port may follow the closing bracket; without
+            // one the default port is appended exactly like the colon-less host form.
+            int close = trimmed.IndexOf(']');
+            if (close == trimmed.Length - 1)
+            {
+                return $"http://{trimmed}:1400";
+            }
+
+            return $"http://{trimmed}";
+        }
+
+        // A bare IPv6 literal carries several colons (the shortest form, "::1", has
+        // two); bracket it before the port is appended. A single colon stays the
+        // honored host:port shape.
+        int colons = 0;
+        foreach (char c in trimmed)
+        {
+            if (c == ':')
+            {
+                colons++;
+            }
+        }
+
+        if (colons > 1)
+        {
+            return $"http://[{trimmed}]:1400";
+        }
+
+        return colons == 1 ? $"http://{trimmed}" : $"http://{trimmed}:1400";
+    }
 
     private static KeyValuePair<string, string> Arg(string name, string value) => new(name, value);
 }
