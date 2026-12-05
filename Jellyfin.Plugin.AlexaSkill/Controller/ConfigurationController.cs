@@ -834,6 +834,16 @@ public class ConfigurationController : ControllerBase
                     continue;
                 }
 
+                // A scheme-bearing host would build a malformed endpoint base on every
+                // cast; reject it at save time with the expected shape instead (bare
+                // and bracketed IPv6 are both accepted). The ONE scheme definition
+                // lives on the target (SonosCastTarget.IsSchemeBearingHost) so the
+                // save-time rule and the dial-time rule cannot drift.
+                if (Alexa.Cast.SonosCastTarget.IsSchemeBearingHost(castHost))
+                {
+                    return new JsonResult(new { error = $"Cast host '{castHost}' must be a bare host (IP, name, host:port, or [ipv6]:port), not a URL" }) { StatusCode = 400 };
+                }
+
                 parsedCastBindings.Add(new CastTargetBinding
                 {
                     DeviceId = castDeviceId,

@@ -17,11 +17,14 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Cast;
 /// Carried on the request rather than the interface call so <see cref="ICastTarget.TryLaunchAsync"/> keeps the
 /// two-parameter shape the design fixes.</param>
 /// <param name="Tracks">The first batch, in play order (at least one; plays first).</param>
-/// <param name="FetchMore">Optional source of further tracks (the progressive queue's remaining pages via
-/// <c>QueueContinuationStore</c>/<c>QueueContinuationFetcher</c>), called repeatedly in the background until it
-/// returns an empty list. Null when the queue is complete by construction (the JF-927 shuffle arm leaves no
-/// continuation store entry).</param>
+/// <param name="FetchMore">Optional source of further tracks (the launch batch's overflow plus the progressive
+/// queue's remaining pages via <c>QueueContinuationStore</c>/<c>QueueContinuationFetcher</c>), called repeatedly
+/// in the background until it returns NULL (the source is exhausted). An EMPTY list is a skip-me page, not
+/// exhaustion: a page whose ids all resolved to nothing (a source album deleted or rescanned mid-cast) appends
+/// nothing but the source may still serve more, so the caller MUST ask again instead of treating the empty page
+/// as terminal. Null FetchMore (no source at all) when the queue is complete by construction (the JF-927 shuffle
+/// arm leaves no continuation store entry).</param>
 public sealed record CastRequest(
     string Host,
     IReadOnlyList<CastTrack> Tracks,
-    Func<CancellationToken, Task<IReadOnlyList<CastTrack>>>? FetchMore);
+    Func<CancellationToken, Task<IReadOnlyList<CastTrack>?>>? FetchMore);

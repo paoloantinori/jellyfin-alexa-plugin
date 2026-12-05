@@ -8,10 +8,12 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Cast;
 /// <summary>
 /// The tier A music gate (JF-923.5, hard requirement 2, design section 4). Tier A casts
 /// only music queues: every track is an <c>Audio</c> item, none is an <c>AudioBook</c>
-/// leaf, and none resolves through the verdict-aware book walk (the same
-/// <see cref="AudiobookItems"/> walk that keys the position tracker, so the cast gate and
-/// the tracker keys cannot diverge). This is NEW classification code, deliberately not a
-/// reuse of the JF-625 seek-mode playback-shape decision in <c>AlbumPlayService</c>.
+/// leaf, and none resolves through the verdict-aware book walk to a BOOK folder (the
+/// same <see cref="AudiobookItems"/> climb whose accepted folder
+/// <c>AudiobookItems.ResolveTrackedBookKey</c> mints as the position tracker's key, so
+/// the cast gate and the tracker keys cannot diverge). This is NEW classification code,
+/// deliberately not a reuse of the JF-625 seek-mode playback-shape decision in
+/// <c>AlbumPlayService</c>.
 /// </summary>
 /// <remarks>
 /// STAGED GATING: the dispatcher gates the LAUNCH BATCH whole (one non-music item there
@@ -25,13 +27,12 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Cast;
 /// community podcast plugins is indistinguishable from music by this predicate, so
 /// MusicAlbum-shaped podcasts CAST and play from the speaker's queue. The Series/Episode
 /// podcast shape does not reach a music queue and is unaffected. Revisited if a tester
-/// reports it. Second residual: an Audio-typed chapter of a metadata-remapped book (the
-/// JF-784 shape) that a BOOK launch put on a device queue is type-indistinguishable from
-/// music (the JF-799 finding that book-ness is not inferable from item shape), but the
-/// book builders launch through the VideoApp/concat paths or with an offset, both of
-/// which the dispatcher's own preconditions (directive shape, offset 0) already gate out;
-/// the flat chapter shapes that DO carry offset 0 are the AudioBook-typed leaves this
-/// predicate rejects.
+/// reports it. Second residual: an Audio leaf that sits DIRECTLY inside a plain Folder
+/// which is not a book (a non-album music folder) is structurally indistinguishable from
+/// a book chapter (the JF-799 finding that book-ness is not inferable from item shape)
+/// and rejects conservatively; the Echo AudioPlayer path still serves it unchanged, so
+/// the cost of the conservative direction is one cast that does not happen, never a
+/// wrong queue.
 /// </remarks>
 internal static class CastMusicGate
 {
@@ -58,12 +59,21 @@ internal static class CastMusicGate
 
     /// <summary>
     /// Whether ONE item is a castable music track: an Audio item that is not an
-    /// AudioBook leaf and does not resolve through the verdict-aware book walk
-    /// (the AudioBook-gated twin <c>AudiobookItems.TryResolveBookFolder</c> so the
-    /// gate reads the SAME verdict the tracker keys on). A plain song resolves through the
-    /// UNGATED seam (its MusicAlbum parent accepts the climb), so the gate uses the
-    /// AudioBook-GATED form and adds the AudioBook-leaf check it needs for the
-    /// single-file-book shape whose ParentId climb the gated form short-circuits on.
+    /// AudioBook leaf and whose verdict-aware book-ancestor climb
+    /// (<see cref="AudiobookItems.TryResolveVerifiedParentFolder(BaseItem?, MediaBrowser.Controller.Library.ILibraryManager?)"/>, the type-agnostic
+    /// seam, because a metadata-remapped chapter is typed plain Audio) resolves to a
+    /// MUSIC container rather than a book folder. The resolver's STRING key cannot
+    /// discriminate here: for a plain song the accepted climb resolves the MusicAlbum,
+    /// so <c>ResolveTrackedBookKey</c> answers the ALBUM id exactly as it answers the
+    /// BOOK folder id for a chapter (plain songs are never recorded by the book
+    /// tracker; the album path keys separately, JF-694). The discriminator is the
+    /// RESOLVED folder's kind, classified by the ONE JF-797 book-kind list
+    /// (<see cref="AudiobookItems.IsBookDisambiguationPayload"/>): a MusicAlbum (or any
+    /// other denied container kind) is music, a plain Folder is the book-folder shape
+    /// and rejects. A climb that fails closed (null manager, empty ParentId, a dangling
+    /// or path-less leaf) resolves no folder: those are the tracker's cold-key shapes,
+    /// which the write gate never arms, so the track is not identifiable as a book
+    /// chapter and casts.
     /// </summary>
     /// <param name="item">The queue item.</param>
     /// <param name="libraryManager">The library manager the book walk resolves through.</param>
@@ -81,6 +91,11 @@ internal static class CastMusicGate
             return false;
         }
 
-        return AudiobookItems.TryResolveBookFolder(item, libraryManager) is null;
+        // The verdict-aware rejection (design section 4): this is what catches the
+        // metadata-remapped audiobook chapter typed Audio (the JF-784/JF-799 shape),
+        // whose type alone passes both checks above while the climb accepts on its
+        // plain book Folder.
+        Folder? bookAncestor = AudiobookItems.TryResolveVerifiedParentFolder(item, libraryManager);
+        return bookAncestor is null || !AudiobookItems.IsBookDisambiguationPayload(bookAncestor);
     }
 }

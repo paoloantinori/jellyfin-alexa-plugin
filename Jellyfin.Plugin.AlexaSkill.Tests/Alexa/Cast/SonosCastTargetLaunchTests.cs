@@ -26,7 +26,7 @@ public class SonosCastTargetLaunchTests
 
     private static async Task<int> AppendAsync(
         IReadOnlyList<CastTrack> tracks,
-        Func<CancellationToken, Task<IReadOnlyList<CastTrack>>>? fetchMore,
+        Func<CancellationToken, Task<IReadOnlyList<CastTrack>?>>? fetchMore,
         FakeSonos sonos,
         string host,
         int budgetMs)
@@ -143,7 +143,7 @@ public class SonosCastTargetLaunchTests
         var fetchMoreGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<int> castA = Task.Run(() => AppendAsync(
             new[] { Track(1), Track(2) },
-            _ => { fetchMoreGate.Task.Wait(5000); return Task.FromResult<IReadOnlyList<CastTrack>>(Array.Empty<CastTrack>()); },
+            _ => { fetchMoreGate.Task.Wait(5000); return Task.FromResult<IReadOnlyList<CastTrack>?>(null); },
             sonos, sonos.Host, 20000));
 
         // A's tail starts appending track 2 of the first batch and parks on the gate.
@@ -160,7 +160,8 @@ public class SonosCastTargetLaunchTests
         Assert.Contains("<NumberOfTracks>1</NumberOfTracks>", sonos.RecordedActions.Last(a => a.Action == "RemoveTrackRangeFromQueue").Body, StringComparison.Ordinal);
 
         // Release A's gate: its tail append lands, but the NEXT tail tick sees B's newer
-        // generation and aborts. FetchMore returns a batch that must be DROPPED.
+        // generation and aborts. FetchMore then answers null (source exhausted), which
+        // ends the stale tail with nothing further appended.
         fetchMoreGate.TrySetResult();
         releaseGate.TrySetResult();
         Assert.Equal(0, await castA);
@@ -170,6 +171,84 @@ public class SonosCastTargetLaunchTests
             .SkipWhile(x => x.a.Action != "RemoveTrackRangeFromQueue")
             .Count(x => x.a.Action == "AddURIToQueue");
         Assert.True(tailAddsAfterB <= 1, $"A's stale tail must leave at most one trailing row, left {tailAddsAfterB}");
+    }
+
+    [Fact]
+    public async Task Tail_EmptyOverflowPageIsSkipped_NotTreatedAsTerminal()
+    {
+        using var sonos = new FakeSonos();
+
+        // The script the dispatcher emits for a vanished source page: page 1 is the
+        // all-unresolved overflow page (EMPTY, skip-me), page 2 serves the continuation
+        // items, page 3 is the genuine exhaustion (null).
+        int calls = 0;
+        Task<IReadOnlyList<CastTrack>?> FetchMore(CancellationToken cancellationToken)
+        {
+            Assert.False(cancellationToken.IsCancellationRequested);
+            calls++;
+            return Task.FromResult<IReadOnlyList<CastTrack>?>(calls switch
+            {
+                1 => Array.Empty<CastTrack>(),
+                2 => new[] { Track(7), Track(8) },
+                _ => null,
+            });
+        }
+
+        int result = await AppendAsync(new[] { Track(1) }, FetchMore, sonos, sonos.Host, 5000);
+        Assert.Equal(0, result); // Launched
+
+        // The tail must wait past the empty page and append BOTH continuation items:
+        // the pre-fix tail read the empty page as terminal and silently truncated them.
+        await sonos.TailSettledAsync();
+        List<string> adds = sonos.RecordedActions
+            .Where(a => a.Action == "AddURIToQueue")
+            .Select(a => a.Body)
+            .ToList();
+        Assert.Equal(3, adds.Count);
+        Assert.Contains("https://jf/stream/7", adds[1], StringComparison.Ordinal);
+        Assert.Contains("https://jf/stream/8", adds[2], StringComparison.Ordinal);
+
+        // The tail then saw the terminal null (exactly one ask per page, no spin).
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (calls < 3 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(25, CancellationToken.None);
+        }
+
+        Assert.Equal(3, calls);
+    }
+
+    [Fact]
+    public async Task Launch_BudgetExpiresWhileWaitingForTheHostMutex_ReturnsFailedNotThrow()
+    {
+        using var sonos = new FakeSonos();
+        var target = new SonosCastTarget(new HttpClient(), NullLogger<SonosCastTarget>.Instance);
+
+        // Cast A takes the per-host mutex and parks INSIDE it at its single pre-Play
+        // append (the held handler keeps the launch sequence between mutex and Play).
+        TaskCompletionSource gateArmed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource releaseGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        sonos.OnAction("AddURIToQueue", occurrence => occurrence == 1, _ => { gateArmed.TrySetResult(); return releaseGate.Task; });
+
+        Task<CastOutcome> castA = Task.Run(async () =>
+        {
+            using var budgetA = new CancellationTokenSource(20000);
+            return await target.TryLaunchAsync(new CastRequest(sonos.Host, new[] { Track(1) }, null), budgetA.Token);
+        });
+        await gateArmed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // B's whole budget expires WHILE WAITING for the mutex: Failed (the triage
+        // line fires and the dispatcher keeps its designed outcome), not an
+        // OperationCanceledException out of TryLaunchAsync.
+        using var budgetB = new CancellationTokenSource(200);
+        CastOutcome outcomeB = await target.TryLaunchAsync(new CastRequest(sonos.Host, new[] { Track(2) }, null), budgetB.Token);
+        Assert.Equal(CastOutcome.Failed, outcomeB);
+
+        // B never reached the speaker: only A's single append is recorded.
+        Assert.Single(sonos.RecordedActions.Where(a => a.Action == "AddURIToQueue"));
+
+        releaseGate.TrySetResult();
+        Assert.Equal(CastOutcome.Launched, await castA);
     }
 
     /// <summary>
