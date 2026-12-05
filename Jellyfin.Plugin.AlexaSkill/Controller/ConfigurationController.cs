@@ -805,6 +805,48 @@ public class ConfigurationController : ControllerBase
             updated = true;
         }
 
+        // JF-923.5 cast tier A. CastEnabled is a plain bool toggle (default OFF;
+        // EXPERIMENTAL until a recorded Sonos device test). CastTargetBindings is an
+        // array of {deviceId, host, label?, targetKind?}; entries without a usable
+        // deviceId+host pair are skipped (the same defensive shape as the library
+        // bindings block above). No global cast host exists: an unlisted device keeps
+        // the Echo AudioPlayer path unchanged.
+        if (req.TryGetValue("CastEnabled", out var castEnabledToken) && castEnabledToken.Type == JTokenType.Boolean)
+        {
+            config.CastEnabled = castEnabledToken.Value<bool>();
+            updated = true;
+        }
+
+        if (req.TryGetValue("CastTargetBindings", out var castBindingsToken) && castBindingsToken.Type == JTokenType.Array)
+        {
+            var parsedCastBindings = new Collection<CastTargetBinding>();
+            foreach (JToken entry in castBindingsToken)
+            {
+                if (entry.Type != JTokenType.Object)
+                {
+                    continue;
+                }
+
+                string castDeviceId = (entry.Value<string>("deviceId") ?? entry.Value<string>("DeviceId") ?? string.Empty).Trim();
+                string castHost = (entry.Value<string>("host") ?? entry.Value<string>("Host") ?? string.Empty).Trim();
+                if (castDeviceId.Length == 0 || castHost.Length == 0)
+                {
+                    continue;
+                }
+
+                parsedCastBindings.Add(new CastTargetBinding
+                {
+                    DeviceId = castDeviceId,
+                    Host = castHost,
+                    Label = (entry.Value<string>("label") ?? entry.Value<string>("Label") ?? string.Empty).Trim(),
+                    TargetKind = (entry.Value<string>("targetKind") ?? entry.Value<string>("TargetKind") ?? string.Empty).Trim(),
+                });
+            }
+
+            config.CastTargetBindings = parsedCastBindings;
+            updated = true;
+        }
+
         // Handle DefaultSearchResponseMode (string enum: "Thorough" or "Fast")
         if (req.TryGetValue("DefaultSearchResponseMode", out var defaultModeToken)
             && defaultModeToken.Type == JTokenType.String)

@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.IO;
+using System.Net.Http;
 using Jellyfin.Plugin.AlexaSkill.Alexa;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Cache;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Cast;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Catalog;
 using MediaBrowser.Common.Configuration;
 using Jellyfin.Plugin.AlexaSkill.Alexa.DynamicEntities;
@@ -126,6 +128,17 @@ public class Registrator : IPluginServiceRegistrator
 
         // Live TV stream resolver (PlaybackInfo -> direct-remote vs dynamic HLS master)
         serviceCollection.AddSingleton<ILiveTvStreamResolver, LiveTvStreamResolver>();
+
+        // JF-923.5 tier A cast: the Sonos target is a singleton served by the HTTP client
+        // FACTORY per call (no pinned HttpClient, no BaseAddress mutation: every SOAP call
+        // builds its absolute Uri) and NO hosted service; the dispatcher sits beside it as
+        // the controller's one post-pipeline seam.
+        serviceCollection.AddHttpClient(SonosCastTarget.HttpClientName);
+        serviceCollection.AddSingleton<ICastTarget>(sp =>
+            new SonosCastTarget(
+                sp.GetRequiredService<IHttpClientFactory>(),
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger<SonosCastTarget>()));
+        serviceCollection.AddSingleton<CastDispatcher>();
 
         // Intent / event / error handlers — auto-discovered from this assembly
         foreach (var handlerType in RegisteredHandlerTypes())

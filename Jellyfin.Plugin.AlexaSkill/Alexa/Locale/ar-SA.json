@@ -335,5 +335,6 @@
   "ShowingRecentPhotos": "أعرض أحدث {0} صور لك.",
   "RecentPhotosTitle": "أحدث الصور",
   "ShowLyricsLaunching": "إليك كلمات {0}.",
-  "LyricsNoSynced": "لا توجد كلمات مُزامَنة بالوقت لهذه الأغنية، لا يمكنني مزامنتها."
+  "LyricsNoSynced": "لا توجد كلمات مُزامَنة بالوقت لهذه الأغنية، لا يمكنني مزامنتها.",
+  "CastLaunchedOnSpeaker": "جارٍ التشغيل على {0}."
 }

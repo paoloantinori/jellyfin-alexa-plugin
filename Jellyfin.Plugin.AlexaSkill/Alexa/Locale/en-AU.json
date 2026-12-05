@@ -335,5 +335,6 @@
   "ShowingRecentPhotos": "Showing your {0} most recent photos.",
   "RecentPhotosTitle": "Recent photos",
   "ShowLyricsLaunching": "Here are the lyrics of {0}.",
-  "LyricsNoSynced": "This song has no time-aligned lyrics, so I can't sync them."
+  "LyricsNoSynced": "This song has no time-aligned lyrics, so I can't sync them.",
+  "CastLaunchedOnSpeaker": "Playing on {0}."
 }
