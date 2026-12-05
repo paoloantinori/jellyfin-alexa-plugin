@@ -92,7 +92,10 @@ public class LinkingTokenFlowTests : PluginTestBase, IDisposable
                 Enumerable.Empty<IRequestInterceptor>(),
                 Enumerable.Empty<IResponseInterceptor>(),
                 _loggerFactory.CreateLogger<RequestPipeline>()),
-            Enumerable.Empty<BaseHandler>());
+            Enumerable.Empty<BaseHandler>(),
+            // No cast dispatcher: the linking-token POST route never reaches
+            // the post-pipeline seam.
+            null);
     }
 
     private Task<ActionResult> PostLinkingAsync(AlexaSkillController controller)

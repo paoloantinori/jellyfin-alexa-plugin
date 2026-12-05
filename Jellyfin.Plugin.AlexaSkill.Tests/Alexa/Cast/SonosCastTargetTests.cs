@@ -93,7 +93,7 @@ public class SonosCastTargetTests
     // --- NEW wire surface (design section 7): append-response plumbing ---
 
     [Fact]
-    public void ParseAppendResponse_ReadsTheThreeResponseNumbers()
+    public void ParseAppendResponse_ReadsTheTwoConsumedResponseNumbers()
     {
         const string body = "<s:Envelope><s:Body><u:AddURIToQueueResponse " +
             "xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">" +
@@ -105,7 +105,6 @@ public class SonosCastTargetTests
         SonosCastTarget.AppendResponse parsed = SonosCastTarget.ParseAppendResponse(body);
 
         Assert.Equal(5, parsed.FirstTrackNumberEnqueued);
-        Assert.Equal(14, parsed.NewTrackListLength);
         Assert.Equal(7, parsed.NewUpdateID);
     }
 
@@ -113,7 +112,7 @@ public class SonosCastTargetTests
     public void ParseAppendResponse_MalformedOrMissingValuesGiveZero()
     {
         SonosCastTarget.AppendResponse missing = SonosCastTarget.ParseAppendResponse("<nope/>");
-        Assert.Equal((0, 0, 0), (missing.FirstTrackNumberEnqueued, missing.NewTrackListLength, missing.NewUpdateID));
+        Assert.Equal((0, 0), (missing.FirstTrackNumberEnqueued, missing.NewUpdateID));
         SonosCastTarget.AppendResponse garbage = SonosCastTarget.ParseAppendResponse(
             "<FirstTrackNumberEnqueued>abc</FirstTrackNumberEnqueued><NewUpdateID>3</NewUpdateID>");
         Assert.Equal(0, garbage.FirstTrackNumberEnqueued);

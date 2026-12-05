@@ -70,8 +70,9 @@ public class AlexaSkillController : ControllerBase
     /// <param name="counters">Request counters for metrics.</param>
     /// <param name="pipeline">The request pipeline for interceptor-based request processing.</param>
     /// <param name="handlers">The registered intent/event handlers.</param>
-    /// <param name="castDispatcher">The tier A cast dispatcher (JF-923.5); optional so
-    /// explicit constructions (tests) stay valid, DI supplies the production singleton.</param>
+    /// <param name="castDispatcher">The tier A cast dispatcher (JF-923.5); DI supplies
+    /// the production singleton, and the tests that never reach the post-pipeline seam
+    /// pass null (the seam's null check is that test seam).</param>
     public AlexaSkillController(
         IUserManager userManager,
         ISessionManager sessionManager,
@@ -79,7 +80,7 @@ public class AlexaSkillController : ControllerBase
         RequestCounters counters,
         RequestPipeline pipeline,
         IEnumerable<BaseHandler> handlers,
-        CastDispatcher? castDispatcher = null)
+        CastDispatcher? castDispatcher)
     {
         _userManager = userManager;
         _sessionManager = sessionManager;
@@ -516,9 +517,8 @@ public class AlexaSkillController : ControllerBase
                     _logger.LogDebug("Routing to FindSongIntentHandler due to active FindSong session (NLU intent was {Intent})", intentName);
                 }
 
-                var pipelineStopwatch = System.Diagnostics.Stopwatch.StartNew();
+                long pipelineStartTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
                 SkillResponse skillResponse = await _pipeline.ExecuteAsync(selectedHandler, req.Request, req.Context, req.Session, cts.Token).ConfigureAwait(false);
-                pipelineStopwatch.Stop();
 
                 // JF-923.5 tier A: the ONE post-pipeline cast seam. The dispatcher's
                 // precondition battery (request class, live CastEnabled flag, per-device
@@ -531,9 +531,11 @@ public class AlexaSkillController : ControllerBase
                     // user.Id, NOT the token-derived userId above: a voice-profile
                     // (personId) user resolves with a Guid.Empty token id, and the cast
                     // path keys config lookup, URL minting, and the continuation store on
-                    // the PLUGIN user id (code-review F1).
+                    // the PLUGIN user id (code-review F1). The elapsed TimeSpan is
+                    // computed only on this branch: the raw timestamps cost nothing on
+                    // the requests that never cast.
                     skillResponse = await _castDispatcher.TryCastAsync(
-                        req.Request, deviceId, skillResponse, user.Id, pipelineStopwatch.Elapsed).ConfigureAwait(false);
+                        req.Request, deviceId, skillResponse, user.Id, System.Diagnostics.Stopwatch.GetElapsedTime(pipelineStartTimestamp)).ConfigureAwait(false);
                 }
 
                 return SkillResponseContent(skillResponse);

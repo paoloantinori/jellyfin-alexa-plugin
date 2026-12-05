@@ -49,7 +49,10 @@ public class AccountLinkingXssTests : PluginTestBase
                 Enumerable.Empty<IRequestInterceptor>(),
                 Enumerable.Empty<IResponseInterceptor>(),
                 loggerFactory.CreateLogger<RequestPipeline>()),
-            Enumerable.Empty<BaseHandler>());
+            Enumerable.Empty<BaseHandler>(),
+            // No cast dispatcher: the account-linking page route never reaches
+            // the post-pipeline seam.
+            null);
     }
 
     /// <summary>

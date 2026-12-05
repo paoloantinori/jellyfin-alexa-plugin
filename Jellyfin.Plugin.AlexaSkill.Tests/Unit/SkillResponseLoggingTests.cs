@@ -172,7 +172,10 @@ public class SkillResponseLoggingTests : PluginTestBase
                 Enumerable.Empty<IRequestInterceptor>(),
                 Enumerable.Empty<IResponseInterceptor>(),
                 loggerFactory.CreateLogger<RequestPipeline>()),
-            Enumerable.Empty<BaseHandler>());
+            Enumerable.Empty<BaseHandler>(),
+            // Same for the cast dispatcher: the empty-body early return never
+            // reaches the post-pipeline seam.
+            null);
 
         // An empty request body takes the controller's early return, whose answer
         // still goes through SkillResponseContent; DefaultHttpContext supplies the

@@ -217,7 +217,7 @@ public sealed class SonosCastTarget : ICastTarget
     /// </summary>
     /// <param name="container">Jellyfin's item container (possibly a comma list such as "mov,mp4,m4a,3gp,3g2,mj2").</param>
     /// <returns>The MIME type; audio/mpeg when the container is unknown.</returns>
-    public static string MimeTypeForContainer(string? container)
+    internal static string MimeTypeForContainer(string? container)
     {
         if (string.IsNullOrWhiteSpace(container))
         {
@@ -267,29 +267,26 @@ public sealed class SonosCastTarget : ICastTarget
     }
 
     /// <summary>
-    /// Parses the append response into the three numbers it carries (NEW wire surface,
-    /// design section 7): the 1-based queue row the batch's first track took (the Seek
-    /// target and the prefix-removal width derive from it), the queue's new total length
-    /// (parsed for triage only, no downstream consumer), and the queue mutation id the
-    /// prefix removal must carry. Malformed or missing values give 0 (the caller treats a
-    /// non-positive first-track number as a failed append).
+    /// Parses the append response into the two numbers the launch path consumes (NEW wire
+    /// surface, design section 7): the 1-based queue row the batch's first track took (the
+    /// Seek target and the prefix-removal width derive from it) and the queue mutation id
+    /// the prefix removal must carry. Malformed or missing values give 0 (the caller
+    /// treats a non-positive first-track number as a failed append).
     /// </summary>
     /// <param name="appendResponseBody">The <c>AddURIToQueue</c> SOAP response body.</param>
     /// <returns>The parsed response values.</returns>
     internal static AppendResponse ParseAppendResponse(string appendResponseBody)
         => new(
             ParseSoapInt(appendResponseBody, "FirstTrackNumberEnqueued"),
-            ParseSoapInt(appendResponseBody, "NewTrackListLength"),
             ParseSoapInt(appendResponseBody, "NewUpdateID"));
 
     /// <summary>
-    /// The three numbers one <c>AddURIToQueue</c> response carries (NEW wire surface,
-    /// design section 7).
+    /// The two numbers one <c>AddURIToQueue</c> response the launch path consumes (NEW
+    /// wire surface, design section 7).
     /// </summary>
     /// <param name="FirstTrackNumberEnqueued">The 1-based queue row the appended batch's first track took (0 when unparsed).</param>
-    /// <param name="NewTrackListLength">The queue's total length after the append (0 when unparsed; parsed for triage only).</param>
     /// <param name="NewUpdateID">The queue mutation id the follow-up <c>RemoveTrackRangeFromQueue</c> must carry (0 when unparsed).</param>
-    internal sealed record AppendResponse(int FirstTrackNumberEnqueued, int NewTrackListLength, int NewUpdateID);
+    internal sealed record AppendResponse(int FirstTrackNumberEnqueued, int NewUpdateID);
 
     /// <summary>
     /// Builds the DIDL-Lite metadata of a track: title, artist, album, duration (duration

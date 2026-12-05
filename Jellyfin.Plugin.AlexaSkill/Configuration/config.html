@@ -777,17 +777,42 @@
 
             // JF-327 device library bindings: render/load/save. Inline styles per the
             // JF-365 lesson (element-scoped <style> rules are unreliable here).
-            function renderDeviceBindings(bindings) {
-                var host = document.querySelector("#deviceBindingsTable");
+
+            // The ONE binding-table renderer both editors (JF-327 device-library
+            // bindings and JF-923.5 cast targets) ride: clear, render the rows, wire
+            // the Add button once. Only the row factory differs between the editors.
+            function renderBindingTable(tableId, addBtnId, bindings, rowFactory) {
+                var host = document.querySelector(tableId);
+                if (!host) { return; }
                 host.innerHTML = "";
-                (bindings || []).forEach(function (b) { host.appendChild(deviceBindingRow(b)); });
-                var addBtn = document.querySelector("#addDeviceBindingBtn");
+                (bindings || []).forEach(function (b) { host.appendChild(rowFactory(b)); });
+                var addBtn = document.querySelector(addBtnId);
                 if (addBtn && !addBtn._wired) {
                     addBtn._wired = true;
                     addBtn.addEventListener("click", function () {
-                        host.appendChild(deviceBindingRow(null));
+                        host.appendChild(rowFactory(null));
                     });
                 }
+            }
+
+            function renderDeviceBindings(bindings) {
+                renderBindingTable("#deviceBindingsTable", "#addDeviceBindingBtn", bindings, deviceBindingRow);
+            }
+
+            // The ONE fill mechanic the RecentAlexaDevices picker serves BOTH editors
+            // with (JF-327 device-library bindings, JF-923.5 cast targets): fill the
+            // first row whose device-id input is empty, else append a fresh row, then
+            // set the id. Returns the filled row (null when the table is absent).
+            function fillFirstEmptyBindingRow(tableId, idClass, rowFactory, value) {
+                var table = document.querySelector(tableId);
+                if (!table) { return null; }
+                var target = null;
+                table.querySelectorAll(tableId + " > div").forEach(function (bRow) {
+                    if (!target && !bRow.querySelector(idClass).value.trim()) { target = bRow; }
+                });
+                if (!target) { target = rowFactory(null); table.appendChild(target); }
+                target.querySelector(idClass).value = value;
+                return target;
             }
 
             // JF-923.2: the Alexa devices seen since the server started (the plugin's
@@ -834,14 +859,8 @@
                         btn.textContent = "Use in binding";
                         btn.style.cssText = "padding:0.2em 0.6em;font-size:0.85em;flex:0 0 auto;";
                         btn.addEventListener("click", function () {
-                            var table = document.querySelector("#deviceBindingsTable");
-                            if (!table) { return; }
-                            var target = null;
-                            document.querySelectorAll("#deviceBindingsTable > div").forEach(function (bRow) {
-                                if (!target && !bRow.querySelector(".device-binding-id").value.trim()) { target = bRow; }
-                            });
-                            if (!target) { target = deviceBindingRow(null); table.appendChild(target); }
-                            target.querySelector(".device-binding-id").value = d.deviceId;
+                            var target = fillFirstEmptyBindingRow("#deviceBindingsTable", ".device-binding-id", deviceBindingRow, d.deviceId);
+                            if (!target) { return; }
                             info.textContent += " (filled, click Save)";
                             if (!target.querySelector(".device-binding-lib").value) {
                                 var libWarn = document.createElement("span");
@@ -851,15 +870,7 @@
                             }
                             // JF-923.5: the same click fills an empty CAST binding row too
                             // (the device picker serves both editors).
-                            var castTable = document.querySelector("#castBindingsTable");
-                            if (castTable) {
-                                var castTarget = null;
-                                castTable.querySelectorAll("#castBindingsTable > div").forEach(function (cRow) {
-                                    if (!castTarget && !cRow.querySelector(".cast-binding-id").value.trim()) { castTarget = cRow; }
-                                });
-                                if (!castTarget) { castTarget = castBindingRow(null); castTable.appendChild(castTarget); }
-                                castTarget.querySelector(".cast-binding-id").value = d.deviceId;
-                            }
+                            fillFirstEmptyBindingRow("#castBindingsTable", ".cast-binding-id", castBindingRow, d.deviceId);
                             btn.remove();
                         });
                         row.appendChild(btn);
@@ -939,19 +950,10 @@
 
             // JF-923.5: the cast target bindings editor (per-device speaker host; per-device
             // BY DESIGN, no global cast host). Same row mechanics as the Device Library
-            // Bindings editor; the RecentAlexaDevices picker fills an empty row here too.
+            // Bindings editor (the shared renderer above); the RecentAlexaDevices picker
+            // fills an empty row here too.
             function renderCastBindings(bindings) {
-                var host = document.querySelector("#castBindingsTable");
-                if (!host) { return; }
-                host.innerHTML = "";
-                (bindings || []).forEach(function (b) { host.appendChild(castBindingRow(b)); });
-                var addBtn = document.querySelector("#addCastBindingBtn");
-                if (addBtn && !addBtn._wired) {
-                    addBtn._wired = true;
-                    addBtn.addEventListener("click", function () {
-                        host.appendChild(castBindingRow(null));
-                    });
-                }
+                renderBindingTable("#castBindingsTable", "#addCastBindingBtn", bindings, castBindingRow);
             }
 
             function castBindingRow(binding) {
