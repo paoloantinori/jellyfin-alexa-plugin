@@ -117,19 +117,11 @@ public class ProgressReporterTests : PluginTestBase, IDisposable
         _fx.Config.DefaultPostPlayBehavior = PostPlayBehavior.Stop;
 
         var original = Plugin.Instance!.Configuration;
-        SetPluginConfiguration(new Configuration.PluginConfiguration { DefaultPostPlayBehavior = PostPlayBehavior.AutoPlay });
-        try
+        using (TestHelpers.SwapPluginConfiguration(new Configuration.PluginConfiguration { DefaultPostPlayBehavior = PostPlayBehavior.AutoPlay }))
         {
             Assert.Equal(PostPlayBehavior.AutoPlay, CreateReporter().GetPostPlayBehavior(null));
         }
-        finally
-        {
-            SetPluginConfiguration(original);
-        }
     }
-
-    private static void SetPluginConfiguration(Configuration.PluginConfiguration configuration)
-        => typeof(Plugin).GetProperty(nameof(Plugin.Configuration))!.SetValue(Plugin.Instance!, configuration);
 
     [Fact]
     public void GetPostPlayBehavior_FreshConfig_DefaultsToStop()

@@ -1455,6 +1455,48 @@ internal static class TestHelpers
     }
 
     /// <summary>
+    /// Swaps the plugin's LIVE <see cref="Plugin.Configuration"/> object for the
+    /// duration of a test scope, restoring the previous one on Dispose (the
+    /// JF-630 swap-scope family, hoisted here on its second per-class copy by the
+    /// JF-1005 uniform live-read round: the per-user resolvers and other
+    /// config-reading paths resolve (Plugin.Instance?.Configuration ?? captured)
+    /// at CALL time, so a test driving a resolver's global default through the
+    /// live path swaps the configuration object here rather than hand-rolling
+    /// reflection per test class). The swap goes through reflection because the
+    /// property's setter is protected outside the plugin assembly, and
+    /// deliberately NOT through UpdateConfiguration (which fires the
+    /// ConfigurationChanged handlers and serializes). Unlike
+    /// <see cref="PluginInstanceSwap{T}"/> the previous value is NOT required to
+    /// be null (EnsurePluginInstance legitimately installs a configuration) and
+    /// nothing is disposed.
+    /// </summary>
+    internal static IDisposable SwapPluginConfiguration(Configuration.PluginConfiguration configuration)
+    {
+        Plugin plugin = Plugin.Instance!;
+        var previous = plugin.Configuration;
+        typeof(Plugin).GetProperty(nameof(Plugin.Configuration))!.SetValue(plugin, configuration);
+        return new RestoreScope(() => typeof(Plugin).GetProperty(nameof(Plugin.Configuration))!.SetValue(Plugin.Instance!, previous));
+    }
+
+    /// <summary>A trivial restore-only scope (no disposal, no null-previous contract).</summary>
+    private sealed class RestoreScope : IDisposable
+    {
+        private readonly Action _restore;
+        private bool _restored;
+
+        internal RestoreScope(Action restore) => _restore = restore;
+
+        public void Dispose()
+        {
+            if (!_restored)
+            {
+                _restored = true;
+                _restore();
+            }
+        }
+    }
+
+    /// <summary>
     /// The ONE Plugin.Instance swap core behind <see cref="SwapPluginQueueManager"/>
     /// and <see cref="SwapPluginPositionTracker"/> (JF-633: the ordering invariant
     /// lives in exactly one place, not one hand-copied scope class per property).
@@ -1941,17 +1983,11 @@ internal static class TestHelpers
     /// <summary>
     /// JF-1005 hoist: the en-US PlayAlbum intent request the two album-resume
     /// suites built identically (album name in the album slot, "test-req").
+    /// Delegates to the ONE generic slotted-intent builder (JF-980): a plain
+    /// string slot is exactly its tuple shape.
     /// </summary>
     internal static IntentRequest CreatePlayAlbumIntentRequest(string album)
-    {
-        var intent = new Intent { Name = IntentNames.PlayAlbum };
-        intent.Slots = new Dictionary<string, Slot>
-        {
-            ["album"] = new Slot { Name = "album", Value = album }
-        };
-
-        return new IntentRequest { Intent = intent, Locale = "en-US", RequestId = "test-req" };
-    }
+        => CreateSlotsIntent(IntentNames.PlayAlbum, ("album", album));
 
     /// <summary>
     /// JF-1005 hoist: the session shape the two album-resume suites built
@@ -1980,13 +2016,12 @@ internal static class TestHelpers
         ILoggerFactory loggerFactory,
         IUserManager? userManager = null,
         ISessionManager? sessionManager = null,
-        ILibraryManager? libraryManager = null,
         IInteractionModelRedeployer? redeployer = null,
         ITaskManager? taskManager = null)
         => new(
             userManager ?? Mock.Of<IUserManager>(),
             sessionManager ?? Mock.Of<ISessionManager>(),
-            libraryManager ?? Mock.Of<ILibraryManager>(),
+            Mock.Of<ILibraryManager>(),
             loggerFactory,
             new ModelDeploymentManager(
                 Mock.Of<IHttpClientFactory>(),

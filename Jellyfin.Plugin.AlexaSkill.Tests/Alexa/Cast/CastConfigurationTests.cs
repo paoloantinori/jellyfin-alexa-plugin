@@ -93,20 +93,9 @@ public class CastConfigurationTests
     // --- Config PATCH host validation (review finding: scheme hosts rejected clearly) ---
 
     /// <summary>Builds the controller the PATCH tests drive, over the shared plugin
-    /// instance's live config (the construction shape of UserSkillApiTests).</summary>
+    /// instance's live config (the ONE test construction, JF-1005).</summary>
     private static ConfigurationController NewController()
-    {
-        ILoggerFactory loggerFactory = LoggerFactory.Create(b => { });
-        return new ConfigurationController(
-            new Mock<IUserManager>().Object,
-            new Mock<ISessionManager>().Object,
-            Mock.Of<ILibraryManager>(),
-            loggerFactory,
-            new ModelDeploymentManager(Mock.Of<IHttpClientFactory>(), loggerFactory.CreateLogger<ModelDeploymentManager>()),
-            new Mock<IInteractionModelRedeployer>().Object,
-            new CatalogLivenessChecker(loggerFactory.CreateLogger<CatalogLivenessChecker>()),
-            Mock.Of<MediaBrowser.Model.Tasks.ITaskManager>());
-    }
+        => Tests.Unit.TestHelpers.CreateConfigurationController(LoggerFactory.Create(b => { }));
 
     [Fact]
     public void PatchCastBindings_SchemeBearingHost_RejectedWithAClearError()

@@ -374,18 +374,24 @@ public static class SpokenNumbers
         var tokenSets = new HashSet<string>?[foldedNames.Count];
 
         // The shared per-query predicate over the pool: the exact folded
-        // comparison first (cheap, no tokenization), then the token-subset leg
-        // with the name's tokens materialized on first need. The PER-NAME rule
+        // comparison first for EVERY name (cheap, no tokenization), then the
+        // token-subset leg with the name's tokens materialized on first need
+        // (only for the name whose exact leg just missed). The PER-NAME rule
         // stays <see cref="NamesFolded"/> (the one definition); when the subset
-        // leg cannot fire (bare single digit, or a token-free query), the
-        // shared EMPTY token set stands in, which NamesFolded's own
-        // nameTokens.Count guard turns into "exact only" without tokenizing
-        // the name.
+        // leg cannot fire, the shared EMPTY token set stands in. Soundness
+        // rests on subsetCanFire being exactly the conjunction of NamesFolded's
+        // two subset guards (queryIsBareSingleDigit and queryTokens.Count):
+        // the stand-in set can never manufacture a match.
         bool Names(string foldedQuery, HashSet<string> queryTokens, bool queryIsBareSingleDigit)
         {
             bool subsetCanFire = !queryIsBareSingleDigit && queryTokens.Count > 0;
             for (int i = 0; i < foldedNames.Count; i++)
             {
+                if (NamesFolded(foldedQuery, queryTokens, queryIsBareSingleDigit, foldedNames[i], EmptyTokens))
+                {
+                    return true;
+                }
+
                 if (subsetCanFire)
                 {
                     HashSet<string> nameTokens = tokenSets[i] ??= TokenSet(foldedNames[i]);
@@ -393,10 +399,6 @@ public static class SpokenNumbers
                     {
                         return true;
                     }
-                }
-                else if (NamesFolded(foldedQuery, queryTokens, queryIsBareSingleDigit, foldedNames[i], EmptyTokens))
-                {
-                    return true;
                 }
             }
 
@@ -495,7 +497,12 @@ public static class SpokenNumbers
                     string rest = SpellItalian(n % 100);
                     string compoundHundreds = h == 1 ? "cento" : ItUnits[h] + "cento";
                     reverse.TryAdd(Fold(compoundHundreds + " " + rest), n);
-                    reverse.TryAdd(Fold((h == 1 ? "cento" : ItUnits[h] + " cento") + " " + rest), n);
+                    if (h != 1)
+                    {
+                        // For h == 1 the split form folds to the same key as the
+                        // compound one ("cento"), so the second TryAdd would no-op.
+                        reverse.TryAdd(Fold(ItUnits[h] + " cento " + rest), n);
+                    }
                 }
             }
         }

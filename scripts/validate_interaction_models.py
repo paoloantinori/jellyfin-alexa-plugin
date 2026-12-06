@@ -1754,6 +1754,10 @@ def check_wrapper_coverage(all_models: dict[str, dict]) -> list[str]:
         if not markers:
             continue  # locale without a known wrapper construction
         family_markers = WRAPPER_FAMILY_MARKERS.get(prefix)
+        # Hoisted once per locale: the union the family intents match against
+        # (an identity when the locale has no groundable family morphology,
+        # which the guard below skips anyway).
+        family_markers_all = (markers + family_markers) if family_markers else markers
         for intent in lm.get("intents", []):
             name = intent.get("name", "")
             is_family = name in WRAPPER_FAMILY_INTENTS
@@ -1761,7 +1765,7 @@ def check_wrapper_coverage(all_models: dict[str, dict]) -> list[str]:
                 continue  # the wrapper is a play/add-shape construction
             if is_family and not family_markers:
                 continue  # no groundable loop-family morphology for this language
-            markers_for_intent = markers + family_markers if is_family else markers
+            markers_for_intent = family_markers_all if is_family else markers
             samples = intent.get("samples", [])
             if not samples:
                 continue  # zero-sample intents are another check's job
