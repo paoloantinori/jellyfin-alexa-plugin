@@ -88,6 +88,49 @@ public class ProgressReporterTests : PluginTestBase, IDisposable
         Assert.Equal(PostPlayBehavior.AutoPlay, CreateReporter().GetPostPlayBehavior(user));
     }
 
+    // The other precedence direction, the AlbumResumeFlagTests shape (JF-1005 item 1):
+    // a per-user STOP wins over a global AUTOPLAY, so the override is read in both
+    // directions and not only when it turns the feature on.
+    [Fact]
+    public void GetPostPlayBehavior_UserOverrideStops_WinsOverGlobalAutoPlay()
+    {
+        _fx.Config.DefaultPostPlayBehavior = PostPlayBehavior.AutoPlay;
+        var user = TestHelpers.CreateTestUser();
+        user.PostPlayBehavior = PostPlayBehavior.Stop;
+
+        Assert.Equal(PostPlayBehavior.Stop, CreateReporter().GetPostPlayBehavior(user));
+    }
+
+    // JF-1005 item 1 (the 37a0ec12 DefaultAlbumResumeEnabled class): a config save
+    // REPLACES the Configuration object, so the global default must be read LIVE from
+    // Plugin.Instance.Configuration. The reporter was built against _fx.Config (the
+    // ctor-captured reference, Stop here); after an admin save swaps in a fresh object
+    // carrying AutoPlay, the resolver must answer the NEW value - the pre-fix read of
+    // the captured _config answered Stop until restart. The swap goes through
+    // reflection because the property's setter is protected outside the plugin
+    // assembly, and deliberately NOT through UpdateConfiguration (which fires the
+    // ConfigurationChanged handlers and serializes, neither of which this pin wants).
+    [Fact]
+    public void GetPostPlayBehavior_ConfigSaveSwapsTheConfigurationObject_ReadsTheLiveDefault()
+    {
+        TestHelpers.EnsurePluginInstance(_fx.Config, _fx.LoggerFactory, c => { }, "progress-reporter-tests");
+        _fx.Config.DefaultPostPlayBehavior = PostPlayBehavior.Stop;
+
+        var original = Plugin.Instance!.Configuration;
+        SetPluginConfiguration(new Configuration.PluginConfiguration { DefaultPostPlayBehavior = PostPlayBehavior.AutoPlay });
+        try
+        {
+            Assert.Equal(PostPlayBehavior.AutoPlay, CreateReporter().GetPostPlayBehavior(null));
+        }
+        finally
+        {
+            SetPluginConfiguration(original);
+        }
+    }
+
+    private static void SetPluginConfiguration(Configuration.PluginConfiguration configuration)
+        => typeof(Plugin).GetProperty(nameof(Plugin.Configuration))!.SetValue(Plugin.Instance!, configuration);
+
     [Fact]
     public void GetPostPlayBehavior_FreshConfig_DefaultsToStop()
         => Assert.Equal(PostPlayBehavior.Stop, CreateReporter().GetPostPlayBehavior(null));

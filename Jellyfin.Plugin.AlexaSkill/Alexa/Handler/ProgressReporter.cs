@@ -1203,19 +1203,22 @@ public sealed class ProgressReporter
 
     /// <summary>
     /// Gets the effective post-play behavior for a user, falling back to the global default.
-    /// Per-user setting (when explicitly set, i.e. non-null) takes precedence.
+    /// Per-user setting (when explicitly set, i.e. non-null) takes precedence. The precedence
+    /// and the source log lines live on the shared <see cref="Util.PerUserOverride"/> core
+    /// (JF-1005); the global default is read LIVE from <c>Plugin.Instance.Configuration</c>
+    /// (the <c>IsMusicEnabled</c> shape, JF-1005 item 1: a config save replaces the
+    /// configuration object, and the ctor-captured <c>_config</c> reference would serve a
+    /// stale <c>DefaultPostPlayBehavior</c> until restart - the same class of read the
+    /// 37a0ec12 round fixed for <c>DefaultAlbumResumeEnabled</c>).
     /// </summary>
     /// <param name="user">The plugin user (per-user override), or null for the global default.</param>
     /// <returns>The effective post-play behavior.</returns>
     public PostPlayBehavior GetPostPlayBehavior(Entities.User? user)
-    {
-        if (user?.PostPlayBehavior is { } userBehavior)
-        {
-            _logger.LogDebug("PostPlayBehavior: user={UserId} mode={Mode} source=PerUser", user.Id, userBehavior);
-            return userBehavior;
-        }
-
-        _logger.LogDebug("PostPlayBehavior: user={UserId} mode={Mode} source=GlobalDefault", user?.Id, _config.DefaultPostPlayBehavior);
-        return _config.DefaultPostPlayBehavior;
-    }
+        => Util.PerUserOverride.Resolve(
+            "PostPlayBehavior",
+            user,
+            u => u.PostPlayBehavior,
+            () => (Plugin.Instance?.Configuration ?? _config).DefaultPostPlayBehavior,
+            _logger,
+            valueName: "mode");
 }

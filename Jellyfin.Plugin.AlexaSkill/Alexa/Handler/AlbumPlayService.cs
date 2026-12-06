@@ -1937,23 +1937,23 @@ public sealed class AlbumPlayService
     /// <summary>
     /// JF-923.1 (the fork #43 AlbumResumeEnabled port, per-user override shape): the
     /// effective album-resume answer for a user, falling back to the global default.
-    /// Per-user setting (when explicitly set, i.e. non-null) takes precedence. The same
-    /// per-user-then-global resolver shape as ProgressReporter.GetPostPlayBehavior.
+    /// Per-user setting (when explicitly set, i.e. non-null) takes precedence. The
+    /// precedence and the source log lines live on the shared
+    /// <see cref="Util.PerUserOverride"/> core (JF-1005); the global default stays a LIVE
+    /// <c>Plugin.Instance?.Configuration</c> read (the 37a0ec12 review finding F1 shape:
+    /// a config save replaces the configuration object, so a captured reference would
+    /// serve a stale flag until restart).
     /// </summary>
     /// <param name="user">The plugin user (per-user override).</param>
     /// <returns>True (the default) when album replay resumes from the last position.</returns>
     private bool GetAlbumResumeEnabled(Entities.User? user)
-    {
-        if (user?.AlbumResumeEnabled is { } userPref)
-        {
-            _logger.LogDebug("AlbumResumeEnabled: user={UserId} on={On} source=PerUser", user.Id, userPref);
-            return userPref;
-        }
-
-        var config = Plugin.Instance?.Configuration ?? _config;
-        _logger.LogDebug("AlbumResumeEnabled: user={UserId} on={On} source=GlobalDefault", user?.Id, config.DefaultAlbumResumeEnabled);
-        return config.DefaultAlbumResumeEnabled;
-    }
+        => Util.PerUserOverride.Resolve(
+            "AlbumResumeEnabled",
+            user,
+            u => u.AlbumResumeEnabled,
+            () => (Plugin.Instance?.Configuration ?? _config).DefaultAlbumResumeEnabled,
+            _logger,
+            valueName: "on");
 
     /// <summary>Delegates to RetryHelper.ExecuteWithRequestBudgetAsync with
     /// the composition-injected request budget and this class's logger; kept as a thin alias so the moved

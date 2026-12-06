@@ -2592,37 +2592,34 @@ public sealed class PlaybackLaunchBuilder
     /// falling back to the global <see cref="Configuration.PluginConfiguration.AnnounceAudioPlays"/>
     /// default (false, i.e. audio plays are silent by default, JF-352.4). Per-user setting takes
     /// precedence. Video/book launches use the <see cref="GetAnnounceNowPlaying"/> resolver instead.
+    /// The precedence and the source log lines live on the shared <see cref="PerUserOverride"/>
+    /// core (JF-1005).
     /// </summary>
     private bool GetAnnounceAudioPlays(Entities.User? user)
-    {
-        if (user?.AnnounceAudioPlays is { } userPref)
-        {
-            _logger.LogDebug("AnnounceAudioPlays: user={UserId} on={On} source=PerUser", user.Id, userPref);
-            return userPref;
-        }
-
-        _logger.LogDebug("AnnounceAudioPlays: user={UserId} on={On} source=GlobalDefault", user?.Id, _config.AnnounceAudioPlays);
-        return _config.AnnounceAudioPlays;
-    }
+        => PerUserOverride.Resolve(
+            "AnnounceAudioPlays",
+            user,
+            u => u.AnnounceAudioPlays,
+            () => _config.AnnounceAudioPlays,
+            _logger,
+            valueName: "on");
 
     /// <summary>
     /// Gets the effective "speak the now-playing announce on launch" preference for a user,
     /// falling back to the global default. Per-user setting (when explicitly set) takes precedence.
     /// Moved here from BaseHandler (JF-315 batch 5) next to <see cref="GetAnnounceAudioPlays"/>
     /// (the MUSIC-plays sibling, JF-352.4): both are per-user-override-then-global resolvers
-    /// feeding the same now-playing speech.
+    /// feeding the same now-playing speech; both ride the shared <see cref="PerUserOverride"/>
+    /// core (JF-1005).
     /// </summary>
     internal bool GetAnnounceNowPlaying(Entities.User? user)
-    {
-        if (user?.AnnounceNowPlaying is { } userPref)
-        {
-            _logger.LogDebug("AnnounceNowPlaying: user={UserId} on={On} source=PerUser", user.Id, userPref);
-            return userPref;
-        }
-
-        _logger.LogDebug("AnnounceNowPlaying: user={UserId} on={On} source=GlobalDefault", user?.Id, _config.DefaultAnnounceNowPlaying);
-        return _config.DefaultAnnounceNowPlaying;
-    }
+        => PerUserOverride.Resolve(
+            "AnnounceNowPlaying",
+            user,
+            u => u.AnnounceNowPlaying,
+            () => _config.DefaultAnnounceNowPlaying,
+            _logger,
+            valueName: "on");
 
     /// <summary>
     /// Gets the effective "play music via VideoApp" preference for a user, falling back to the
@@ -2631,19 +2628,16 @@ public sealed class PlaybackLaunchBuilder
     /// (Audio items) is routed through VideoApp.Launch (native seek bar, ffmpeg video-audio
     /// encode); when false, music uses plain AudioPlayer.Play with the raw stream URL. Audiobooks
     /// are governed by <c>NativeControlsForBooks</c> and are not affected by this resolver.
+    /// The precedence and the source log lines live on the shared <see cref="PerUserOverride"/>
+    /// core (JF-1005).
     /// </summary>
     internal bool GetVideoAppForAudio(Entities.User? user)
-    {
-        if (user?.VideoAppForAudio.HasValue == true)
-        {
-            _logger.LogDebug("VideoAppForAudio: user={UserId} value={Value} source=PerUser", user.Id, user.VideoAppForAudio.Value);
-            return user.VideoAppForAudio.Value;
-        }
-
-        bool global = _config.NativeControlsForAudio;
-        _logger.LogDebug("VideoAppForAudio: user={UserId} value={Value} source=GlobalDefault", user?.Id, global);
-        return global;
-    }
+        => PerUserOverride.Resolve(
+            "VideoAppForAudio",
+            user,
+            u => u.VideoAppForAudio,
+            () => _config.NativeControlsForAudio,
+            _logger);
 
     /// <summary>
     /// JF-501 delivery vehicle for the video-launch announce: speak it as an awaited
