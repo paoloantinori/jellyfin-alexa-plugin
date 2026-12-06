@@ -289,19 +289,18 @@ public sealed class CrossMediaFallback
     /// Gets the effective cross-media artist suggestion behavior for a user, falling back to
     /// the global default. Per-user setting (when explicitly set, i.e. non-null) takes
     /// precedence. Controls whether a sub-strict-threshold artist match (found when a
-    /// song/album wasn't) is offered for confirmation, auto-served, or ignored.
+    /// song/album wasn't) is offered for confirmation, auto-served, or ignored. The precedence
+    /// and the source log lines live on the shared <see cref="Util.PerUserOverride"/> core
+    /// (JF-1005, the same-shape sibling the named-five consolidation found beside them).
     /// </summary>
     public CrossMediaArtistSuggestion GetCrossMediaArtistSuggestion(Entities.User? user)
-    {
-        if (user?.CrossMediaArtistSuggestion is { } userMode)
-        {
-            _logger.LogDebug("CrossMediaArtistSuggestion: user={UserId} mode={Mode} source=PerUser", user.Id, userMode);
-            return userMode;
-        }
-
-        _logger.LogDebug("CrossMediaArtistSuggestion: user={UserId} mode={Mode} source=GlobalDefault", user?.Id, _config.DefaultCrossMediaArtistSuggestion);
-        return _config.DefaultCrossMediaArtistSuggestion;
-    }
+        => Util.PerUserOverride.Resolve(
+            "CrossMediaArtistSuggestion",
+            user,
+            u => u.CrossMediaArtistSuggestion,
+            () => _config.DefaultCrossMediaArtistSuggestion,
+            _logger,
+            valueName: "mode");
 
     /// <summary>
     /// Builds the cross-media artist OFFER response (Ask): "I didn't find a song/album

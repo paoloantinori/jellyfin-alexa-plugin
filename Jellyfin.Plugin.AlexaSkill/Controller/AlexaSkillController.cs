@@ -456,10 +456,12 @@ public class AlexaSkillController : ControllerBase
                 // Device Library Bindings editor instead of its id being copied from the
                 // log. Recorded AFTER the binding gate so devices talking through a
                 // foreign skill never enter the list; hasDisplay is the sticky display
-                // flag (Display or APL in SupportedInterfaces).
+                // flag (Display or APL in SupportedInterfaces). JF-1005: the intent-name
+                // rule is the ONE core; the registry's convention (name, else the
+                // REQUEST TYPE) is the IntentNames.IntentNameOrType wrapper.
                 RecentAlexaDevices.Record(
                     seenDevice?.DeviceID,
-                    req.Request is IntentRequest seenIntent ? seenIntent.Intent?.Name ?? requestType : requestType,
+                    IntentNames.IntentNameOrType(req.Request, requestType),
                     AplHelper.DeviceHasDisplayOrApl(seenDevice));
 
                 if (req.Request == null)
@@ -475,7 +477,9 @@ public class AlexaSkillController : ControllerBase
                 // logged with its elapsed time since playback started on this device.
                 if (InteractionDiagnostics.IsEnabled(user, Plugin.Instance!.Configuration))
                 {
-                    string diagIntent = req.Request is IntentRequest diagIr ? diagIr.Intent?.Name ?? "none" : req.Request.Type;
+                    // JF-1005: the diag line's "none" convention is the pipeline's
+                    // IntentNameOrNone wrapper over the ONE intent-name core.
+                    string diagIntent = IntentNames.IntentNameOrNone(req.Request, requestType);
                     bool diagSessionNew = req.Session?.New ?? false;
                     if (req.Request is IntentRequest && InteractionDiagnostics.IsPlayInitiatingIntent(diagIntent))
                     {

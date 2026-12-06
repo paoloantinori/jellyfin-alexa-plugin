@@ -746,19 +746,17 @@ public sealed class SearchService
 
     /// <summary>
     /// Gets the effective search response mode for a user, falling back to the global default.
-    /// Per-user setting (when explicitly set, i.e. non-null) takes precedence.
+    /// Per-user setting (when explicitly set, i.e. non-null) takes precedence. The precedence
+    /// and the source log lines live on the shared <see cref="PerUserOverride"/> core (JF-1005).
     /// </summary>
     public SearchResponseMode GetSearchResponseMode(Entities.User? user)
-    {
-        if (user?.SearchResponseMode.HasValue == true)
-        {
-            _logger.LogDebug("SearchResponseMode: user={UserId} mode={Mode} source=PerUser", user.Id, user.SearchResponseMode.Value);
-            return user.SearchResponseMode.Value;
-        }
-
-        _logger.LogDebug("SearchResponseMode: user={UserId} mode={Mode} source=GlobalDefault", user?.Id, _config.DefaultSearchResponseMode);
-        return _config.DefaultSearchResponseMode;
-    }
+        => PerUserOverride.Resolve(
+            "SearchResponseMode",
+            user,
+            u => u.SearchResponseMode,
+            () => _config.DefaultSearchResponseMode,
+            _logger,
+            valueName: "mode");
 
     /// <summary>Delegates to RetryHelper.ExecuteWithRequestBudgetAsync with
     /// the composition-injected request budget and this class's logger; kept as a thin alias so the moved

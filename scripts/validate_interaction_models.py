@@ -1687,6 +1687,49 @@ WRAPPER_MARKERS: dict[str, list[str]] = {
     "ja": ["を再生して", "を聴いて", "を見せて"],
 }
 
+# JF-1005 (item 10's validator half): the shuffle/loop/repeat family intents the
+# wrapper-twin warning now also examines. Their one-shot twins ride the
+# loop-family verbs, not the play vocabulary, so each language needs its own
+# marker set, grounded in the twins the current templates actually carry
+# (fr-FR's JF-923.3b 'De/D' + infinitive' rows and it-IT's bare-infinitive
+# tradition). Locales whose family intents are listed here but carry no
+# marker-matching sample are the genuine pre-existing gaps the check now
+# surfaces; ar is deliberately ABSENT (its loop-family wrapper morphology is
+# not groundable from these tables, so the family check skips it instead of
+# guessing markers that could false-flag).
+WRAPPER_FAMILY_INTENTS = frozenset({
+    "ShuffleAllOnIntent",
+    "ShuffleAllOffIntent",
+    "LoopAllOffIntent",
+    "LoopSongOnIntent",
+    "RepeatSingleOnIntent",
+})
+
+WRAPPER_FAMILY_MARKERS: dict[str, list[str]] = {
+    # it: the Di/bare-infinitive tradition ("Di attivare il loop",
+    # "disattivare ripetizione", "di ripeter la canzone").
+    "it": ["attivare", "disattivare", "mescolare", "ripeter"],
+    # fr: the JF-923.3b De/D' + infinitive rows ("de mettre le mode aléatoire",
+    # "d'arrêter la répétition", "de répéter le titre").
+    "fr": ["répéter", "mélanger", "activer", "désactiver", "arrêter",
+           "boucler", "enlever", "remettre"],
+    # de: bare-infinitive wrapper tails ("zufallswiedergabe aktivieren").
+    "de": ["aktivieren", "einschalten", "ausschalten", "wiederholen"],
+    # en: to + infinitive.
+    "en": ["to loop", "to repeat", "to shuffle"],
+    # es: the infinitive (subjunctive wrapper morphology rides 'reproduzca'
+    # for play; the loop family's carried form is "Repetir la canción").
+    "es": ["repetir"],
+    # ja: te-form tails ("この曲をループして").
+    "ja": ["をループして", "をリピートして"],
+    # nl: infinitive ("blijf dit nummer herhalen").
+    "nl": ["herhalen"],
+    # pt: infinitive ("repetir esta música").
+    "pt": ["repetir"],
+    # hi: the imperative -ओ tail family the play markers already use.
+    "hi": ["दोहराओ"],
+}
+
 
 def check_wrapper_coverage(all_models: dict[str, dict]) -> list[str]:
     """WARNING check: every playable or additive custom intent must carry a
@@ -1694,7 +1737,15 @@ def check_wrapper_coverage(all_models: dict[str, dict]) -> list[str]:
     failure being caught. The Add* family joined 2026-09-22 (review finding):
     the trainer does not generalize aggiungi->aggiungere (verb-level, not
     intent-level), so add intents need explicit infinitive twins exactly like
-    play intents, and the marker check must actually examine them."""
+    play intents, and the marker check must actually examine them.
+
+    JF-1005 (item 10's validator half): the shuffle/loop/repeat family
+    (ShuffleAllOn/ShuffleAllOff/LoopAllOff/LoopSongOn/RepeatSingleOn) joined
+    the scope. Their wrapper twins ride the loop-family verbs, NOT the play
+    vocabulary (fr 'De répéter le titre', it 'Di attivare il loop'), so the
+    check consults WRAPPER_MARKERS plus WRAPPER_FAMILY_MARKERS for them; a
+    language without a groundable loop-family morphology (ar) skips the
+    family intents rather than guessing markers."""
     warnings: list[str] = []
     wrapper_families = ("Play", "Add")
     for locale, lm in sorted(all_models.items()):
@@ -1702,18 +1753,23 @@ def check_wrapper_coverage(all_models: dict[str, dict]) -> list[str]:
         markers = WRAPPER_MARKERS.get(prefix)
         if not markers:
             continue  # locale without a known wrapper construction
+        family_markers = WRAPPER_FAMILY_MARKERS.get(prefix)
         for intent in lm.get("intents", []):
             name = intent.get("name", "")
-            if not name.startswith(wrapper_families):
+            is_family = name in WRAPPER_FAMILY_INTENTS
+            if not is_family and not name.startswith(wrapper_families):
                 continue  # the wrapper is a play/add-shape construction
+            if is_family and not family_markers:
+                continue  # no groundable loop-family morphology for this language
+            markers_for_intent = markers + family_markers if is_family else markers
             samples = intent.get("samples", [])
             if not samples:
                 continue  # zero-sample intents are another check's job
             lowered = [s.lower() for s in samples]
-            if not any(m in s for m in markers for s in lowered):
+            if not any(m in s for m in markers_for_intent for s in lowered):
                 warnings.append(
                     f"[{locale}] Intent '{name}' has no one-shot wrapper twin "
-                    f"(no sample contains any of {markers}); the '<invocation> <wrapper>' "
+                    f"(no sample contains any of {markers_for_intent}); the '<invocation> <wrapper>' "
                     f"construction NO_SELECTIONs at NLU (the JF-551/PlayPodcast beep class)"
                 )
     return warnings

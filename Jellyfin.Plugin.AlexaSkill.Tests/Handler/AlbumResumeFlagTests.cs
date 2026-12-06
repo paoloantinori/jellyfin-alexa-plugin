@@ -52,93 +52,33 @@ public class AlbumResumeFlagTests : PluginTestBase, IDisposable
 
     private void SetGlobalDefault(bool value) => _fx.Config.DefaultAlbumResumeEnabled = value;
 
-    private PlayAlbumIntentHandler CreateHandler()
-    {
-        return new PlayAlbumIntentHandler(
-            _fx.SessionManager.Object,
-            _fx.Config,
-            _fx.LibraryManager.Object,
-            _fx.UserManager.Object,
-            _fx.UserDataManager.Object,
-            _fx.LoggerFactory,
-            _fx.CreateSongHandler(),
-            _queueManager);
-    }
+    private PlayAlbumIntentHandler CreateHandler() => TestHelpers.CreatePlayAlbumHandler(_fx, _queueManager);
 
-    private static IntentRequest CreateIntentRequest(string album)
-    {
-        var intent = new Intent { Name = IntentNames.PlayAlbum };
-        intent.Slots = new Dictionary<string, Slot>
-        {
-            ["album"] = new Slot { Name = "album", Value = album }
-        };
+    private static IntentRequest CreateIntentRequest(string album) => TestHelpers.CreatePlayAlbumIntentRequest(album);
 
-        return new IntentRequest { Intent = intent, Locale = "en-US", RequestId = "test-req" };
-    }
-
-    private SessionInfo CreateSession()
-    {
-        var session = TestHelpers.CreateTestSession(_fx.SessionManager.Object, _fx.LoggerFactory);
-        session.DeviceId = "test-device";
-        return session;
-    }
+    private SessionInfo CreateSession() => TestHelpers.CreateDeviceTestSession(_fx.SessionManager, _fx.LoggerFactory);
 
     /// <summary>
-    /// The AlbumDeepResumeTests fixture shape: a paging-honoring tracks mock (initial
-    /// page 5, the deep unpaged fetch all) with optional in-progress UserData on the
-    /// track at <paramref name="progressTrackIndex"/>, plus a query recorder.
+    /// The AlbumDeepResumeTests fixture shape (the JF-1005 hoist,
+    /// <see cref="TestHelpers.SetupDeepResumeAlbum"/>): a paging-honoring tracks
+    /// mock (initial page 5, the deep unpaged fetch all) with in-progress UserData
+    /// (fixed at one minute) on the track at <paramref name="progressTrackIndex"/>,
+    /// plus a query recorder.
     /// </summary>
     private (MusicAlbum Album, List<BaseItem> Tracks) SetupAlbum(
         int trackCount,
         int? progressTrackIndex = null,
         List<InternalItemsQuery>? queries = null)
-    {
-        var album = new MusicAlbum { Name = "Resume Flag Album", Id = Guid.NewGuid(), ProductionYear = 2020 };
-        List<BaseItem> tracks = Enumerable.Range(1, trackCount)
-            .Select(i => (BaseItem)new Audio
-            {
-                Name = $"Resume Flag Album track {i:00}",
-                Id = Guid.NewGuid(),
-                Album = album.Name,
-                ParentId = album.Id,
-                RunTimeTicks = TimeSpan.FromMinutes(4).Ticks
-            })
-            .ToList();
-
-        Guid? progressRowId = progressTrackIndex is int idx ? tracks[idx].Id : null;
-
-        _fx.LibraryManager.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Returns(new List<BaseItem> { album });
-
-        TestHelpers.SetupAlbumPages(
-            _fx.LibraryManager,
-            tracks,
-            queries,
-            playedRow: _ => false,
-            resumableRow: c => c.Id == progressRowId);
-
-        if (progressRowId != null)
-        {
-            var inProgress = new UserItemData
-            {
-                Key = "test",
-                Played = false,
-                PlaybackPositionTicks = TimeSpan.FromMinutes(1).Ticks
-            };
-            _fx.UserDataManager.Setup(x => x.GetUserData(It.IsAny<Jellyfin.Database.Implementations.Entities.User>(), It.IsAny<BaseItem>()))
-                .Returns((Jellyfin.Database.Implementations.Entities.User _, BaseItem item) =>
-                    item.Id == progressRowId ? inProgress : null);
-        }
-
-        return (album, tracks);
-    }
+        => TestHelpers.SetupDeepResumeAlbum(
+            _fx,
+            trackCount,
+            albumName: "Resume Flag Album",
+            progressTrackIndex: progressTrackIndex,
+            positionTicks: TimeSpan.FromMinutes(1).Ticks,
+            queries: queries);
 
     private static AudioPlayerPlayDirective GetPlayDirective(SkillResponse response)
-    {
-        AudioPlayerPlayDirective? playDirective = TestHelpers.GetPlayDirective(response);
-        Assert.NotNull(playDirective);
-        return playDirective!;
-    }
+        => TestHelpers.GetRequiredPlayDirective(response);
 
     private static void AssertNoResumeWork(List<InternalItemsQuery> queries)
     {

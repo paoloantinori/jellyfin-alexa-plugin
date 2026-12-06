@@ -374,20 +374,14 @@ public sealed class SonosCastTarget : ICastTarget
 
     /// <summary>
     /// Formats a duration as the UPnP res <c>duration</c> attribute expects
-    /// (<c>H:MM:SS</c>, sub-second values rounded).
+    /// (<c>H:MM:SS</c>, sub-second values rounded). Thin wrapper over the ONE
+    /// shared core (<see cref="Util.DurationText.Hms"/>, JF-1005): DIDL always
+    /// shows the hours field.
     /// </summary>
     /// <param name="duration">The duration.</param>
     /// <returns>The <c>H:MM:SS</c> text.</returns>
     internal static string FormatHms(TimeSpan duration)
-    {
-        long totalSeconds = (long)Math.Round(duration.TotalSeconds);
-        if (totalSeconds < 0)
-        {
-            totalSeconds = 0;
-        }
-
-        return $"{totalSeconds / 3600}:{(totalSeconds % 3600) / 60:D2}:{totalSeconds % 60:D2}";
-    }
+        => Util.DurationText.Hms(duration);
 
     /// <summary>
     /// Step 4's best-effort prefix removal: <c>RemoveTrackRangeFromQueue</c> of the OLD

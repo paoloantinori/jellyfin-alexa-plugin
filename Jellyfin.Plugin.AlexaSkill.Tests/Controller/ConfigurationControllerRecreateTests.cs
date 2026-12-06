@@ -45,17 +45,9 @@ public class ConfigurationControllerRecreateTests : PluginTestBase, IDisposable
         Plugin.Instance!.Configuration.Users.Clear();
         Plugin.Instance!.Configuration.LocaleModelStatuses.Clear();
 
-        _controller = new ConfigurationController(
-            Mock.Of<IUserManager>(),
-            Mock.Of<ISessionManager>(),
-            Mock.Of<ILibraryManager>(),
+        _controller = TestHelpers.CreateConfigurationController(
             _loggerFactory,
-            new ModelDeploymentManager(
-                Mock.Of<IHttpClientFactory>(),
-                _loggerFactory.CreateLogger<ModelDeploymentManager>()),
-            Mock.Of<IInteractionModelRedeployer>(),
-            new CatalogLivenessChecker(_loggerFactory.CreateLogger<CatalogLivenessChecker>()),
-            _taskManagerMock.Object);
+            taskManager: _taskManagerMock.Object);
 
         // The registration pre-check (JF-967 code review round 2) reads the
         // registered-task enumerable BEFORE queueing, through the worker's

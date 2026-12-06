@@ -44,10 +44,18 @@ internal static class PlaybackSpeed
     /// <summary>
     /// The user's standing rate: the per-user override when it holds a valid
     /// rate, else normal. An invalid stored value (an old config shape) reads
-    /// as normal rather than minting an endpoint-rejecting URL.
+    /// as normal rather than minting an endpoint-rejecting URL. The precedence
+    /// lives on the shared <see cref="PerUserOverride"/> core (JF-1005); this
+    /// resolver passes no logger (it is static and was silent before) and the
+    /// validity gate as its <c>isValid</c>.
     /// </summary>
     public static int ResolveStandingRate(Entities.User? user)
-        => user?.PodcastSpeedPerMille is { } rate && IsValidPerMille(rate) ? rate : NormalPerMille;
+        => PerUserOverride.Resolve(
+            "PodcastSpeedPerMille",
+            user,
+            u => u.PodcastSpeedPerMille,
+            () => NormalPerMille,
+            isValid: rate => IsValidPerMille(rate));
 
     /// <summary>
     /// Cycle one step up (<paramref name="direction"/> +1) or down (-1) from

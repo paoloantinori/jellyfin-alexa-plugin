@@ -34,6 +34,20 @@ public class RecentAlexaDevicesTests
 {
     private static readonly DateTime T0 = new(2026, 12, 4, 10, 0, 0, DateTimeKind.Utc);
 
+    static RecentAlexaDevicesTests()
+    {
+        // The controller ctor reads Plugin.Instance.LwaAuthorizationRequestHandler,
+        // and this suite previously relied on ANOTHER class in the collection
+        // constructing the instance first (an order dependency that NREs when
+        // the suite is filtered to run alone). Ensure it exists; a no-op when
+        // a sibling class already built it.
+        Unit.TestHelpers.EnsurePluginInstance(
+            new PluginConfiguration(),
+            NullLoggerFactory.Instance,
+            c => { },
+            "recent-alexa-devices-tests");
+    }
+
     private static void WithRegistry(Action action)
     {
         RecentAlexaDevices.Clear();
@@ -110,17 +124,8 @@ public class RecentAlexaDevicesTests
             RecentAlexaDevices.Record("amzn1.ask.device.old", "AMAZON.FallbackIntent", hasDisplay: false, T0);
             RecentAlexaDevices.Record("amzn1.ask.device.new", "PlayAlbumIntent", hasDisplay: true, T0.AddMinutes(2));
 
-            ConfigurationController controller = new(
-                Mock.Of<IUserManager>(),
-                Mock.Of<ISessionManager>(),
-                Mock.Of<ILibraryManager>(),
-                NullLoggerFactory.Instance,
-                new ModelDeploymentManager(
-                    Mock.Of<IHttpClientFactory>(),
-                    NullLoggerFactory.Instance.CreateLogger<ModelDeploymentManager>()),
-                Mock.Of<IInteractionModelRedeployer>(),
-                new CatalogLivenessChecker(NullLoggerFactory.Instance.CreateLogger<CatalogLivenessChecker>()),
-                Mock.Of<ITaskManager>());
+            ConfigurationController controller = Tests.Unit.TestHelpers.CreateConfigurationController(
+                NullLoggerFactory.Instance);
 
             var result = Assert.IsType<JsonResult>(controller.GetRecentDevices());
 

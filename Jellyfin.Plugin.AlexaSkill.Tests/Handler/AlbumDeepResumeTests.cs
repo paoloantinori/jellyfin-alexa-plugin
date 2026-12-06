@@ -50,50 +50,21 @@ public class AlbumDeepResumeTests : PluginTestBase, IDisposable
     // JF-535: dispose so the 2s debounce flush runs deterministically at test end (no post-test straggler).
     public void Dispose() => _queueManager.Dispose();
 
-    private PlayAlbumIntentHandler CreateHandler()
-    {
-        return new PlayAlbumIntentHandler(
-            _fx.SessionManager.Object,
-            _fx.Config,
-            _fx.LibraryManager.Object,
-            _fx.UserManager.Object,
-            _fx.UserDataManager.Object,
-            _fx.LoggerFactory,
-            _fx.CreateSongHandler(),
-            _queueManager);
-    }
+    private PlayAlbumIntentHandler CreateHandler() => TestHelpers.CreatePlayAlbumHandler(_fx, _queueManager);
 
-    private static IntentRequest CreateIntentRequest(string album)
-    {
-        var intent = new Intent { Name = IntentNames.PlayAlbum };
-        intent.Slots = new Dictionary<string, Slot>
-        {
-            ["album"] = new Slot { Name = "album", Value = album }
-        };
+    private static IntentRequest CreateIntentRequest(string album) => TestHelpers.CreatePlayAlbumIntentRequest(album);
 
-        return new IntentRequest { Intent = intent, Locale = "en-US", RequestId = "test-req" };
-    }
-
-    private SessionInfo CreateSession()
-    {
-        var session = TestHelpers.CreateTestSession(_fx.SessionManager.Object, _fx.LoggerFactory);
-        session.DeviceId = "test-device";
-        return session;
-    }
+    private SessionInfo CreateSession() => TestHelpers.CreateDeviceTestSession(_fx.SessionManager, _fx.LoggerFactory);
 
     /// <summary>
-    /// The shared deep-resume fixture (the JF-796 pair): a paging-honoring tracks
-    /// mock (initial page 5, the deep unpaged fetch all; the zero-padded Names keep
-    /// mock insertion order equal to the server's SortName order) and optional
-    /// in-progress UserData on the track at <paramref name="progressTrackIndex"/>.
-    /// Recorded track queries land in <paramref name="queries"/> when given.
-    /// <paramref name="endUnknownPage"/> simulates the JF-673/JF-753 NRE-class
-    /// server: the paged tracks queries NRE on GetItemsResult (the head's
-    /// SafeGetItemsResult then serves the page through the GetItemList fallback
-    /// with the SENTINEL total), while the unpaged deep query answers normally.
-    /// JF-797: both arms route through the flag-honoring
-    /// TestHelpers.ServePagedTracks so the resume-probe queries the discriminator
-    /// issues are answered like the server answers them.
+    /// The shared deep-resume fixture (the JF-796 pair; hoisted whole into
+    /// <see cref="TestHelpers.SetupDeepResumeAlbum"/> in JF-1005 together with the
+    /// AlbumResumeFlagTests special case, so the two suites cannot drift): a
+    /// paging-honoring tracks mock (initial page 5, the deep unpaged fetch all)
+    /// and optional in-progress UserData on the track at
+    /// <paramref name="progressTrackIndex"/>. The parameter contract lives on the
+    /// hoisted helper (queries recorder, endUnknownPage NRE-class server shape,
+    /// playedIndexes).
     /// </summary>
     private (MusicAlbum Album, List<BaseItem> Tracks) SetupDeepResumeAlbum(
         int trackCount,
@@ -102,86 +73,17 @@ public class AlbumDeepResumeTests : PluginTestBase, IDisposable
         List<InternalItemsQuery>? queries = null,
         bool endUnknownPage = false,
         List<int>? playedIndexes = null)
-    {
-        var album = new MusicAlbum { Name = "Deep Resume Album", Id = Guid.NewGuid(), ProductionYear = 2020 };
-        List<BaseItem> tracks = Enumerable.Range(1, trackCount)
-            .Select(i => (BaseItem)new Audio
-            {
-                Name = $"Deep Resume Album track {i:00}",
-                Id = Guid.NewGuid(),
-                Album = album.Name,
-                ParentId = album.Id,
-                RunTimeTicks = TimeSpan.FromMinutes(4).Ticks
-            })
-            .ToList();
-
-        HashSet<Guid> playedIds = playedIndexes?.Select(i => tracks[i].Id).ToHashSet() ?? new HashSet<Guid>();
-        Guid? progressRowId = progressTrackIndex is int idx ? tracks[idx].Id : null;
-
-        // The probe matchers model the user data once for BOTH mock arms below
-        // (the GetItemsResult page mock and the endUnknownPage fallback).
-        Func<BaseItem, bool> playedRow = c => playedIds.Contains(c.Id);
-        Func<BaseItem, bool> resumableRow = c => c.Id == progressRowId && positionTicks > 0;
-
-        // The album search resolves the album (any GetItemList query).
-        _fx.LibraryManager.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
-            .Returns(new List<BaseItem> { album });
-
-        // The tracks query honors paging, then the flags (the ONE paging-honoring
-        // album mock, JF-803's hoist).
-        TestHelpers.SetupAlbumPages(
-            _fx.LibraryManager,
-            tracks,
-            queries,
-            playedRow: playedRow,
-            resumableRow: resumableRow);
-
-        if (progressRowId != null || playedIds.Count > 0)
-        {
-            var inProgress = new UserItemData
-            {
-                Key = "test",
-                Played = false,
-                PlaybackPositionTicks = positionTicks
-            };
-            var played = new UserItemData { Key = "test", Played = true, PlaybackPositionTicks = 0 };
-            _fx.UserDataManager.Setup(x => x.GetUserData(It.IsAny<Jellyfin.Database.Implementations.Entities.User>(), It.IsAny<BaseItem>()))
-                .Returns((Jellyfin.Database.Implementations.Entities.User _, BaseItem item) =>
-                    item.Id == progressRowId && positionTicks > 0 ? inProgress
-                    : playedIds.Contains(item.Id) ? played
-                    : null);
-        }
-
-        if (endUnknownPage)
-        {
-            // Registered AFTER the generic setups so Moq's last-match-wins order
-            // routes the paged tracks queries here: they NRE on GetItemsResult and
-            // the head's SafeGetItemsResult serves them through the GetItemList
-            // fallback (which, under the head's unknownTotalOnFallback, reports
-            // the SENTINEL total). The unpaged deep query (Limit == null) keeps
-            // the generic paging mock and its honest count. The fallback honors
-            // the flag probes the same way (a probe served by the fallback must
-            // still see only progress-carrying rows).
-            _fx.LibraryManager.Setup(l => l.GetItemsResult(It.Is<InternalItemsQuery>(q => q.Limit != null)))
-                .Throws(new NullReferenceException());
-            _fx.LibraryManager.Setup(l => l.GetItemList(It.Is<InternalItemsQuery>(q =>
-                    q.Limit != null && q.IncludeItemTypes != null && q.IncludeItemTypes.Contains(BaseItemKind.Audio))))
-                .Returns((InternalItemsQuery q) => TestHelpers.ServePagedTracks(
-                    tracks,
-                    q,
-                    playedRow: playedRow,
-                    resumableRow: resumableRow).Items);
-        }
-
-        return (album, tracks);
-    }
+        => TestHelpers.SetupDeepResumeAlbum(
+            _fx,
+            trackCount,
+            progressTrackIndex: progressTrackIndex,
+            positionTicks: positionTicks,
+            queries: queries,
+            endUnknownPage: endUnknownPage,
+            playedIndexes: playedIndexes);
 
     private static AudioPlayerPlayDirective GetPlayDirective(SkillResponse response)
-    {
-        AudioPlayerPlayDirective? playDirective = TestHelpers.GetPlayDirective(response);
-        Assert.NotNull(playDirective);
-        return playDirective!;
-    }
+        => TestHelpers.GetRequiredPlayDirective(response);
 
     // JF-796 RED PROOF: the audio route's page-1-bounded resume. FindResumeTrackIndex
     // scanned only the 5-track initial page, so UserData progress on track 22 of 26
