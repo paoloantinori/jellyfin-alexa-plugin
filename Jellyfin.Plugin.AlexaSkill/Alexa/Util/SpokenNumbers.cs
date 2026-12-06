@@ -340,12 +340,23 @@ public static class SpokenNumbers
     /// "x264") are excluded by the marker screen below, whose vocabulary
     /// exists precisely because the cap alone cannot catch them.</item>
     /// <item>A WHOLE digit token inside a short band name (25 characters or
-    /// fewer, at most 4 tokens, no underscore or parenthesis): the name-tail
-    /// the band is called by, "Sum 41", "The 1975", "2 Unlimited",
-    /// "Blink-182". The scene-release shape (underscores, parentheses,
-    /// hyphen-dense long names) fails the size screen, so an interior year
-    /// token like the "2002" of a scene name cannot mint even when its own
-    /// token is clean.</item>
+    /// fewer, at most 4 tokens, no underscore or parenthesis) that carries NO
+    /// volume/sequel word and NO release-marker token, and whose year-shaped
+    /// digits stand alone: the name-tail the band is called by, "Sum 41",
+    /// "The 1975", "2 Unlimited", "Blink-182". The scene-release shape
+    /// (underscores, parentheses, hyphen-dense long names) fails the size
+    /// screen, so an interior year token like the "2002" of a scene name
+    /// cannot mint even when its own token is clean; the whole-digit branch's
+    /// OWN screens below catch the shapes the size screen alone misses: the
+    /// clean-sized sequel names whose digit is an ordinal tail ("Hits Vol 2",
+    /// "Artist Part 3", "Greatest Disc 2", the marker word rides a SEPARATE
+    /// token so the compound branch's screen never sees it), names carrying a
+    /// release-marker token anywhere ("ESC 2002 2CD": the "2CD" token is
+    /// refused itself, so it now disqualifies the NAME too), and the year-tail
+    /// compilation name ("Club Hits 2003": a 4-digit year minting beside
+    /// content words is a release label, not an identity; the year mints only
+    /// when the REST of the name is articles, which is how "The 1975" keeps
+    /// its deliberate mint).</item>
     /// </list>
     /// NEVER: a compound token carrying a release marker ("2CD": the "cd"
     /// marker screen), a digit run inside a long token generally, or a whole
@@ -369,7 +380,10 @@ public static class SpokenNumbers
             return token.Length <= CompoundTokenMaxChars && !ContainsReleaseMarker(token);
         }
 
-        return NameIsShortBandName(name);
+        return NameIsShortBandName(name)
+            && !ContainsVolumeMarkerWord(name)
+            && !TokensCarryReleaseMarker(name)
+            && YearTailIsIdentityOnly(name, digit);
     }
 
     // The compound-token cap: a band compound is one or two letters plus one to
@@ -424,18 +438,58 @@ public static class SpokenNumbers
 
     private const int BandNameMaxHyphens = 1;
 
-    private static int CountHyphens(string name)
+    private static int CountHyphens(string name) => name.Count(c => c == '-');
+
+    /// <summary>
+    /// The whole-digit branch's volume/sequel word screen (code-review
+    /// should-fix, 2026-12-06): a name whose digit token is a SEPARATE word
+    /// from the marker ("Hits Vol 2", "Artist Part 3", "Greatest Disc 2")
+    /// passes the size screen and is invisible to the compound branch's token
+    /// screen, so the name's own tokens are screened for the ordinal-carrying
+    /// vocabulary. The list is deliberately small, the same known-miss-beats-
+    /// unknown-mint trade-off as <see cref="ReleaseMarkers"/>: a compilation
+    /// word not listed ("Volume Two" spelled out, "Chapter 3") still mints.
+    /// </summary>
+    private static readonly string[] VolumeMarkerWords = { "vol", "part", "pt", "disc", "disk" };
+
+    private static bool ContainsVolumeMarkerWord(string name)
+        => NameTokens.Split(name).Any(t => VolumeMarkerWords.Contains(t.ToLowerInvariant()));
+
+    /// <summary>
+    /// The name-level release-marker screen: a name carrying ANY token that
+    /// itself fails the compound branch's marker screen ("ESC 2002 2CD": the
+    /// "2CD" token is refused on its own, and before this screen it did not
+    /// disqualify the name, so the clean year token "2002" still minted)
+    /// cannot mint a bare digit from any of its tokens. Same substring
+    /// trade-off as <see cref="ReleaseMarkers"/>.
+    /// </summary>
+    private static bool TokensCarryReleaseMarker(string name)
+        => NameTokens.Split(name).Any(ContainsReleaseMarker);
+
+    /// <summary>
+    /// The year-shape guard: a 4-digit run in the plausible-year range may
+    /// mint ONLY when the rest of the name is articles ("The 1975"), because
+    /// a year minting beside content words is a release label, not an
+    /// identity ("Club Hits 2003"). Deliberately NOT a blanket refusal of
+    /// 4-digit years: "The 1975" is an identity mint this class must keep,
+    /// and "Room 101"-shaped names are untouched (101 is not year-shaped).
+    /// The article set is deliberately tiny; a band genuinely called
+    /// "word year" (a content word beside a year digit) is a known miss
+    /// under the standing trade-off.
+    /// </summary>
+    private static readonly HashSet<string> ArticleWords = new(StringComparer.OrdinalIgnoreCase) { "the", "a", "an" };
+
+    private static bool YearTailIsIdentityOnly(string name, Match digit)
     {
-        int count = 0;
-        foreach (char c in name)
+        if (digit.Value.Length != 4 || !int.TryParse(digit.Value, NumberStyles.None, CultureInfo.InvariantCulture, out int year)
+            || year < 1900 || year > 2099)
         {
-            if (c == '-')
-            {
-                count++;
-            }
+            return true;
         }
 
-        return count;
+        return NameTokens.Split(name)
+            .Where(t => t.Length > 0 && !int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out _))
+            .All(ArticleWords.Contains);
     }
 
     /// <summary>

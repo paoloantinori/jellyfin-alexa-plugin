@@ -255,4 +255,81 @@ public class BareDigitJunkTraceTests
         // against U2, 0 against the collab, margin 90 >= 20, U2 plays).
         Assert.Contains(digit, SpokenNumbers.DigitSynonyms(name, "it-IT"));
     }
+
+    // ---------------------------------------------------------------
+    // Leg 4: the should-fix round on the whole-digit branch (the
+    // code-review finding on top of the JF-1006b merge). The size screen
+    // alone let clean-sized sequel and year-tail names through, because
+    // their marker rides a SEPARATE token the compound branch's screen
+    // never sees: "Hits Vol 2", "Artist Part 3", "Greatest Disc 2" minted
+    // the bare ordinal, "Club Hits 2003" the bare year, and "ESC 2002 2CD"
+    // kept its year mint because the refused "2CD" token did not
+    // disqualify the NAME. The whole-digit branch now carries its own
+    // name-level screens: the volume/sequel word list, the name-level
+    // release-marker token screen, and the year-shape guard (a 4-digit
+    // year mints only when the rest of the name is articles, which is how
+    // "The 1975" keeps its deliberate mint).
+    // ---------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Hits Vol 2")]
+    [InlineData("Artist Part 3")]
+    [InlineData("Greatest Disc 2")]
+    [InlineData("Club Hits 2003")]
+    [InlineData("ESC 2002 2CD")]
+    public void DigitSynonyms_SequelAndYearTailNames_MintNoBareDigit(string name)
+    {
+        // Same digit-only invariant as Leg 3: only the bare mint can produce
+        // a digit-only synonym, so its absence proves the mint refused.
+        Assert.All(
+            SpokenNumbers.DigitSynonyms(name, "it-IT"),
+            s => Assert.False(s.All(char.IsDigit), $"digit-only synonym minted: '{s}'"));
+    }
+
+    [Theory]
+    [InlineData("U2", "2", "it-IT")]
+    [InlineData("The 1975", "1975", "en-US")]
+    [InlineData("Sum 41", "41", "it-IT")]
+    [InlineData("2 Unlimited", "2", "en-US")]
+    [InlineData("Room 101", "101", "en-US")]
+    public void DigitSynonyms_IdentityShapes_SurviveTheNewScreens(string name, string digit, string language)
+    {
+        // The new screens must not cost a legitimate identity mint: the
+        // deliberate year mint ("The 1975", article-only rest), the short
+        // band digit ("Sum 41", "2 Unlimited"), the non-year whole digit
+        // ("Room 101"), and the compound ("U2", untouched by the
+        // whole-digit branch).
+        Assert.Contains(digit, SpokenNumbers.DigitSynonyms(name, language));
+    }
+
+    // ---------------------------------------------------------------
+    // Leg 5: the ContainingToken behaviors the predicate doc claims but
+    // no row pinned. The walk spans letters, digits AND underscores, so
+    // scene glue cannot split a compound: "U2_Remastered" is ONE 13-char
+    // token, not "U2", and the compound cap refuses it (a tagged release
+    // must not mint the band's digit). The compound cap's own refusals
+    // ("192kbps", "ABC123XYZ") are pinned beside it.
+    // ---------------------------------------------------------------
+
+    [Fact]
+    public void DigitSynonyms_UnderscoreGlue_DoesNotSplitTheCompoundIntoABandMint()
+    {
+        // If the walk split on the underscore, the containing token would
+        // collapse to "U2" (2 chars, clean) and the tagged release would
+        // mint the band's digit like the band itself. Spanning keeps the
+        // 13-char glued token, which the compound cap refuses.
+        Assert.All(
+            SpokenNumbers.DigitSynonyms("U2_Remastered", "it-IT"),
+            s => Assert.False(s.All(char.IsDigit), $"digit-only synonym minted: '{s}'"));
+    }
+
+    [Theory]
+    [InlineData("192kbps")]
+    [InlineData("ABC123XYZ")]
+    public void DigitSynonyms_LongDigitBearingCompounds_StayAboveTheCap(string name)
+    {
+        Assert.All(
+            SpokenNumbers.DigitSynonyms(name, "it-IT"),
+            s => Assert.False(s.All(char.IsDigit), $"digit-only synonym minted: '{s}'"));
+    }
 }
