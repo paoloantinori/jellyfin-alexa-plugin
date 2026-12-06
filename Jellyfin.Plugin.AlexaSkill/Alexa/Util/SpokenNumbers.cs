@@ -312,12 +312,154 @@ public static class SpokenNumbers
         // live), so the digit run of the name must be a synonym on its own, not only
         // embedded in the split and spelled forms. A name that IS the digit ("1989",
         // "25") adds nothing here: the value itself is already what ER receives.
-        foreach (Match digit in DigitRun.Matches(spaced))
+        // JF-1006 restriction: only IDENTITY-shaped runs mint. <paramref name="name"/>
+        // (not <paramref name="spaced"/>) is the predicate's input: the letter/digit
+        // boundary split and the separator collapse edit only their boundaries and
+        // never a digit run, so the runs of the two strings are identical in content
+        // and order, and the raw name keeps the token shapes the identity test reads.
+        foreach (Match digit in DigitRun.Matches(name))
         {
-            AddIfDistinct(digit.Value);
+            if (DigitRunIsIdentityShaped(name, digit))
+            {
+                AddIfDistinct(digit.Value);
+            }
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// The JF-1006 bare-digit mint restriction (approved design, backlog night note
+    /// 2026-12-06): a digit run mints a bare-digit synonym only when it is
+    /// IDENTITY-shaped, one of two shapes:
+    /// <list type="number">
+    /// <item>A letters+digits COMPOUND token whose containing token is short
+    /// (4 characters or fewer): the digit run the band is actually called by,
+    /// "U2", "M83". The length cap excludes long digit-bearing tokens
+    /// ("192kbps", "ABC123XYZ"); the short release-shaped ones ("2CD", "mp3",
+    /// "x264") are excluded by the marker screen below, whose vocabulary
+    /// exists precisely because the cap alone cannot catch them.</item>
+    /// <item>A WHOLE digit token inside a short band name (25 characters or
+    /// fewer, at most 4 tokens, no underscore or parenthesis): the name-tail
+    /// the band is called by, "Sum 41", "The 1975", "2 Unlimited",
+    /// "Blink-182". The scene-release shape (underscores, parentheses,
+    /// hyphen-dense long names) fails the size screen, so an interior year
+    /// token like the "2002" of a scene name cannot mint even when its own
+    /// token is clean.</item>
+    /// </list>
+    /// NEVER: a compound token carrying a release marker ("2CD": the "cd"
+    /// marker screen), a digit run inside a long token generally, or a whole
+    /// digit token of a release-metadata name. The 2026-12-06 device case is
+    /// what this prevents: the scene-release artist names minted the bare "2"
+    /// of "2CD" and the bare years "2002"/"2003", ER matched the spoken "due"
+    /// to five entries at once, and the device answered a 5-way junk
+    /// disambiguation. The mint must stay because the catalog gate (JF-684)
+    /// otherwise kills the bare-number-word request outright; the restriction
+    /// keeps only the shapes a digit-bearing BAND name takes.
+    /// </summary>
+    /// <param name="name">The raw catalog name.</param>
+    /// <param name="digit">The digit-run match inside <paramref name="name"/>.</param>
+    /// <returns>True when the run is identity-shaped.</returns>
+    private static bool DigitRunIsIdentityShaped(string name, Match digit)
+    {
+        string token = ContainingToken(name, digit);
+        bool compound = token.Any(char.IsLetter);
+        if (compound)
+        {
+            return token.Length <= CompoundTokenMaxChars && !ContainsReleaseMarker(token);
+        }
+
+        return NameIsShortBandName(name);
+    }
+
+    // The compound-token cap: a band compound is one or two letters plus one to
+    // three digits ("U2", "M83"); anything longer carrying digits is a metadata
+    // fragment in practice ("192kbps", "ABC123XYZ"). The SHORT metadata compounds
+    // (4 characters and under: "x264", "720p", "mp3") are the marker screen's
+    // job, not the cap's.
+    private const int CompoundTokenMaxChars = 4;
+
+    // The short-band-name screen for whole digit tokens: 25 characters and 4
+    // tokens bound what a band NAME can be; an underscore or a parenthesis is
+    // the scene-release tagger's punctuation and disqualifies the name outright,
+    // and so does a SECOND hyphen: a band that IS its digits keeps at most the
+    // one hyphen joining letters to digits ("Blink-182"), while two or more
+    // hyphens carry a scene or remaster shape ("Artist-Live-2002-CD",
+    // "Beatles - 1962-1966") whose interior years must not mint.
+    private const int BandNameMaxChars = 25;
+    private const int BandNameMaxTokens = 4;
+
+    /// <summary>
+    /// The release-metadata markers that ride digit-bearing tokens: disc/media
+    /// carriers ("2CD", "1DVD", "2WEB") and the short codec/quality tags that
+    /// pass the compound cap ("mp3", "x264", "720p"): the token carrying one
+    /// is release metadata, never a band compound. The vocabulary is kept to
+    /// what a 4-character-or-fewer digit-bearing token can hold: the longer
+    /// scene tagger vocabulary (group names, "192kbps") is already excluded
+    /// by the compound cap and needs no entry here. KNOWN TRADE-OFF: the
+    /// markers match as substrings, so a band compound that embeds one
+    /// ("XCD4", "5HD") is refused a mint; a known-miss beats an unknown mint
+    /// (a refused digit dies at the catalog gate, a junk digit feeds the ER
+    /// ask), which is the direction every other guard in this class takes.
+    /// </summary>
+    private static readonly string[] ReleaseMarkers =
+    {
+        "cd", "dvd", "vhs", "web", "hd", "bd", "mp3", "aac", "flac", "ac3", "m4a",
+        "264", "720", "1080", "480"
+    };
+
+    private static bool ContainsReleaseMarker(string token)
+    {
+        string folded = token.ToLowerInvariant();
+        return ReleaseMarkers.Any(folded.Contains);
+    }
+
+    private static bool NameIsShortBandName(string name)
+        => name.Length <= BandNameMaxChars
+            && name.IndexOf('_') < 0
+            && name.IndexOf('(') < 0
+            && name.IndexOf(')') < 0
+            && CountHyphens(name) <= BandNameMaxHyphens
+            && NameTokens.Split(name).Count(t => t.Length > 0) <= BandNameMaxTokens;
+
+    private const int BandNameMaxHyphens = 1;
+
+    private static int CountHyphens(string name)
+    {
+        int count = 0;
+        foreach (char c in name)
+        {
+            if (c == '-')
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// The maximal run of letters, digits and underscores <paramref name="digit"/>
+    /// sits inside. The underscore is DELIBERATE, unlike the class's other
+    /// tokenizer (<see cref="NameTokens"/>, which splits on it): scene-release glue
+    /// ("U2_Remastered") must not split a compound apart, or the tagger's underscore
+    /// would turn a tagged release into the bare band compound.
+    /// </summary>
+    private static string ContainingToken(string name, Match digit)
+    {
+        int start = digit.Index;
+        while (start > 0 && (char.IsLetterOrDigit(name[start - 1]) || name[start - 1] == '_'))
+        {
+            start--;
+        }
+
+        int end = digit.Index + digit.Length;
+        while (end < name.Length && (char.IsLetterOrDigit(name[end]) || name[end] == '_'))
+        {
+            end++;
+        }
+
+        return name[start..end];
     }
 
     /// <summary>

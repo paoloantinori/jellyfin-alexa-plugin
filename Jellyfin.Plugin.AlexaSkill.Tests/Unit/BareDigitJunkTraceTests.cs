@@ -47,9 +47,10 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Unit;
 /// its own design) asks. The search-side guard family (the JF-381 containment
 /// band, the fuzzy length band, SpokenNumbers' own IsBareSingleDigit "most
 /// promiscuous shape there is" refusal) all hold; the mint side has no
-/// equivalent identity-shape restriction. The fix design (which digit shapes
-/// may mint a bare-digit synonym) awaits the maintainer's sign-off; these tests
-/// pin the current behavior as the evidence, not as the desired state.
+/// equivalent identity-shape restriction. The fix (the JF-1006 identity-shape
+/// mint restriction, approved on the backlog night note 2026-12-06) now lives in
+/// <see cref="SpokenNumbers.DigitRunIsIdentityShaped"/>; Leg 3 pins both sides of
+/// it, the flipped scene names and the kept identity shapes.
 /// </para>
 /// </summary>
 public class BareDigitJunkTraceTests
@@ -201,30 +202,57 @@ public class BareDigitJunkTraceTests
     }
 
     // ---------------------------------------------------------------
-    // Leg 3: the root cause at the mint. DigitSynonyms appends the bare
-    // digit of EVERY digit run as a catalog synonym, so the release-metadata
-    // "2" of "2CD" rides the scene names exactly as the identity "2" rides
-    // "U2". These assertions pin CURRENT behavior (the defect's mechanism);
-    // the identity-shape restriction that would stop the junk mint is the
-    // design awaiting sign-off and is deliberately not implemented here.
+    // Leg 3: the root cause at the mint, now FIXED by the JF-1006
+    // identity-shape restriction (approved design, backlog night note
+    // 2026-12-06). The bare-digit mint only fires on IDENTITY-shaped runs:
+    // a letters+digits compound token ("U2", "M83") or a whole digit token
+    // of a short band name ("Sum 41", "The 1975", "2 Unlimited",
+    // "Blink-182"). The release-metadata shapes (the "2" of "2CD", the bare
+    // years of the scene names) no longer mint, so ER can no longer match a
+    // spoken "due" to the scene-release artists at all: the multi-value ask
+    // this suite's Leg 2 reproduces is unbuildable from this catalog.
     // ---------------------------------------------------------------
 
     [Theory]
     [InlineData("Pavement-Slanted_And_Enchanted_(Luxe_And_Reduxe)-2CD-RETAIL-2002-ESC")]
     [InlineData("Dave_Matthews-Some_Devil_(Limited_Edition)-2CD-2003-KSi")]
     [InlineData("Lou_Reed-NYC_Man-The_Ultimate_Collection-RETAIL-2CD-2003-ESC")]
-    public void DigitSynonyms_SceneReleaseNames_MintTheBareDigitTwo_TheRootCause(string name)
+    [InlineData("Artist-Greatest_Hits-x264-2007-GRP")]
+    [InlineData("Some_Band-Album-720p-WEB-2020-GRP")]
+    [InlineData("Old_Band-Album-MP3-2005-GRP")]
+    [InlineData("Artist-Live-2002-CD")]
+    [InlineData("Beatles - 1962-1966")]
+    [InlineData("Some_Band-Album-AC3-2003-GRP")]
+    [InlineData("Some_Band-Album-M4A-2003")]
+    public void DigitSynonyms_SceneReleaseNames_MintNoBareDigit_FlipOfTheRootCause(string name)
     {
-        Assert.Contains("2", SpokenNumbers.DigitSynonyms(name, "it-IT"));
+        // The general invariant, not the three hardcoded digits: ONLY the bare-digit
+        // mint can produce a digit-only synonym (the spaced family keeps the name's
+        // words, the spelled families carry letter words), so a digit-only synonym
+        // anywhere on the entry is the junk mint relapsing, whatever new digit run a
+        // fixture row may grow.
+        Assert.All(
+            SpokenNumbers.DigitSynonyms(name, "it-IT"),
+            s => Assert.False(s.All(char.IsDigit), $"digit-only synonym minted: '{s}'"));
     }
 
-    [Fact]
-    public void DigitSynonyms_U2_MintsTheBareDigitTwo_TheWorkingTargetShape()
+    [Theory]
+    [InlineData("U2", "2")]
+    [InlineData("M83", "83")]
+    [InlineData("Blink-182", "182")]
+    [InlineData("Sum 41", "41")]
+    [InlineData("The 1975", "1975")]
+    [InlineData("2 Unlimited", "2")]
+    [InlineData("U2 featuring Luciano Pavarotti", "2")]
+    public void DigitSynonyms_IdentityShapedNames_KeepTheBareDigit(string name, string digit)
     {
-        // The shape the bare-digit synonym exists for (JF-923.4: the trainer
-        // delivers "2" for spoken "due", so U2's catalog entry needs the
-        // digit for ER to resolve it at all). Any mint-side discriminator
-        // must keep this one matching.
-        Assert.Contains("2", SpokenNumbers.DigitSynonyms("U2", "it-IT"));
+        // The shapes the bare-digit synonym exists for (JF-923.4: the trainer
+        // delivers "2" for spoken "due", so a digit-bearing band's catalog
+        // entry needs the digit for ER to resolve it at all). The collab
+        // deliberately mints "2": it carries the compound token "U2", and the
+        // resulting two-value ER (U2 + the collab) is exactly what the JF-885
+        // dominance bypass was built to arbitrate (rendition "2" scores 90
+        // against U2, 0 against the collab, margin 90 >= 20, U2 plays).
+        Assert.Contains(digit, SpokenNumbers.DigitSynonyms(name, "it-IT"));
     }
 }

@@ -305,9 +305,13 @@ public class SpokenNumbersTests
     public void CatalogValueFactory_DigitSynonymsTruncateAndCarryTheBareDigit()
     {
         // AC #1: the digit synonyms ride the ONE catalog construction path, so the
-        // 140-char slot truncation applies to every form, and the bare digit (what
-        // the trainer DELIVERS for a spoken number word) survives on the entry.
-        // The artist leg's generator (the opt-in form) is what feeds this path.
+        // 140-char slot truncation applies to every form. The truncation leg uses a
+        // long name whose phonetic family is over the limit; since the JF-1006 mint
+        // restriction that name is NOT identity-shaped (131 characters), so its bare
+        // digit no longer rides and the carry leg moved to a second, identity-shaped
+        // entry ("Sum 41", a whole digit token of a short band name): the bare digit
+        // (what the trainer DELIVERS for a spoken number word) survives on THAT
+        // entry. The artist leg's generator (the opt-in form) is what feeds both.
         string longName = new string('x', 130) + "2";
         CatalogValue? entry = CatalogValueFactory.Create(
             CatalogType.Artist,
@@ -318,6 +322,15 @@ public class SpokenNumbersTests
         Assert.NotNull(entry);
         Assert.NotNull(entry!.Name.Synonyms);
         Assert.All(entry.Name.Synonyms!, s => Assert.True(s.Length <= 140, $"synonym over the 140-char slot limit: '{s}'"));
-        Assert.Contains("2", entry.Name.Synonyms!, StringComparer.Ordinal);
+        Assert.DoesNotContain("2", entry.Name.Synonyms!, StringComparer.Ordinal);
+
+        CatalogValue? bandEntry = CatalogValueFactory.Create(
+            CatalogType.Artist,
+            Guid.NewGuid(),
+            "Sum 41",
+            PhoneticSynonymGenerator.GenerateSynonyms("Sum 41", "it-IT", includeDigitSynonyms: true));
+
+        Assert.NotNull(bandEntry);
+        Assert.Contains("41", bandEntry!.Name.Synonyms!, StringComparer.Ordinal);
     }
 }
