@@ -105,7 +105,7 @@ public class ProgressReporterTests : PluginTestBase, IDisposable
     // REPLACES the Configuration object, so the global default must be read LIVE from
     // Plugin.Instance.Configuration. The reporter was built against _fx.Config (the
     // ctor-captured reference, Stop here); after an admin save swaps in a fresh object
-    // carrying AutoPlay, the resolver must answer the NEW value - the pre-fix read of
+    // carrying AutoPlay, the resolver must answer the NEW value; the pre-fix read of
     // the captured _config answered Stop until restart. The swap goes through
     // reflection because the property's setter is protected outside the plugin
     // assembly, and deliberately NOT through UpdateConfiguration (which fires the

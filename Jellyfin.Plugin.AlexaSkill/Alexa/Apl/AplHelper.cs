@@ -1712,7 +1712,12 @@ internal static class AplHelper
             return Util.DurationText.Hms(ts);
         }
 
-        return $"{ts.Minutes}:{ts.Seconds:D2}";
+        // Round sub-seconds through the shared core's rule so the readout's
+        // rounding does not change behavior the moment it crosses one hour
+        // (59:59.9 truncated to "59:59" while 1:59:59.9 rounds to "2:00:00"
+        // would render one position differently depending on the side of 1h).
+        var rounded = new TimeSpan((long)Math.Round(ts.TotalSeconds, MidpointRounding.AwayFromZero) * TimeSpan.TicksPerSecond);
+        return $"{rounded.Minutes}:{rounded.Seconds:D2}";
     }
 
     /// <summary>

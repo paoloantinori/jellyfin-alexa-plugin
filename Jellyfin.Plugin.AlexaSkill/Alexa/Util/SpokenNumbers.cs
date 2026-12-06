@@ -487,7 +487,7 @@ public static class SpokenNumbers
             // ("due cento venti"; "centoventi" as "cento venti"). The rest
             // keeps its normal spelled (single-word) form, so the keys stay at
             // three tokens; a fully-split tail ("due cento settanta otto") is
-            // deliberately not a key - each number owns its contiguous key, and
+            // deliberately not a key: each number owns its contiguous key, and
             // the split-tens rows above already cover the tens boundary alone.
             for (int n = 101; n <= 999; n++)
             {

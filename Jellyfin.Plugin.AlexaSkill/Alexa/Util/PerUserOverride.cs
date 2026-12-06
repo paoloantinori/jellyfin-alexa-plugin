@@ -15,16 +15,19 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Util;
 /// (<c>mode</c>/<c>on</c>/<c>value</c>) and its own global-default expression,
 /// which is where the LIVE <c>Plugin.Instance?.Configuration</c> read belongs
 /// (a config save replaces the configuration object, so a captured reference
-/// serves a stale flag until restart - the <c>IsMusicEnabled</c> shape).
+/// serves a stale flag until restart; this is the <c>IsMusicEnabled</c> shape).
 /// DELIBERATE SPLIT (2026-12-06, tried and reverted the same day): only
 /// ProgressReporter's PostPlayBehavior and AlbumPlayService's AlbumResumeEnabled
-/// read the global default LIVE; the other six sites keep the ctor-captured
-/// <c>_config</c> reference. Unifying them onto the live read broke twelve test
-/// fixtures' ctor-injection contract and made config-sensitive tests
-/// order-dependent on the static shared plugin instance (parallel collections
-/// racing on one Configuration object), for a staleness window (config save to
-/// restart) that the captured sites have always accepted. Do not re-unify
-/// without redesigning the test seam first.
+/// read the global default LIVE; five sites keep the ctor-captured
+/// <c>_config</c> reference (SearchService, AnnounceAudioPlays,
+/// AnnounceNowPlaying, VideoAppForAudio, CrossMediaArtistSuggestion) and one
+/// site is static with a constant default and no config at all
+/// (PlaybackSpeed.ResolveStandingRate). Unifying the five onto the live read
+/// broke nine tests in one fixture (AlbumAnnounceVehicleTests, ctor-injected
+/// flags bypassed) and made config-sensitive tests order-dependent on the
+/// static shared plugin instance (parallel collections racing on one
+/// Configuration object), for a staleness window the captured sites have
+/// always accepted. Do not re-unify without redesigning the test seam first.
 /// The log is optional: static resolvers without a logger (PlaybackSpeed's
 /// standing rate) keep their silent behavior by passing none.
 /// </summary>

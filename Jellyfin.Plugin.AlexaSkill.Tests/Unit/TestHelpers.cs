@@ -1475,7 +1475,10 @@ internal static class TestHelpers
         Plugin plugin = Plugin.Instance!;
         var previous = plugin.Configuration;
         typeof(Plugin).GetProperty(nameof(Plugin.Configuration))!.SetValue(plugin, configuration);
-        return new RestoreScope(() => typeof(Plugin).GetProperty(nameof(Plugin.Configuration))!.SetValue(Plugin.Instance!, previous));
+        // Restore through the CAPTURED plugin (not Plugin.Instance at Dispose
+        // time): anything inside the scope that resets or replaces the instance
+        // would otherwise land the restore on the wrong target or throw.
+        return new RestoreScope(() => typeof(Plugin).GetProperty(nameof(Plugin.Configuration))!.SetValue(plugin, previous));
     }
 
     /// <summary>A trivial restore-only scope (no disposal, no null-previous contract).</summary>

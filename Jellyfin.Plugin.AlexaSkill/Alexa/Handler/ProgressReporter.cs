@@ -1208,8 +1208,8 @@ public sealed class ProgressReporter
     /// (JF-1005); the global default is read LIVE from <c>Plugin.Instance.Configuration</c>
     /// (the <c>IsMusicEnabled</c> shape, JF-1005 item 1: a config save replaces the
     /// configuration object, and the ctor-captured <c>_config</c> reference would serve a
-    /// stale <c>DefaultPostPlayBehavior</c> until restart - the same class of read the
-    /// 37a0ec12 round fixed for <c>DefaultAlbumResumeEnabled</c>).
+    /// stale <c>DefaultPostPlayBehavior</c> until restart; the 37a0ec12 round fixed
+    /// the same class of read for <c>DefaultAlbumResumeEnabled</c>).
     /// </summary>
     /// <param name="user">The plugin user (per-user override), or null for the global default.</param>
     /// <returns>The effective post-play behavior.</returns>

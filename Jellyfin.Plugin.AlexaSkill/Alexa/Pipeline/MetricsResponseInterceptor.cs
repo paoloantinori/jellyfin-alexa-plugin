@@ -25,7 +25,7 @@ public class MetricsResponseInterceptor : IResponseInterceptor
     {
         // JF-1005: the intent-name rule's ONE core; the counter's convention
         // (intent name, else the REQUEST TYPE) is the thin
-        // <see cref="IntentNames.IntentNameOrType"/> wrapper - the pre-JF-1005
+        // <see cref="IntentNames.IntentNameOrType"/> wrapper; the pre-JF-1005
         // private GetIntentName was one of its three hand-rolled copies.
         string intent = IntentNames.IntentNameOrType(context.SkillRequest, context.RequestType);
         double elapsedMs = (DateTimeOffset.UtcNow - context.StartedAt).TotalMilliseconds;
