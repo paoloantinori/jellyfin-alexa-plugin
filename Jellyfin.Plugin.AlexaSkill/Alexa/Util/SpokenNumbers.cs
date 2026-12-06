@@ -14,7 +14,10 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Util;
 /// catalog match nor the library search sees the digits. Two directions:
 /// <see cref="DigitSynonyms"/> spells a name's digits out for the catalog and dynamic
 /// entity synonyms, <see cref="QueryVariants"/> turns a spoken query's number words
-/// back into digits for the search. Scope is fr/en/it (the fork's coverage): every
+/// back into digits for the search. Since JF-1006 the catalog side spells the digits
+/// in the locale's own words AND in English (every supported locale: English
+/// pronunciations leak into all of them), the English family appended after the local
+/// one. Scope is fr/en/it (the fork's coverage): every
 /// other locale keeps its pre-port behavior, and the catalogs carry the digit forms
 /// because the production trainer DELIVERS the digit (lab run
 /// 20261204-180459-u2-numberword-cov-a1: "suona brani di due" arrives with slot value
@@ -235,8 +238,15 @@ public static class SpokenNumbers
     /// The synonyms a name with digits needs so Alexa recognises it spoken: the bare
     /// digit ("2" on "U2", what the production trainer DELIVERS for a spoken number
     /// word, per lab run 20261204-180459-u2-numberword-cov-a1), the letter/digit split
-    /// ("U 2", "M 83") and the digits spelled out in the locale's language ("U due",
-    /// "M ottantatré"). Empty for names without digits and for locales outside the
+    /// ("U 2", "M 83") and the digits spelled out, the locale's own word family first
+    /// ("U due", "M ottantatré") with the ENGLISH family appended after it in EVERY
+    /// supported locale ("U two", "M eighty-three"; JF-1006, RVH 2026-12-06: "u two"
+    /// spoken on an it-IT Echo matched no catalog value and the request died at the
+    /// catalog gate; English pronunciations leak into every locale). The ORDER is
+    /// load-bearing: the dynamic-entity budget keeps the first-added synonyms and
+    /// drops the last-appended first, so the English family rides AFTER the local one
+    /// and under pressure the English forms fall off, never "U due". Empty for names
+    /// without digits and for locales outside the
     /// JF-923.4 scope (fr/en/it; every other locale keeps its pre-port behavior).
     /// The result rides OUTSIDE the phonetic per-name variant cap
     /// (<c>PhoneticSynonymGenerator.PerNameVariantCap</c>)
@@ -265,7 +275,15 @@ public static class SpokenNumbers
         }
 
         string spaced = Separators.Replace(LetterDigitBoundary.Replace(name, " "), " ").Trim();
-        string spelled = DigitRun.Replace(spaced, m => int.TryParse(m.Value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n <= MaxNumber ? Spell(n, language) : m.Value);
+
+        // One spelling walk per family, over the same split name: the locale's
+        // own words, then the two English families (full and colloquial; for
+        // digits outside the 3-digit pair-reading shape the colloquial spelling
+        // IS the full one, so AddIfDistinct below collapses the duplicate).
+        string Spelled(Func<int, string> spell)
+            => DigitRun.Replace(
+                spaced,
+                m => int.TryParse(m.Value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n <= MaxNumber ? spell(n) : m.Value);
 
         var results = new List<string>();
         void AddIfDistinct(string candidate)
@@ -278,7 +296,17 @@ public static class SpokenNumbers
         }
 
         AddIfDistinct(spaced);
-        AddIfDistinct(spelled);
+        AddIfDistinct(Spelled(n => Spell(n, language)));
+
+        // For an en locale the locale's own family IS the English full one
+        // (Spell dispatches "en" to SpellEnglish), so a second identical walk
+        // would only ever be dropped by the distinct-filter: skip it.
+        if (language != "en")
+        {
+            AddIfDistinct(Spelled(SpellEnglish));
+        }
+
+        AddIfDistinct(Spelled(SpellEnglishColloquial));
 
         // The bare digits themselves: ER receives "2" for a spoken "due" (verified
         // live), so the digit run of the name must be a synonym on its own, not only
@@ -539,6 +567,43 @@ public static class SpokenNumbers
 
         string hundreds = EnUnits[n / 100] + " hundred";
         return n % 100 == 0 ? hundreds : hundreds + " " + SpellEnglish(n % 100);
+    }
+
+    /// <summary>
+    /// The colloquial English pair reading of a 3-digit number (JF-1006): the
+    /// hundreds digit word joined to the spelled two-digit tail with "hundred"
+    /// dropped, the form people actually say for band-name numbers ("one eighty
+    /// two" for 182, "three eleven" for 311). The tail is SPACED, not hyphenated
+    /// ("eighty two"): this family exists to match the ASR's written shape. The
+    /// full hyphenated form stays alongside it; whether ER normalizes its hyphens
+    /// is an unverified assumption of the same class as the dot-tolerance one,
+    /// and the post-sync acceptance probe is what verifies it. Round hundreds and
+    /// single-digit tails (101 is said "one oh one", a shape with no observation)
+    /// have no pair reading and fall back to the full <see cref="SpellEnglish"/>
+    /// form, so the colloquial family degenerates to the full one there and the
+    /// caller's distinct-filter collapses the duplicate. The QUERY side carries
+    /// no pair-reading keys (out of scope for JF-1006): the catalog gate is the
+    /// one intended surface for the shape.
+    /// Italian and French deliberately have NO such family: their full forms ARE
+    /// the said forms ("centottantadue"; "cent quatre-vingt-deux", where even the
+    /// vigesimal 70-99 class "quatre-vingt-douze" is the everyday spoken shape,
+    /// not a stilted long form like English "one hundred eighty-two"), so no
+    /// parallel hole exists; the RVH-observed method rules also mean a colloquial
+    /// it/fr pair reading would need an observed transcription first, never an
+    /// a-priori table.
+    /// </summary>
+    /// <param name="n">The number (0 to 999).</param>
+    /// <returns>The pair reading, or the full form outside the pair-reading shape.</returns>
+    private static string SpellEnglishColloquial(int n)
+    {
+        // A pair reading needs a real two-digit tail: round hundreds and
+        // single-digit tails have none (101 is "one oh one", not "one one").
+        if (n < 100 || n % 100 < 10)
+        {
+            return SpellEnglish(n);
+        }
+
+        return EnUnits[n / 100] + " " + Separators.Replace(SpellEnglish(n % 100), " ");
     }
 
     private static string SpellFrench(int n)

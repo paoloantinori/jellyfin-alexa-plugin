@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Catalog;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
 using Xunit;
@@ -138,18 +139,68 @@ public class SpokenNumbersTests
         // The bare digit first-class: the trainer DELIVERS "2" for a spoken "due"
         // (lab run 20261204-180459-u2-numberword-cov-a1), so ER needs the digit
         // itself on the value, not only inside the split and spelled forms.
-        Assert.Equal(new[] { "U 2", "U deux", "2" }, SpokenNumbers.DigitSynonyms("U2", "fr-FR"));
-        Assert.Equal(new[] { "M 83", "M quatre-vingt-trois", "83" }, SpokenNumbers.DigitSynonyms("M83", "fr-FR"));
-        Assert.Equal(new[] { "Blink 182", "Blink one hundred eighty-two", "182" }, SpokenNumbers.DigitSynonyms("Blink-182", "en-US"));
-        Assert.Equal(new[] { "Blink 182", "Blink centottantadue", "182" }, SpokenNumbers.DigitSynonyms("Blink-182", "it-IT"));
+        // JF-1006: the ENGLISH word family rides every supported locale,
+        // appended after the locale's own family and ahead of the bare digit
+        // (RVH 2026-12-06: "u two" on an it-IT Echo matched nothing).
+        Assert.Equal(new[] { "U 2", "U deux", "U two", "2" }, SpokenNumbers.DigitSynonyms("U2", "fr-FR"));
+        Assert.Equal(new[] { "M 83", "M quatre-vingt-trois", "M eighty-three", "83" }, SpokenNumbers.DigitSynonyms("M83", "fr-FR"));
+        Assert.Equal(new[] { "Blink 182", "Blink one hundred eighty-two", "Blink one eighty two", "182" }, SpokenNumbers.DigitSynonyms("Blink-182", "en-US"));
+        Assert.Equal(new[] { "Blink 182", "Blink centottantadue", "Blink one hundred eighty-two", "Blink one eighty two", "182" }, SpokenNumbers.DigitSynonyms("Blink-182", "it-IT"));
         Assert.Equal(new[] { "Maroon five", "5" }, SpokenNumbers.DigitSynonyms("Maroon 5", "en-US"));
-        Assert.Equal(new[] { "U 2", "U due", "2" }, SpokenNumbers.DigitSynonyms("U2", "it-IT"));
+        Assert.Equal(new[] { "U 2", "U due", "U two", "2" }, SpokenNumbers.DigitSynonyms("U2", "it-IT"));
         Assert.Empty(SpokenNumbers.DigitSynonyms("Pink Floyd", "fr-FR"));
         // A name that IS the digit adds no self-synonym: the value itself is what
         // ER receives. "25" still gains its spelled form; "1989" (> MaxNumber,
         // spelled is a no-op) gains nothing at all.
         Assert.Equal(new[] { "twenty-five" }, SpokenNumbers.DigitSynonyms("25", "en-US"));
         Assert.Empty(SpokenNumbers.DigitSynonyms("1989", "en-US"));
+    }
+
+    [Fact]
+    public void DigitSynonyms_EnglishFamilyTrailsTheLocalOne_TheOrderPin()
+    {
+        // JF-1006 ORDER pin, the load-bearing one: the dynamic-entity budget
+        // (DynamicEntityBuilder.TryAddSlotValue) keeps the first-added synonyms
+        // and drops the last-appended first, so under budget pressure the
+        // ENGLISH forms must fall off before the local family ever does; the
+        // English family is appended AFTER the locale's own words, never ahead
+        // of "U due". The bare digit rides LAST (the pinned JF-1006 payload
+        // shape), which under this budget makes it the FIRST casualty of a
+        // squeeze; the catalog, not the dynamic list, is the authoritative
+        // digit surface (the pre-existing DigitSynonyms contract).
+        List<string> it = SpokenNumbers.DigitSynonyms("U2", "it-IT").ToList();
+        Assert.Equal("U 2", it[0]);
+        Assert.True(it.IndexOf("U due") < it.IndexOf("U two"), "the local word family must precede the English one");
+
+        List<string> fr = SpokenNumbers.DigitSynonyms("U2", "fr-FR").ToList();
+        Assert.True(fr.IndexOf("U deux") < fr.IndexOf("U two"), "the local word family must precede the English one");
+        Assert.Equal("2", fr[^1]);
+
+        // The en locales keep exactly one English family (their own): the local
+        // and English walks coincide and the distinct-filter collapses them.
+        Assert.Equal(new[] { "U 2", "U two", "2" }, SpokenNumbers.DigitSynonyms("U2", "en-US"));
+    }
+
+    [Fact]
+    public void DigitSynonyms_EnglishThreeDigit_CarriesTheColloquialPairReading()
+    {
+        // JF-1006: SpellEnglish(182) = "one hundred eighty-two" is a form nobody
+        // says; the pair reading ("one eighty two", hundreds word + spelled tail,
+        // "hundred" dropped) is the said form and rides WITH the full one, in
+        // every supported locale (the English family). 311 pairs into the teens
+        // shape; a round hundred has no pair shape ("three hundred" IS the said
+        // form, and the colloquial walk degenerates to the full one). "Room 311"
+        // already carries its space, so the split form IS the name and adds
+        // nothing (the "Maroon 5" rule).
+        Assert.Equal(new[] { "Room three hundred eleven", "Room three eleven", "311" }, SpokenNumbers.DigitSynonyms("Room 311", "en-US"));
+        Assert.Contains("Blink one eighty two", (IReadOnlyList<string>)SpokenNumbers.DigitSynonyms("Blink-182", "it-IT"));
+        Assert.Equal(
+            new[] { "Sum three hundred", "300" },
+            SpokenNumbers.DigitSynonyms("Sum 300", "en-US"));
+        // A single-digit tail has no pair shape (101 is said "one oh one", a
+        // shape with no observation): the colloquial walk falls back to the
+        // full form.
+        Assert.Equal(new[] { "Room one hundred one", "101" }, SpokenNumbers.DigitSynonyms("Room 101", "en-US"));
     }
 
     [Fact]
@@ -206,11 +257,15 @@ public class SpokenNumbersTests
         // fr carries the French phonetic family capped at PerNameVariantCap; the
         // digit forms append AFTER it, outside the cap (the PartialNameSynonyms
         // rule: rare shapes must never crowd the phonetic family out): the trailing
-        // positions pin both membership and ordering. The artist opt-in carries
-        // them (review finding 2); the plain two-argument form must not.
+        // positions pin both membership and ordering. JF-1006: the English word
+        // family rides after the French one ("M eighty-three"; 83 is 2-digit, so
+        // no colloquial pair reading) and the bare digit stays last. The artist
+        // opt-in carries them (review finding 2); the plain two-argument form
+        // must not.
         List<string> fr = PhoneticSynonymGenerator.GenerateSynonyms("M83", "fr-FR", includeDigitSynonyms: true);
-        Assert.Equal("M 83", fr[^3]);
-        Assert.Equal("M quatre-vingt-trois", fr[^2]);
+        Assert.Equal("M 83", fr[^4]);
+        Assert.Equal("M quatre-vingt-trois", fr[^3]);
+        Assert.Equal("M eighty-three", fr[^2]);
         Assert.Equal("83", fr[^1]);
         Assert.DoesNotContain("83", PhoneticSynonymGenerator.GenerateSynonyms("M83", "fr-FR"), StringComparer.Ordinal);
     }
@@ -243,7 +298,7 @@ public class SpokenNumbersTests
             "2",
             SongTitlePreparation.SongSynonyms("U2", "it-IT", phoneticSynonymsEnabled: true),
             StringComparer.Ordinal);
-        Assert.Equal(new[] { "U 2", "U due", "2" }, PhoneticSynonymGenerator.GenerateSynonyms("U2", "it-IT", includeDigitSynonyms: true));
+        Assert.Equal(new[] { "U 2", "U due", "U two", "2" }, PhoneticSynonymGenerator.GenerateSynonyms("U2", "it-IT", includeDigitSynonyms: true));
     }
 
     [Fact]
