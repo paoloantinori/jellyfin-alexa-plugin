@@ -110,17 +110,8 @@ public class RecentAlexaDevicesTests
             RecentAlexaDevices.Record("amzn1.ask.device.old", "AMAZON.FallbackIntent", hasDisplay: false, T0);
             RecentAlexaDevices.Record("amzn1.ask.device.new", "PlayAlbumIntent", hasDisplay: true, T0.AddMinutes(2));
 
-            ConfigurationController controller = new(
-                Mock.Of<IUserManager>(),
-                Mock.Of<ISessionManager>(),
-                Mock.Of<ILibraryManager>(),
-                NullLoggerFactory.Instance,
-                new ModelDeploymentManager(
-                    Mock.Of<IHttpClientFactory>(),
-                    NullLoggerFactory.Instance.CreateLogger<ModelDeploymentManager>()),
-                Mock.Of<IInteractionModelRedeployer>(),
-                new CatalogLivenessChecker(NullLoggerFactory.Instance.CreateLogger<CatalogLivenessChecker>()),
-                Mock.Of<ITaskManager>());
+            ConfigurationController controller = Tests.Unit.TestHelpers.CreateConfigurationController(
+                NullLoggerFactory.Instance);
 
             var result = Assert.IsType<JsonResult>(controller.GetRecentDevices());
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,9 +16,12 @@ using Jellyfin.Plugin.AlexaSkill.Alexa;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Handler.Intent;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
+using Jellyfin.Plugin.AlexaSkill.Alexa.ModelDeployment;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Playback;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Catalog;
 using Jellyfin.Plugin.AlexaSkill.Configuration;
+using Jellyfin.Plugin.AlexaSkill.Controller;
 using Jellyfin.Plugin.AlexaSkill.Entities;
 using Jellyfin.Plugin.AlexaSkill.Lwa;
 using MediaBrowser.Common.Configuration;
@@ -31,6 +35,7 @@ using MediaBrowser.Controller.TV;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Querying;
 using MediaBrowser.Model.Serialization;
+using MediaBrowser.Model.Tasks;
 using Microsoft.Extensions.Logging;
 using Moq;
 using System.Text.Json;
@@ -674,6 +679,18 @@ internal static class TestHelpers
     /// </summary>
     internal static AudioPlayerPlayDirective? GetPlayDirective(SkillResponse response)
         => response.Response?.Directives?.FirstOrDefault(d => d is AudioPlayerPlayDirective) as AudioPlayerPlayDirective;
+
+    /// <summary>
+    /// The first AudioPlayer.Play directive of a response, asserting it exists: the
+    /// NotNull+return wrapper the album-resume suites both carried as a private copy
+    /// (JF-1005 hoist, both suites in the same change per the task note).
+    /// </summary>
+    internal static AudioPlayerPlayDirective GetRequiredPlayDirective(SkillResponse response)
+    {
+        AudioPlayerPlayDirective? playDirective = GetPlayDirective(response);
+        Assert.NotNull(playDirective);
+        return playDirective!;
+    }
 
     /// <summary>
     /// A slot carrying an ER authority: an ER_SUCCESS_MATCH resolving
@@ -1802,6 +1819,181 @@ internal static class TestHelpers
             .Returns(CreateJellyfinUser());
         return (album, tracks);
     }
+
+    /// <summary>
+    /// JF-1005 hoist (both suites in the same change, per the task note): the ONE
+    /// deep-resume album fixture, previously byte-duplicated as
+    /// AlbumDeepResumeTests.SetupDeepResumeAlbum with AlbumResumeFlagTests.SetupAlbum
+    /// as its fixed-shape special case (a 1-minute position, no played rows). A
+    /// paging-honoring tracks mock (initial page 5, the deep unpaged fetch all; the
+    /// zero-padded Names keep mock insertion order equal to the server's SortName
+    /// order) over a fixture-owned LibraryManager, with optional in-progress
+    /// UserData on the track at <paramref name="progressTrackIndex"/> (only when
+    /// <paramref name="positionTicks"/> is positive) and optional played rows at
+    /// <paramref name="playedIndexes"/>. Recorded track queries land in
+    /// <paramref name="queries"/> when given. <paramref name="endUnknownPage"/>
+    /// simulates the JF-673/JF-753 NRE-class server: the paged tracks queries NRE
+    /// on GetItemsResult (the head's SafeGetItemsResult then serves the page
+    /// through the GetItemList fallback with the SENTINEL total), while the
+    /// unpaged deep query answers normally. Both arms route through the
+    /// flag-honoring <see cref="ServePagedTracks"/> so the resume-probe queries
+    /// the discriminator issues are answered like the server answers them.
+    /// </summary>
+    internal static (MusicAlbum Album, List<BaseItem> Tracks) SetupDeepResumeAlbum(
+        HandlerTestFixture fx,
+        int trackCount,
+        string albumName = "Deep Resume Album",
+        int? progressTrackIndex = null,
+        long positionTicks = 0,
+        List<InternalItemsQuery>? queries = null,
+        bool endUnknownPage = false,
+        List<int>? playedIndexes = null)
+    {
+        var album = new MusicAlbum { Name = albumName, Id = Guid.NewGuid(), ProductionYear = 2020 };
+        List<BaseItem> tracks = Enumerable.Range(1, trackCount)
+            .Select(i => (BaseItem)new Audio
+            {
+                Name = $"{albumName} track {i:00}",
+                Id = Guid.NewGuid(),
+                Album = album.Name,
+                ParentId = album.Id,
+                RunTimeTicks = TimeSpan.FromMinutes(4).Ticks
+            })
+            .ToList();
+
+        HashSet<Guid> playedIds = playedIndexes?.Select(i => tracks[i].Id).ToHashSet() ?? new HashSet<Guid>();
+        Guid? progressRowId = progressTrackIndex is int idx ? tracks[idx].Id : null;
+
+        // The probe matchers model the user data once for BOTH mock arms below
+        // (the GetItemsResult page mock and the endUnknownPage fallback).
+        Func<BaseItem, bool> playedRow = c => playedIds.Contains(c.Id);
+        Func<BaseItem, bool> resumableRow = c => c.Id == progressRowId && positionTicks > 0;
+
+        // The album search resolves the album (any GetItemList query).
+        fx.LibraryManager.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(new List<BaseItem> { album });
+
+        // The tracks query honors paging, then the flags (the ONE paging-honoring
+        // album mock, JF-803's hoist).
+        SetupAlbumPages(
+            fx.LibraryManager,
+            tracks,
+            queries,
+            playedRow: playedRow,
+            resumableRow: resumableRow);
+
+        if (progressRowId != null || playedIds.Count > 0)
+        {
+            var inProgress = new UserItemData
+            {
+                Key = "test",
+                Played = false,
+                PlaybackPositionTicks = positionTicks
+            };
+            var played = new UserItemData { Key = "test", Played = true, PlaybackPositionTicks = 0 };
+            fx.UserDataManager.Setup(x => x.GetUserData(It.IsAny<Jellyfin.Database.Implementations.Entities.User>(), It.IsAny<BaseItem>()))
+                .Returns((Jellyfin.Database.Implementations.Entities.User _, BaseItem item) =>
+                    item.Id == progressRowId && positionTicks > 0 ? inProgress
+                    : playedIds.Contains(item.Id) ? played
+                    : null);
+        }
+
+        if (endUnknownPage)
+        {
+            // Registered AFTER the generic setups so Moq's last-match-wins order
+            // routes the paged tracks queries here: they NRE on GetItemsResult and
+            // the head's SafeGetItemsResult serves them through the GetItemList
+            // fallback (which, under the head's unknownTotalOnFallback, reports
+            // the SENTINEL total). The unpaged deep query (Limit == null) keeps
+            // the generic paging mock and its honest count. The fallback honors
+            // the flag probes the same way (a probe served by the fallback must
+            // still see only progress-carrying rows).
+            fx.LibraryManager.Setup(l => l.GetItemsResult(It.Is<InternalItemsQuery>(q => q.Limit != null)))
+                .Throws(new NullReferenceException());
+            fx.LibraryManager.Setup(l => l.GetItemList(It.Is<InternalItemsQuery>(q =>
+                    q.Limit != null && q.IncludeItemTypes != null && q.IncludeItemTypes.Contains(BaseItemKind.Audio))))
+                .Returns((InternalItemsQuery q) => ServePagedTracks(
+                    tracks,
+                    q,
+                    playedRow: playedRow,
+                    resumableRow: resumableRow).Items);
+        }
+
+        return (album, tracks);
+    }
+
+    /// <summary>
+    /// JF-1005 hoist: the PlayAlbumIntentHandler construction the two album-resume
+    /// suites carried as identical private copies (the fixture's mocks plus the
+    /// suite's device queue manager and the fixture's PlaySong delegation target).
+    /// </summary>
+    internal static PlayAlbumIntentHandler CreatePlayAlbumHandler(HandlerTestFixture fx, DeviceQueueManager queueManager)
+        => new(
+            fx.SessionManager.Object,
+            fx.Config,
+            fx.LibraryManager.Object,
+            fx.UserManager.Object,
+            fx.UserDataManager.Object,
+            fx.LoggerFactory,
+            fx.CreateSongHandler(),
+            queueManager);
+
+    /// <summary>
+    /// JF-1005 hoist: the en-US PlayAlbum intent request the two album-resume
+    /// suites built identically (album name in the album slot, "test-req").
+    /// </summary>
+    internal static IntentRequest CreatePlayAlbumIntentRequest(string album)
+    {
+        var intent = new Intent { Name = IntentNames.PlayAlbum };
+        intent.Slots = new Dictionary<string, Slot>
+        {
+            ["album"] = new Slot { Name = "album", Value = album }
+        };
+
+        return new IntentRequest { Intent = intent, Locale = "en-US", RequestId = "test-req" };
+    }
+
+    /// <summary>
+    /// JF-1005 hoist: the session shape the two album-resume suites built
+    /// identically (the shared test session with DeviceId pinned to
+    /// <c>test-device</c>, matching the fixture context's device).
+    /// </summary>
+    internal static SessionInfo CreateDeviceTestSession(Mock<ISessionManager> sessionManager, ILoggerFactory loggerFactory, string deviceId = "test-device")
+    {
+        var session = CreateTestSession(sessionManager.Object, loggerFactory);
+        session.DeviceId = deviceId;
+        return session;
+    }
+
+    /// <summary>
+    /// JF-1005 hoist (the task's item 3): the ONE ConfigurationController test
+    /// construction, previously five inline copies (ConfigurationControllerRecreateTests,
+    /// LinkingTokenFlowTests, UserSkillApiTests, LocaleModelStatusCaveatTests,
+    /// RecentAlexaDevicesTests) whose shared tail (a real ModelDeploymentManager and
+    /// CatalogLivenessChecker over the caller's logger factory, Mock.Of for the
+    /// manager seams) was copied verbatim. Every parameter is optional: pass only
+    /// the seams a test actually drives (its configured mocks), the rest default
+    /// to Mock.Of. The plugin instance must exist first (the controller ctor reads
+    /// Plugin.Instance.LwaAuthorizationRequestHandler).
+    /// </summary>
+    internal static ConfigurationController CreateConfigurationController(
+        ILoggerFactory loggerFactory,
+        IUserManager? userManager = null,
+        ISessionManager? sessionManager = null,
+        ILibraryManager? libraryManager = null,
+        IInteractionModelRedeployer? redeployer = null,
+        ITaskManager? taskManager = null)
+        => new(
+            userManager ?? Mock.Of<IUserManager>(),
+            sessionManager ?? Mock.Of<ISessionManager>(),
+            libraryManager ?? Mock.Of<ILibraryManager>(),
+            loggerFactory,
+            new ModelDeploymentManager(
+                Mock.Of<IHttpClientFactory>(),
+                loggerFactory.CreateLogger<ModelDeploymentManager>()),
+            redeployer ?? Mock.Of<IInteractionModelRedeployer>(),
+            new CatalogLivenessChecker(loggerFactory.CreateLogger<CatalogLivenessChecker>()),
+            taskManager ?? Mock.Of<ITaskManager>());
 
     /// <summary>
     /// JF-808: the ONE resolvable-playlist fixture owner (the

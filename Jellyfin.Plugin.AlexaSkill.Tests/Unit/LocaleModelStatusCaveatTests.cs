@@ -49,17 +49,7 @@ public class LocaleModelStatusCaveatTests : PluginTestBase, IDisposable
             c => { },
             "alexa-ledger-caveat-test");
 
-        _controller = new ConfigurationController(
-            Mock.Of<IUserManager>(),
-            Mock.Of<ISessionManager>(),
-            Mock.Of<ILibraryManager>(),
-            _loggerFactory,
-            new ModelDeploymentManager(
-                Mock.Of<IHttpClientFactory>(),
-                _loggerFactory.CreateLogger<ModelDeploymentManager>()),
-            Mock.Of<IInteractionModelRedeployer>(),
-            new CatalogLivenessChecker(_loggerFactory.CreateLogger<CatalogLivenessChecker>()),
-            Mock.Of<MediaBrowser.Model.Tasks.ITaskManager>());
+        _controller = TestHelpers.CreateConfigurationController(_loggerFactory);
     }
 
     public void Dispose()

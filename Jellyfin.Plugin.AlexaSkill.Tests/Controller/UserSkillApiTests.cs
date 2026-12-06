@@ -54,17 +54,11 @@ public class UserSkillApiTests : PluginTestBase, IDisposable
         _config = Plugin.Instance!.Configuration;
         _config.Users.Clear();
 
-        _controller = new ConfigurationController(
-            _userManagerMock.Object,
-            sessionManagerMock.Object,
-            Mock.Of<ILibraryManager>(),
+        _controller = TestHelpers.CreateConfigurationController(
             _loggerFactory,
-            new ModelDeploymentManager(
-                Mock.Of<IHttpClientFactory>(),
-                _loggerFactory.CreateLogger<ModelDeploymentManager>()),
-            _redeployerMock.Object,
-            new CatalogLivenessChecker(_loggerFactory.CreateLogger<CatalogLivenessChecker>()),
-            Mock.Of<MediaBrowser.Model.Tasks.ITaskManager>());
+            userManager: _userManagerMock.Object,
+            sessionManager: sessionManagerMock.Object,
+            redeployer: _redeployerMock.Object);
     }
 
     public void Dispose()

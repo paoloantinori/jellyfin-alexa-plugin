@@ -214,17 +214,5 @@ public class LinkingTokenFlowTests : PluginTestBase, IDisposable
     }
 
     private ConfigurationController BuildConfigurationController()
-    {
-        return new ConfigurationController(
-            Mock.Of<IUserManager>(),
-            Mock.Of<ISessionManager>(),
-            Mock.Of<ILibraryManager>(),
-            _loggerFactory,
-            new ModelDeploymentManager(
-                Mock.Of<IHttpClientFactory>(),
-                _loggerFactory.CreateLogger<ModelDeploymentManager>()),
-            Mock.Of<IInteractionModelRedeployer>(),
-            new CatalogLivenessChecker(_loggerFactory.CreateLogger<CatalogLivenessChecker>()),
-            Mock.Of<MediaBrowser.Model.Tasks.ITaskManager>());
-    }
+        => TestHelpers.CreateConfigurationController(_loggerFactory);
 }
