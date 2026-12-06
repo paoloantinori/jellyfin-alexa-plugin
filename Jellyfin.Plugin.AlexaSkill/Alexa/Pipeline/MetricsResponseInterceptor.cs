@@ -23,7 +23,11 @@ public class MetricsResponseInterceptor : IResponseInterceptor
     /// <inheritdoc/>
     public Task ProcessAsync(RequestContext context, CancellationToken cancellationToken)
     {
-        string intent = GetIntentName(context);
+        // JF-1005: the intent-name rule's ONE core; the counter's convention
+        // (intent name, else the REQUEST TYPE) is the thin
+        // <see cref="IntentNames.IntentNameOrType"/> wrapper - the pre-JF-1005
+        // private GetIntentName was one of its three hand-rolled copies.
+        string intent = IntentNames.IntentNameOrType(context.SkillRequest, context.RequestType);
         double elapsedMs = (DateTimeOffset.UtcNow - context.StartedAt).TotalMilliseconds;
 
         _counters.RecordResponseTime(intent, elapsedMs);
@@ -34,19 +38,5 @@ public class MetricsResponseInterceptor : IResponseInterceptor
         }
 
         return Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// Extract the intent name from the request context.
-    /// </summary>
-    private static string GetIntentName(RequestContext context)
-    {
-        if (context.SkillRequest is global::Alexa.NET.Request.Type.IntentRequest intentRequest
-            && intentRequest.Intent?.Name != null)
-        {
-            return intentRequest.Intent.Name;
-        }
-
-        return context.RequestType;
     }
 }

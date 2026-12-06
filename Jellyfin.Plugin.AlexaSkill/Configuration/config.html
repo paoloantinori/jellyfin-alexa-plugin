@@ -726,7 +726,7 @@
                     row.className = "fieldDescription";
                     row.textContent = "User " + (u.Username || u.Id) +
                         ": skill " + (u.SkillStatus || "None") +
-                        (u.SkillId ? " (" + u.SkillId.substring(0, 27) + "\u2026)" : "") +
+                        (u.SkillId ? " (" + truncateId(u.SkillId, 27) + ")" : "") +
                         " \u00b7 account " + (u.AccountLinked ? "linked" : "NOT linked") +
                         " \u00b7 SMAPI " + (u.SmapiLinked ? "ok" : "off");
                     return row;
@@ -773,6 +773,16 @@
                 var hrs = Math.round(mins / 60);
                 if (hrs < 24) { return hrs + " h ago"; }
                 return t.toLocaleDateString();
+            }
+
+            // JF-1005: the ONE inline id truncation (the RecentAlexaDevices picker's
+            // deviceId shape and the setup-health panel's SkillId shape). Keeps the
+            // first `keep` chars, an ellipsis, and the LAST 6 chars (the unique tail
+            // of an amzn1.* id is what distinguishes rows), verbatim when the id is
+            // short enough that the short form saves no space (keep + 6 + ellipsis).
+            function truncateId(value, keep) {
+                if (!value || value.length <= keep + 6) { return value; }
+                return value.slice(0, keep) + "…" + value.slice(-6);
             }
 
             // JF-327 device library bindings: render/load/save. Inline styles per the
@@ -843,7 +853,7 @@
                         var row = document.createElement("div");
                         row.style.cssText = "display:flex;align-items:center;gap:0.6em;margin-bottom:0.25em;font-size:0.9em;flex-wrap:wrap;";
                         var idSpan = document.createElement("span");
-                        idSpan.textContent = d.deviceId.length > 34 ? d.deviceId.slice(0, 28) + "…" + d.deviceId.slice(-6) : d.deviceId;
+                        idSpan.textContent = truncateId(d.deviceId, 28);
                         idSpan.title = d.deviceId;
                         idSpan.style.cssText = "font-family:monospace;color:#ccc;";
                         var info = document.createElement("span");

@@ -1689,8 +1689,13 @@ internal static class AplHelper
 
     /// <summary>
     /// Format a millisecond duration as a human-readable time string.
-    /// Returns "M:mm:ss" for durations over 1 hour, "m:ss" otherwise.
-    /// Returns "0:00" for zero or negative values.
+    /// Returns "M:mm:ss" for durations over 1 hour, "m:ss" otherwise, and
+    /// "0:00" for zero or negative values. The over-1h arm is the ONE shared
+    /// <see cref="Util.DurationText.Hms"/> core (JF-1005); the under-1h arm is
+    /// this helper's own drop-hours behavior on top of it. Note the unification's
+    /// one deliberate edge: sub-second remainders now ROUND (the core's rule,
+    /// identical to the DIDL res duration's), where the pre-JF-1005 local
+    /// arithmetic truncated them.
     /// </summary>
     /// <param name="ms">Duration in milliseconds.</param>
     /// <returns>Formatted time string.</returns>
@@ -1704,7 +1709,7 @@ internal static class AplHelper
         var ts = TimeSpan.FromMilliseconds(ms);
         if (ts.TotalHours >= 1)
         {
-            return $"{(int)ts.TotalHours}:{ts.Minutes:D2}:{ts.Seconds:D2}";
+            return Util.DurationText.Hms(ts);
         }
 
         return $"{ts.Minutes}:{ts.Seconds:D2}";

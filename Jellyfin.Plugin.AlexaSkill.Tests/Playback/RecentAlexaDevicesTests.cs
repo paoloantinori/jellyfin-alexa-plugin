@@ -34,6 +34,20 @@ public class RecentAlexaDevicesTests
 {
     private static readonly DateTime T0 = new(2026, 12, 4, 10, 0, 0, DateTimeKind.Utc);
 
+    static RecentAlexaDevicesTests()
+    {
+        // The controller ctor reads Plugin.Instance.LwaAuthorizationRequestHandler,
+        // and this suite previously relied on ANOTHER class in the collection
+        // constructing the instance first (an order dependency that NREs when
+        // the suite is filtered to run alone). Ensure it exists; a no-op when
+        // a sibling class already built it.
+        Unit.TestHelpers.EnsurePluginInstance(
+            new PluginConfiguration(),
+            NullLoggerFactory.Instance,
+            c => { },
+            "recent-alexa-devices-tests");
+    }
+
     private static void WithRegistry(Action action)
     {
         RecentAlexaDevices.Clear();

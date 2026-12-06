@@ -80,10 +80,13 @@ public class RequestContext
     public string RequestType => SkillRequest?.Type ?? "unknown";
 
     /// <summary>
-    /// Gets the intent name for logging/metrics.
-    /// Returns "none" for non-intent requests.
+    /// Gets the intent name for logging/metrics. Returns "none" for an intent
+    /// request without a name and the request type for non-intent requests; the
+    /// rule lives on the ONE shared core (JF-1005), <see cref="IntentNames.IntentNameOrNone"/>,
+    /// whose doc records why the pipeline's "none" convention is a separate
+    /// wrapper from the registry's request-type fallback.
     /// </summary>
-    public string IntentName => SkillRequest is IntentRequest ir ? ir.Intent?.Name ?? "none" : RequestType;
+    public string IntentName => IntentNames.IntentNameOrNone(SkillRequest, RequestType);
 
     /// <summary>
     /// Gets the request locale for logging/metrics.

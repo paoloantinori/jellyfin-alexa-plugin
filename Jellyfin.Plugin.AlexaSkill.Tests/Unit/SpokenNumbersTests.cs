@@ -26,6 +26,8 @@ public class SpokenNumbersTests
     [InlineData(99, "fr", "quatre-vingt-dix-neuf")]
     [InlineData(182, "fr", "cent quatre-vingt-deux")]
     [InlineData(200, "fr", "deux cents")]
+    // JF-1005: the six-token 292-999 shape the window fix exists for.
+    [InlineData(299, "fr", "deux cent quatre-vingt-dix-neuf")]
     [InlineData(2, "en", "two")]
     [InlineData(83, "en", "eighty-three")]
     [InlineData(182, "en", "one hundred eighty-two")]
@@ -34,6 +36,9 @@ public class SpokenNumbersTests
     [InlineData(83, "it", "ottantatré")]
     [InlineData(88, "it", "ottantotto")]
     [InlineData(182, "it", "centottantadue")]
+    // JF-1005: the split-hundreds round-trip anchors (compound form).
+    [InlineData(120, "it", "centoventi")]
+    [InlineData(278, "it", "duecentosettantotto")]
     public void Spell_WritesNumbersInEachLanguage(int n, string language, string expected)
     {
         Assert.Equal(expected, SpokenNumbers.Spell(n, language));
@@ -47,6 +52,10 @@ public class SpokenNumbersTests
     [InlineData("m quatre-vingt-trois", "m 83")]
     [InlineData("blink cent quatre vingt deux", "blink 182")]
     [InlineData("maroon cinq", "maroon 5")]
+    // JF-1005 (the MaxWindow fix): the six-token French 292-999 shapes fold past
+    // the old hand-pinned window of 5 and rode through as junk text tokens.
+    [InlineData("deux cent quatre vingt dix neuf", "299")]
+    [InlineData("blink deux cent quatre vingt dix neuf", "blink 299")]
     // English words.
     [InlineData("u two", "u 2")]
     [InlineData("m eighty three", "m 83")]
@@ -55,6 +64,13 @@ public class SpokenNumbersTests
     [InlineData("u due", "u 2")]
     [InlineData("m ottantatré", "m 83")]
     [InlineData("m ottanta tre", "m 83")]
+    // JF-1005: the Italian split-hundred forms (both ASR shapes: the compound
+    // hundreds word split from the rest, and the hundred digit split from it;
+    // "cento venti" is the 100-199 shape where both forms coincide).
+    [InlineData("duecento settantotto", "278")]
+    [InlineData("due cento venti", "220")]
+    [InlineData("m duecento venti", "m 220")]
+    [InlineData("cento venti", "120")]
     // No number words at all.
     [InlineData("pink floyd", "pink floyd")]
     [InlineData("the beatles", "the beatles")]
@@ -77,6 +93,9 @@ public class SpokenNumbersTests
         Assert.Equal(new[] { "m 83", "m83" }, SpokenNumbers.QueryVariants("m quatre vingt trois", "fr-FR"));
         Assert.Equal(new[] { "maroon 5" }, SpokenNumbers.QueryVariants("maroon five", "en-US"));
         Assert.Equal(new[] { "u 2", "u2" }, SpokenNumbers.QueryVariants("u due", "it-IT"));
+        // JF-1005: the six-token French shape yields the same digit + compact
+        // pair every shorter number word always did.
+        Assert.Equal(new[] { "m 299", "m299" }, SpokenNumbers.QueryVariants("m deux cent quatre vingt dix neuf", "fr-FR"));
         Assert.Empty(SpokenNumbers.QueryVariants("pink floyd", "fr-FR"));
         Assert.Equal(new[] { "u2" }, SpokenNumbers.QueryVariants("u 2", "fr-FR"));
         Assert.Equal(new[] { "M83" }, SpokenNumbers.QueryVariants("M 83", "fr-FR"));

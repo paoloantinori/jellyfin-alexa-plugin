@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using global::Alexa.NET.Request;
+using global::Alexa.NET.Request.Type;
 
 namespace Jellyfin.Plugin.AlexaSkill.Alexa;
 
@@ -168,6 +170,50 @@ internal static class IntentNames
         AllIntentNames
             .Where(n => !n.StartsWith("AMAZON.", StringComparison.Ordinal))
             .ToList();
+
+    /// <summary>
+    /// JF-1005: the ONE core of the "which intent does this request carry" rule,
+    /// previously three hand-rolled ternaries with slightly different fallbacks
+    /// (RequestContext.IntentName, MetricsResponseInterceptor's private
+    /// GetIntentName, and the inline ternary at the RecentAlexaDevices.Record
+    /// site). The CORE answers only the extraction: the intent's name for a
+    /// request that IS an IntentRequest with a named intent, null otherwise
+    /// (non-intent requests and unnamed intents alike); each consumer then picks
+    /// its fallback through one of the two thin wrappers below.
+    /// </summary>
+    /// <param name="request">The skill request (null reads as no intent name).</param>
+    /// <returns>The intent name, or null when the request carries none.</returns>
+    public static string? TryGetIntentName(Request? request)
+        => request is IntentRequest intentRequest ? intentRequest.Intent?.Name : null;
+
+    /// <summary>
+    /// The counter/registry convention over <see cref="TryGetIntentName"/>: an
+    /// intent-less or unnamed request reads as the REQUEST TYPE, so a nameless
+    /// intent never mints its own dimension beside the type counter that already
+    /// recorded "IntentRequest". Consumers: the metrics response interceptor and
+    /// the RecentAlexaDevices registry.
+    /// </summary>
+    /// <param name="request">The skill request.</param>
+    /// <param name="requestType">The request-type string to fall back to.</param>
+    /// <returns>The intent name or the request type.</returns>
+    public static string IntentNameOrType(Request? request, string requestType)
+        => TryGetIntentName(request) ?? requestType;
+
+    /// <summary>
+    /// The pipeline log-scope convention over <see cref="TryGetIntentName"/>: an
+    /// INTENT request without a name reads as "none" (the pre-JF-1005
+    /// RequestContext.IntentName shape its log scopes and lines have always
+    /// shown), while a non-intent request still reads as the request type. Kept
+    /// as a separate thin wrapper rather than folded into
+    /// <see cref="IntentNameOrType"/> because the two consumers genuinely want
+    /// different answers for the unnamed-intent edge: the registry wants the
+    /// request type, the pipeline logs want "none".
+    /// </summary>
+    /// <param name="request">The skill request.</param>
+    /// <param name="requestType">The request-type string for non-intent requests.</param>
+    /// <returns>The intent name, "none" for an unnamed intent, or the request type.</returns>
+    public static string IntentNameOrNone(Request? request, string requestType)
+        => request is IntentRequest ? TryGetIntentName(request) ?? "none" : requestType;
 
     /// <summary>Alexa slot name constants used across handlers.</summary>
     public static class Slots

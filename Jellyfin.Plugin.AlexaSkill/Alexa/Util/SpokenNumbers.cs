@@ -28,7 +28,6 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Util;
 public static class SpokenNumbers
 {
     private const int MaxNumber = 999;
-    private const int MaxWindow = 5;
 
     private static readonly string[] FrUnits = { "zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf" };
     private static readonly string[] EnUnits = { "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen" };
@@ -69,6 +68,17 @@ public static class SpokenNumbers
         () => new HashSet<string>(
             ReverseUnion.Value.Keys.SelectMany(key => key.Split(' ')),
             StringComparer.Ordinal));
+
+    // JF-1005 (the MaxWindow fix): the windowed scan's cap DERIVED from the
+    // longest folded key instead of the old hand-pinned 5, which could never
+    // match the six-token French shapes ("deux cent quatre vingt dix neuf",
+    // 292-999 with a hundreds word: the query folded to six tokens, the
+    // window stopped at five, and the number words rode through as a junk
+    // text token). Deriving from the dictionary makes the invariant
+    // structural: the scan can always consider every key the dictionary
+    // actually holds, in every language, however the vocabularies change.
+    private static readonly Lazy<int> MaxWindowLazy = new(
+        () => ReverseUnion.Value.Keys.Max(key => key.Count(c => c == ' ') + 1));
 
     /// <summary>
     /// Whether a locale prefix has its own number words here (JF-923.4 scope: the
@@ -134,7 +144,7 @@ public static class SpokenNumbers
         while (i < tokens.Length)
         {
             bool matched = false;
-            for (int window = Math.Min(MaxWindow, tokens.Length - i); window >= 1; window--)
+            for (int window = Math.Min(MaxWindowLazy.Value, tokens.Length - i); window >= 1; window--)
             {
                 string key = Fold(string.Join(' ', tokens, i, window));
                 if (reverse.TryGetValue(key, out int value))
@@ -345,9 +355,14 @@ public static class SpokenNumbers
     /// that already names an artist (the substitution must not run) and the
     /// no-variant-names-anything case; downstream both mean "search the original,
     /// drop the variants", so one return value serves both. One materializing pass:
-    /// each artist name is folded and tokenized exactly once, then the original and
-    /// every variant are tested against it, so a 10k-artist pool costs one walk
-    /// however many variants the query carries.
+    /// each artist name is FOLDED exactly once, then the original and every variant
+    /// are tested against it, so a 10k-artist pool costs one walk however many
+    /// variants the query carries. A name's TOKEN SET is materialized lazily
+    /// (JF-1005 item 8): only when the query/variant under test failed the cheap
+    /// exact folded comparison against that name AND the token-subset leg can
+    /// actually fire (the query is neither a bare single digit nor token-free), so
+    /// an exact hit (or a bare-digit query) pays no tokenization at all; each name
+    /// is still tokenized AT MOST once across the whole probe.
     /// </summary>
     /// <param name="original">The spoken query as received.</param>
     /// <param name="variants">The digit variants (<see cref="QueryVariants"/>).</param>
@@ -355,11 +370,37 @@ public static class SpokenNumbers
     /// <returns>The variant to substitute, or null to keep the original.</returns>
     public static string? ResolveQuery(string original, IReadOnlyList<string> variants, IEnumerable<string> artistNames)
     {
-        var nameKeys = new List<(string Folded, HashSet<string> Tokens)>();
-        foreach (string name in artistNames)
+        List<string> foldedNames = artistNames.Select(Fold).ToList();
+        var tokenSets = new HashSet<string>?[foldedNames.Count];
+
+        // The shared per-query predicate over the pool: the exact folded
+        // comparison first (cheap, no tokenization), then the token-subset leg
+        // with the name's tokens materialized on first need. The PER-NAME rule
+        // stays <see cref="NamesFolded"/> (the one definition); when the subset
+        // leg cannot fire (bare single digit, or a token-free query), the
+        // shared EMPTY token set stands in, which NamesFolded's own
+        // nameTokens.Count guard turns into "exact only" without tokenizing
+        // the name.
+        bool Names(string foldedQuery, HashSet<string> queryTokens, bool queryIsBareSingleDigit)
         {
-            string folded = Fold(name);
-            nameKeys.Add((folded, TokenSet(folded)));
+            bool subsetCanFire = !queryIsBareSingleDigit && queryTokens.Count > 0;
+            for (int i = 0; i < foldedNames.Count; i++)
+            {
+                if (subsetCanFire)
+                {
+                    HashSet<string> nameTokens = tokenSets[i] ??= TokenSet(foldedNames[i]);
+                    if (NamesFolded(foldedQuery, queryTokens, queryIsBareSingleDigit, foldedNames[i], nameTokens))
+                    {
+                        return true;
+                    }
+                }
+                else if (NamesFolded(foldedQuery, queryTokens, queryIsBareSingleDigit, foldedNames[i], EmptyTokens))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // Fold and tokenize the original (and each variant below) exactly once:
@@ -367,8 +408,7 @@ public static class SpokenNumbers
         // predicates re-derived the same values on every iteration.
         string foldedOriginal = Fold(original);
         HashSet<string> originalTokens = TokenSet(foldedOriginal);
-        bool originalIsBareDigit = IsBareSingleDigit(originalTokens);
-        if (nameKeys.Any(k => NamesFolded(foldedOriginal, originalTokens, originalIsBareDigit, k.Folded, k.Tokens)))
+        if (Names(foldedOriginal, originalTokens, IsBareSingleDigit(originalTokens)))
         {
             return null;
         }
@@ -377,8 +417,7 @@ public static class SpokenNumbers
         {
             string foldedVariant = Fold(variant);
             HashSet<string> variantTokens = TokenSet(foldedVariant);
-            bool variantIsBareDigit = IsBareSingleDigit(variantTokens);
-            if (nameKeys.Any(k => NamesFolded(foldedVariant, variantTokens, variantIsBareDigit, k.Folded, k.Tokens)))
+            if (Names(foldedVariant, variantTokens, IsBareSingleDigit(variantTokens)))
             {
                 return variant;
             }
@@ -389,6 +428,13 @@ public static class SpokenNumbers
 
     private static HashSet<string> TokenSet(string folded)
         => new(NameTokens.Split(folded).Where(t => t.Length > 0), StringComparer.Ordinal);
+
+    /// <summary>
+    /// The shared empty stand-in <see cref="ResolveQuery"/> passes when the
+    /// token-subset leg cannot fire, so the per-name rule stays one definition
+    /// (<see cref="NamesFolded"/>) while the name's real tokens stay unbuilt.
+    /// </summary>
+    private static readonly HashSet<string> EmptyTokens = new(StringComparer.Ordinal);
 
     private static string Compact(string spaced)
         => LetterDigitJoin.Replace(spaced, m => m.Value.Replace(" ", string.Empty, StringComparison.Ordinal));
@@ -429,6 +475,27 @@ public static class SpokenNumbers
                 if (n % 10 != 0)
                 {
                     reverse.TryAdd(Fold(ItTens[n / 10] + " " + ItUnits[n % 10]), n);
+                }
+            }
+
+            // JF-1005: and the hundred from the rest, both split shapes the
+            // ASR writes: the compound hundreds word split from the rest
+            // ("duecento venti", the split-tens evidence's boundary one scale
+            // up) and the hundred digit split from its own compound
+            // ("due cento venti"; "centoventi" as "cento venti"). The rest
+            // keeps its normal spelled (single-word) form, so the keys stay at
+            // three tokens; a fully-split tail ("due cento settanta otto") is
+            // deliberately not a key - each number owns its contiguous key, and
+            // the split-tens rows above already cover the tens boundary alone.
+            for (int n = 101; n <= 999; n++)
+            {
+                if (n % 100 != 0)
+                {
+                    int h = n / 100;
+                    string rest = SpellItalian(n % 100);
+                    string compoundHundreds = h == 1 ? "cento" : ItUnits[h] + "cento";
+                    reverse.TryAdd(Fold(compoundHundreds + " " + rest), n);
+                    reverse.TryAdd(Fold((h == 1 ? "cento" : ItUnits[h] + " cento") + " " + rest), n);
                 }
             }
         }
