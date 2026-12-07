@@ -1903,6 +1903,7 @@
   "it-IT|CARRIER_VS_VALUE|BrowseCategory|i brani|QueryArtistLibraryIntent",
   "it-IT|CARRIER_VS_VALUE|BrowseCategory|i video|InProgressMediaListIntent",
   "it-IT|CARRIER_VS_VALUE|BrowseCategory|la musica|AMAZON.StopIntent",
+  "it-IT|CARRIER_VS_VALUE|BrowseCategory|la musica|PlayArtistSongsIntent",
   "it-IT|CARRIER_VS_VALUE|BrowseCategory|musica|AMAZON.StopIntent",
   "it-IT|CARRIER_VS_VALUE|BrowseCategory|musica|PlayArtistSongsIntent",
   "it-IT|CARRIER_VS_VALUE|BrowseCategory|musica|PlayByDecadeIntent",

@@ -1543,6 +1543,71 @@ tests:
     expected_slots:
       mood: {}
 
+  # JF-1007 article-form carrier pins (RED-UNTIL-DEPLOY, the JF-766
+  # convention): the article-extended artist carrier was a live dead zone
+  # ('suona la musica di u2' no_selection, run 20261204-180459, re-confirmed
+  # 2026-12-05/06) while the article-less products above route fine; the
+  # template now carries the nine explicit rows (di/dei/degli x imperative/
+  # Di-infinitive/bare-infinitive). Lab round 20261207 (runs jf1007-before/
+  # -before-aa/-after/-after-aa): all nine shapes already generalized to
+  # PlayArtistSongsIntent on the static model, so the rows are pins against
+  # the JF-877 flip class, and all 18 JF-1007 battery rows were identical
+  # between states. The ONE other change in the 299-row battery: the JF-869
+  # PlayEpisode pin 'mettere la stagione uno episodio tre di murderbot'
+  # flipped PlayEpisodeIntent -> no_selection (stable 2/2 within each state,
+  # no steal to PlayArtistSongs; attribution not separable: an identical
+  # redeploy mints no new eTag, so no same-content rebuild instrument
+  # exists, the documented nondeterminism class the murderbot comment
+  # itself records; WATCH THAT ROW at the post-deploy live round).
+  # Catalog dependency: the three 'degli u2' rows fill musician from the
+  # live JellyfinArtist catalog (u2 is not in the static seed; a JF-966
+  # catalog-liveness event reds them without any model change).
+  # The rows go live only at the next DLL deploy + it-IT rebuild.
+  - utterance: "suona la musica di ligabue"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+
+  - utterance: "di suonare la musica di ligabue"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+
+  - utterance: "suonare la musica di ligabue"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+
+  - utterance: "suona la musica dei pink floyd"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+
+  - utterance: "di suonare la musica dei pink floyd"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+
+  - utterance: "suonare la musica dei pink floyd"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+
+  - utterance: "suona la musica degli u2"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+
+  - utterance: "di suonare la musica degli u2"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+
+  - utterance: "suonare la musica degli u2"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+
   # "Riproduci" pattern with multi-word artist
   - utterance: "Riproduci una canzone dei ligabue"
     expected_intent: PlayArtistSongsIntent

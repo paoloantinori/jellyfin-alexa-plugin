@@ -8546,7 +8546,7 @@ Placeholder legend:
 | `<titolo del video o del film>` | `{title}` |
 | `<parole del titolo del brano>` | `{titleKeywords}` |
 
-Complete phrase list (1859 phrases across 76 commands):
+Complete phrase list (1868 phrases across 76 commands):
 
 #### Play music
 
@@ -9236,6 +9236,15 @@ Complete phrase list (1859 phrases across 76 commands):
 - `ascoltare musica dei <nome dell'artista>`
 - `ascoltare musica degli <nome dell'artista>`
 - `ascoltare musica delle <nome dell'artista>`
+- `Suona la musica di <nome dell'artista>`
+- `Di suonare la musica di <nome dell'artista>`
+- `suonare la musica di <nome dell'artista>`
+- `Suona la musica dei <nome dell'artista>`
+- `Di suonare la musica dei <nome dell'artista>`
+- `suonare la musica dei <nome dell'artista>`
+- `Suona la musica degli <nome dell'artista>`
+- `Di suonare la musica degli <nome dell'artista>`
+- `suonare la musica degli <nome dell'artista>`
 
 **Play by genre**
 
