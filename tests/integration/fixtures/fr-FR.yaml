@@ -853,3 +853,41 @@ tests:
   - utterance: "de répéter ce morceau"
     expected_intent: LoopSongOnIntent
     expected_slots: {}
+
+  # -------------------------------------------------------------------------
+  # JF-1005 item 9: one-shot twins (De + infinitif) for the five fr-FR rows
+  # left untwinned by the JF-923.3b residual. The two FIX rows ('de me
+  # dire le titre', generalized to LoopSongOnIntent on the lab before
+  # state, and 'de me dire la durée', Fallback before) are RED-UNTIL-DEPLOY
+  # rows (the JF-766 convention). The other four already route on the
+  # lab before state via trainer generalization: green-on-live rows, pins
+  # against flip, like the JF-923.3b block above. Lab runs
+  # 20261207-182913-jf1005i9-before-a1 .. 20261207-190207-jf1005i9-after-b2
+  # (A/A zero-change on both states; the two fixes are the only rows that
+  # changed between states, sentinels stable).
+  # -------------------------------------------------------------------------
+  - utterance: "de me dire ce qui joue"
+    expected_intent: MediaInfoIntent
+    expected_slots: {}
+
+  - utterance: "de mettre en lecture aléatoire"
+    expected_intent: ShuffleAllOnIntent
+    expected_slots: {}
+
+  - utterance: "de me dire le titre"
+    expected_intent: MediaInfoIntent
+    expected_slots:
+      media_info_type: {}
+
+  - utterance: "de me dire la durée"
+    expected_intent: MediaInfoIntent
+    expected_slots:
+      media_info_type: {}
+
+  - utterance: "de me parler de l'artiste"
+    expected_intent: MediaInfoIntent
+    expected_slots: {}
+
+  - utterance: "de me raconter l'artiste"
+    expected_intent: MediaInfoIntent
+    expected_slots: {}

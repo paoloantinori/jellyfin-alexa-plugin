@@ -76,7 +76,8 @@
           "d'activer la lecture aléatoire",
           "de mettre le mode aléatoire",
           "d'activer le mode aléatoire",
-          "de mélanger les chansons"
+          "de mélanger les chansons",
+          "de mettre en lecture aléatoire"
         ]
       },
       {
@@ -567,6 +568,8 @@
           "Quelle est la {media_info_type}",
           "Dis-moi le {media_info_type}",
           "Dis-moi la {media_info_type}",
+          "De me dire le {media_info_type}",
+          "De me dire la {media_info_type}",
           "Quel {media_info_type} est-ce",
           "Quelle {media_info_type} est-ce",
           "Qu'est-ce qui joue",
@@ -580,6 +583,7 @@
           "Quel est ce titre",
           "Qui est-ce qui chante",
           "Dis-moi ce qui joue",
+          "De me dire ce qui joue",
           "Qu'est-ce que tu joues",
           "Quelle est cette chanson",
           "Qui chante",
@@ -591,7 +595,9 @@
           "Combien de temps dure cette chanson",
           "Quel genre est-ce",
           "Parle-moi de l'artiste",
+          "De me parler de l'artiste",
           "Raconte-moi l'artiste",
+          "De me raconter l'artiste",
           "quelle chanson est en train de jouer",
           "quel est le nom de cette chanson",
           "qui a fait cette chanson",

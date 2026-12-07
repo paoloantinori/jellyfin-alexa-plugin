@@ -722,7 +722,7 @@ Invocation name: **"jellyfin player"**
 | Loop All On | `Répète la file d'attente` · `Répète toute la file d'attente` · `Mets la file d'attente en boucle` · `De répéter la file d'attente` · `De répéter toute la file d'attente` |
 | Loop Song On | `Répète cette chanson` · `Répète ce morceau` · `Mets cette chanson en boucle` · `Loop cette chanson` · `Répète indéfiniment` · `Active la boucle` |
 | Mark Favorite | `J'aime bien` · `J'aime cette vidéo` · `J'aime cette chanson` · `J'aime cette musique` · `Ajoute la vidéo aux favoris` · `Ajoute la chanson aux favoris` |
-| Media Info | `Quel est le {media_info_type}` · `Qu'est-ce qui joue` · `Quelle est la {media_info_type}` · `Dis-moi le {media_info_type}` · `Dis-moi la {media_info_type}` · `Quel {media_info_type} est-ce` |
+| Media Info | `Quel est le {media_info_type}` · `Qu'est-ce qui joue` · `Quelle est la {media_info_type}` · `Dis-moi le {media_info_type}` · `Dis-moi la {media_info_type}` · `De me dire le {media_info_type}` |
 | Play Album | `Lis l'album {album}` · `Lis l'album {album} de {musician}` · `un album de {musician}` · `Lis album {album}` · `Écoute l'album {album}` · `Écoute l'album {album} de {musician}` |
 | Play Artist Songs | `Lis les chansons de {musician}` · `Lis la musique de {musician}` · `Lis les titres de {musician}` · `Lis les morceaux de {musician}` · `Lis {musician}` · `Écoute {musician}` |
 | Play Book | `lis {book}` · `lis le livre {book}` · `écoute {book}` · `écoute le livre {book}` · `écoute le livre audio {book}` |

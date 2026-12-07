@@ -6289,7 +6289,7 @@ Placeholder legend:
 | `<mots du titre de la chanson>` | `{titleKeywords}` |
 | `<nom d'utilisateur>` | `{username}` |
 
-Complete phrase list (575 phrases across 74 commands):
+Complete phrase list (581 phrases across 74 commands):
 
 #### Play music
 
@@ -6787,6 +6787,7 @@ Complete phrase list (575 phrases across 74 commands):
 - `de mettre le mode aléatoire`
 - `d'activer le mode aléatoire`
 - `de mélanger les chansons`
+- `de mettre en lecture aléatoire`
 
 **Turn shuffle off**
 
@@ -6866,6 +6867,8 @@ Complete phrase list (575 phrases across 74 commands):
 - `Quelle est la <information (titre, artiste, album)>`
 - `Dis-moi le <information (titre, artiste, album)>`
 - `Dis-moi la <information (titre, artiste, album)>`
+- `De me dire le <information (titre, artiste, album)>`
+- `De me dire la <information (titre, artiste, album)>`
 - `Quel <information (titre, artiste, album)> est-ce`
 - `Quelle <information (titre, artiste, album)> est-ce`
 - `Qu'est-ce qui joue`
@@ -6879,6 +6882,7 @@ Complete phrase list (575 phrases across 74 commands):
 - `Quel est ce titre`
 - `Qui est-ce qui chante`
 - `Dis-moi ce qui joue`
+- `De me dire ce qui joue`
 - `Qu'est-ce que tu joues`
 - `Quelle est cette chanson`
 - `Qui chante`
@@ -6890,7 +6894,9 @@ Complete phrase list (575 phrases across 74 commands):
 - `Combien de temps dure cette chanson`
 - `Quel genre est-ce`
 - `Parle-moi de l'artiste`
+- `De me parler de l'artiste`
 - `Raconte-moi l'artiste`
+- `De me raconter l'artiste`
 - `quelle chanson est en train de jouer`
 - `quel est le nom de cette chanson`
 - `qui a fait cette chanson`

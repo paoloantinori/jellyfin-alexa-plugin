@@ -56,6 +56,11 @@ intents:
   - de mettre le mode aléatoire
   - d'activer le mode aléatoire
   - de mélanger les chansons
+  # JF-1005 item 9: one-shot twin for the 'mets en lecture aléatoire'
+  # base row above; every other variant of this intent already has its
+  # twin (the bare noun 'lecture aléatoire' deliberately has none); lab
+  # evidence in the fr-FR fixtures.
+  - de mettre en lecture aléatoire
 - name: ShuffleAllOffIntent
   samples:
   - désactive la lecture aléatoire
@@ -396,6 +401,11 @@ intents:
   - Quelle est la {media_info_type}
   - Dis-moi le {media_info_type}
   - Dis-moi la {media_info_type}
+  # JF-1005 item 9: one-shot twins (De + infinitif) for the untwinned
+  # interrogative/parle-moi rows named in the JF-923.3b residual; lab
+  # evidence in the fr-FR fixtures.
+  - De me dire le {media_info_type}
+  - De me dire la {media_info_type}
   - Quel {media_info_type} est-ce
   - Quelle {media_info_type} est-ce
   - Qu'est-ce qui joue
@@ -409,6 +419,7 @@ intents:
   - Quel est ce titre
   - Qui est-ce qui chante
   - Dis-moi ce qui joue
+  - De me dire ce qui joue
   - Qu'est-ce que tu joues
   - Quelle est cette chanson
   - Qui chante
@@ -420,7 +431,9 @@ intents:
   - Combien de temps dure cette chanson
   - Quel genre est-ce
   - Parle-moi de l'artiste
+  - De me parler de l'artiste
   - Raconte-moi l'artiste
+  - De me raconter l'artiste
   - quelle chanson est en train de jouer
   - quel est le nom de cette chanson
   - qui a fait cette chanson

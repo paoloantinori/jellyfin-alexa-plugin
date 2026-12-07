@@ -1,0 +1,88 @@
+# scripts/nlu-lab/workingset-jf1005i9.yaml
+# Gate 5 card (JF-1005 item 9, written before the first deploy 2026-12-07):
+#
+# QUESTION. For the five JF-923.3b-residual fr-FR base rows ('Dis-moi ce qui
+# joue', 'mets en lecture aléatoire', 'Dis-moi le/la {media_info_type}',
+# 'Parle-moi de l'artiste', 'Raconte-moi l'artiste'), does the bare one-shot
+# tail (De + infinitif, as 'demande à mon serveur ...' presents it) already
+# route to the base intent, and do explicit twin rows change anything?
+#
+# HYPOTHESES (different predictions on candidate rows):
+#   H1 pin-only: before-state routes every tail correctly; after-state is
+#      row-for-row identical (twins are pins against trainer flip).
+#   H2 dead-air: before-state tails read Fallback/NO_SELECTION; after-state
+#      routes them to the base intents (twins are enablers).
+#   H3 misroute/steal: a tail routes to a WRONG intent before (JF-923.3b
+#      inversion precedent: 'de mettre le mode aléatoire' went ShuffleAllOff)
+#      or a new row steals a sentinel after. Any H3 candidate is DROPPED,
+#      not forced (JF-965).
+#
+# ARMS. A = before (committed fr-FR template at 882b617b), B = after (plus
+# the six JF-1005 item 9 twin rows). One variable: presence of the rows.
+# Control first and last: A/A pair on each state (deploy once, probe twice,
+# --skip-deploy on the second); middle arms void if a control pair differs.
+#
+# BATTERY. Rows 1-6 candidate tails; rows 7-15 sentinels: the shuffle ON/OFF
+# boundary twins (inversion risk neighborhood), the PlayArtistSongs wrapper
+# twins (artist-carrier steal risk from the parle-moi/raconte-moi rows), and
+# three MediaInfo base rows (base-row stability under the new siblings).
+#
+# DECISIONS. Tail correct in B + every sentinel identical A-vs-B -> ship the
+# row. Tail wrong in B -> drop that candidate with the run evidence. Any
+# sentinel flip A-vs-B -> investigate the steal before shipping anything.
+# No hypothesis survives -> report, ship nothing.
+locale: fr-FR
+tests:
+  # 1-6 candidate tails (JF-1005 item 9)
+  - utterance: "de me dire ce qui joue"
+    expected_intent: MediaInfoIntent
+  - utterance: "de mettre en lecture aléatoire"
+    expected_intent: ShuffleAllOnIntent
+  - utterance: "de me dire le titre"
+    expected_intent: MediaInfoIntent
+  - utterance: "de me dire la durée"
+    expected_intent: MediaInfoIntent
+  - utterance: "de me parler de l'artiste"
+    expected_intent: MediaInfoIntent
+  - utterance: "de me raconter l'artiste"
+    expected_intent: MediaInfoIntent
+  # 7-10 shuffle ON/OFF boundary sentinels (landed JF-923.3b/legacy twins)
+  - utterance: "de mettre le mode aléatoire"
+    expected_intent: ShuffleAllOnIntent
+  - utterance: "d'activer la lecture aléatoire"
+    expected_intent: ShuffleAllOnIntent
+  - utterance: "de désactiver la lecture aléatoire"
+    expected_intent: ShuffleAllOffIntent
+  - utterance: "d'arrêter la lecture aléatoire"
+    expected_intent: ShuffleAllOffIntent
+  # 11-12 PlayArtistSongs wrapper-twin sentinels (artist neighborhood)
+  - utterance: "de jouer des chansons de queen"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "de jouer de la musique de queen"
+    expected_intent: PlayArtistSongsIntent
+  # 13-15 MediaInfo base-row sentinels
+  - utterance: "dis-moi ce qui joue"
+    expected_intent: MediaInfoIntent
+  - utterance: "parle-moi de l'artiste"
+    expected_intent: MediaInfoIntent
+  - utterance: "dis-moi le nom de l'artiste"
+    expected_intent: MediaInfoIntent
+
+# RESULTS (2026-12-07, filled in after the runs; the card above is the
+# pre-run record and stays verbatim). Runs
+# 20261207-182913-jf1005i9-before-a1 / -before-a2 / -after-b1 /
+# -after-b2 on the lab skill: A/A zero-change on BOTH states (0 of 153
+# rows); A-vs-B effect exactly two rows, both candidate reds turning
+# green, all sentinels stable. Per tail: 'de me dire ce qui joue',
+# 'de mettre en lecture aléatoire', "de me parler de l'artiste",
+# "de me raconter l'artiste" already routed correctly before (pins
+# against flip); 'de me dire le titre' MISROUTED to LoopSongOnIntent
+# before and 'de me dire la durée' read Fallback before, both fixed by
+# the explicit rows. Six rows shipped, zero drops. CORRECTION to the H3
+# clause above, learned from this run: misroute-before is the FIX
+# signature (the JF-923.3b 'de mettre le mode aléatoire' precedent), not
+# a drop; DROPPED applies to a tail that is wrong WITH the row present
+# (the JF-965 after-state class) or to a sentinel steal. CARD CLOSED: the
+# six candidate rows are now pinned by the fr-FR fixtures, so re-running
+# with this workingset would duplicate 12 probes; future fr-FR checks run
+# plain --live against the fixture corpus.
