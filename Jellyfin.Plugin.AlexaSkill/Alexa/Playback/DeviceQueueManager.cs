@@ -1398,6 +1398,54 @@ public sealed class DeviceQueueManager : IDisposable
     }
 
     /// <summary>
+    /// JF-1008 (code-review round 1, the resurrection guard): clear one item's
+    /// stored position. The natural-finish path calls this so a completed listen
+    /// cannot leave its own older mid-listen stop behind: ItemPositions has no
+    /// Played concept, and a stop at 45s that is later superseded by the track
+    /// being heard to the end would otherwise resurrect at 45s on every future
+    /// ask, forever (the finished listen is the later truth; the entry must not
+    /// outlive it). The ONE removal API for the position map: same lock as every
+    /// other ItemPositions access, debounced persist after a real removal.
+    /// </summary>
+    /// <param name="deviceId">The Alexa device ID the stored position is scoped to.</param>
+    /// <param name="itemId">The finished item, in any GUID format.</param>
+    public void ClearStoredPosition(string deviceId, Guid itemId)
+    {
+        lock (_launchScopeLock)
+        {
+            if (!_queues.TryGetValue(deviceId, out DeviceQueue? queue)
+                || !queue.ItemPositions.Remove(itemId.ToString("N")))
+            {
+                return;
+            }
+        }
+
+        SchedulePersistInternal(deviceId);
+    }
+
+    /// <summary>
+    /// JF-1008 (code-review round 1, the album deep-resume valve): whether the
+    /// device holds ANY stored position, without creating a queue entry. The
+    /// album head's deep-resume discriminator cannot name the item it is looking
+    /// for (the position may sit on a track beyond the fetched page), so it asks
+    /// the store whether it holds anything at all, exactly the book head's
+    /// <see cref="HasAnyBookShapedStoredPosition"/> shape; unlike the book valve
+    /// there is NO kind filter, because the album path's positions ARE the
+    /// song-shaped entries the book valve skips. Locked like every other
+    /// whole-collection read of live state (the JF-425/JF-447/JF-738 class).
+    /// </summary>
+    /// <param name="deviceId">The Alexa device ID.</param>
+    /// <returns>True when at least one stored position is positive.</returns>
+    public bool HasAnyStoredPosition(string deviceId)
+    {
+        lock (_launchScopeLock)
+        {
+            return _queues.TryGetValue(deviceId, out DeviceQueue? queue)
+                && queue.ItemPositions.Values.Any(record => record.Ticks > 0);
+        }
+    }
+
+    /// <summary>
     /// JF-797 (the book head's deep-resume discriminator), tightened JF-812:
     /// whether the device's queue holds a stored position entry that may be BOOK
     /// progress (ticks &gt; 0 and not stamped song-shaped), without creating a queue

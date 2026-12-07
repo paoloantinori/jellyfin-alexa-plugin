@@ -576,10 +576,12 @@ public sealed class AlbumPlayService
     /// JF-345: the ONE album play flow (was inline in PlayAlbumIntentHandler; extracted
     /// so the song-to-album cascade plays albums with the SAME queue semantics as a
     /// direct album request). Fetches the first track page by ParentId with the JF-338
-    /// AlbumIds retry for malformed/split albums, applies the resume-track index,
-    /// persists the session queue and the crash-recovery queue, stores the progressive
-    /// continuation for the remaining tracks, and lets the optional announcement
-    /// override the speech.
+    /// AlbumIds retry for malformed/split albums, applies the resume-track index (the
+    /// full overload since JF-1008: the per-device ItemPositions tier the real
+    /// AudioPlayer event handlers feed, with the UserData fallback, and the flat
+    /// route launches the resume track at its stopped offset), persists the session
+    /// queue and the crash-recovery queue, stores the progressive continuation for
+    /// the remaining tracks, and lets the optional announcement override the speech.
     /// JF-981 (the designed skip treatment this composition needed instead of a
     /// drop-in filter): pages, re-page windows, and continuation batches are
     /// consumed as playable views while every offset stays raw; the INDEX
@@ -711,26 +713,56 @@ public sealed class AlbumPlayService
             return ResponseBuilder.Tell(ResponseStrings.Get("NoSongsInAlbum", locale, album.Name));
         }
 
-        // Check for existing queue position from server-side progress. JF-797
-        // item 1: the ticks are READ here (resumePosition: true) even though the
-        // audio route discards the in-track offset (the queue-starting semantic
-        // below is unchanged): the deep-resume gate below keys on the page scan's
-        // ticks, which are the only signal that the page already found the FIRST
-        // in-progress track of the whole album (the scan returns on the first hit
-        // and the page is a list prefix). resumePosition never affects WHICH
-        // track the scan picks, only the returned ticks.
+        // Check for existing queue position from server-side progress.
+        // JF-1008 (the device-found inertness, corr 2cec4a50): the flat AudioPlayer
+        // path now feeds its position source into the ONE resume decision. The
+        // source already exists and is event-fed: the real PlaybackStopped handler
+        // writes the device-reported, item-absolute offset into the durable
+        // per-device ItemPositions store (JF-522/JF-424.1/JF-581), which survives
+        // restarts and the fresh next-day session. This head previously passed no
+        // queue manager, so that tier never ran here and the flat path's only read
+        // was Jellyfin UserData, whose live reliability the JF-581 incident disproved
+        // (and whose Played flag dead-ends previously completed albums). The read is
+        // the FULL overload (stored tier first, UserData fallback), the audiobook
+        // head's exact shape (AudiobookPlayResolver, JF-791): queueManager null keeps
+        // the tier inert for callers that have none. PRECEDENCE (code-review round
+        // 1, the deliberate decision): the per-track interleave keeps the shared
+        // FindResumeTrackIndex contract, first-hit-in-scan-order across BOTH stores.
+        // A stale stored stop on an early track can therefore outrank fresher
+        // cross-client UserData progress on a later one; that is accepted for the
+        // same reason the book head accepts it (the household is single-user; the
+        // per-device store's own stops are the freshest signal for THAT device, and
+        // the natural-finish clear in PlaybackFinished keeps completed listens from
+        // leaving stale entries behind). Do not add a freshness arbitration here
+        // without redesigning the book head's read too.
+        // JF-797 item 1: the ticks are
+        // READ here (resumePosition: true) even though the seek route discards them
+        // (the concat timeline resolves its own position; unchanged): the
+        // deep-resume gate below keys on the page scan's ticks, which are the only
+        // signal that the page already found the FIRST in-progress track of the
+        // whole album (the scan returns on the first hit and the page is a list
+        // prefix). resumePosition never affects WHICH track the scan picks, only
+        // the returned ticks.
         // AlbumResumeEnabled off (JF-923.1, the fork #43 port): "play album X" always
         // means the whole album from track 1. The page resume scan is skipped entirely
         // on the off path (its answer would be discarded, and it pays one UserData read
         // per track), and the tracker override and the deep-resume gate below are both
         // held closed by the same flag.
         bool albumResumeEnabled = GetAlbumResumeEnabled(user);
+        string resumeDeviceId = context.GetDeviceId();
+        // The seek route (the JF-625 video-audio concat) resolves its position
+        // through the tracker arm and the collectionStartTicks below; the per-track
+        // launch offset is a FLAT-route-only mechanism.
+        bool seekRoute = albumResumeEnabled
+            && _launch.GetVideoAppForAudio(user)
+            && Interface.VideoAppCapabilities.DeviceSupportsVideoApp(context);
         int startIndex;
         long albumPageResumeTicks;
         if (albumResumeEnabled)
         {
             (startIndex, albumPageResumeTicks) = ResumeMath.FindResumeTrackIndex(
-                albumItems, jellyfinUser, userDataManager, resumePosition: true);
+                albumItems, jellyfinUser, userDataManager, queueManager, resumeDeviceId,
+                resumePosition: true, _logger);
         }
         else
         {
@@ -813,9 +845,7 @@ public sealed class AlbumPlayService
             continuationTotalCount = rePage.ContinuationTotalCount;
             continuationHasMore = rePage.ContinuationHasMore;
         }
-        if (albumResumeEnabled
-            && _launch.GetVideoAppForAudio(user)
-            && Interface.VideoAppCapabilities.DeviceSupportsVideoApp(context)
+        if (seekRoute
             && Plugin.Instance?.AudiobookPositionTracker?.GetPositionTicks(album.Id.ToString()) is long tracked and > 0)
         {
             trackerOverrideEngaged = true;
@@ -898,12 +928,12 @@ public sealed class AlbumPlayService
         // THE TRACKER VETO is this site's own caller-side axis (the reason this
         // gate is NOT folded away with the shared helper): a warm tracker on the
         // seek route is the resume truth (JF-625 criterion 3, above), so this
-        // USER-DATA deep fetch is skipped entirely whenever the tracker engaged,
+        // deep fetch is skipped entirely whenever the tracker engaged,
         // mapped or not, and UserData can never overtake it (the tracker arm's own
         // JF-804 deep fetch above resolves the tracker's position instead); the
-        // remaining divergences ride the delegates (resumePosition false with no
-        // device-queue tier, the AlbumIds arm) and the apply (the absolute concat
-        // prefix below, which the chapter-relative book offset does not need).
+        // remaining divergences ride the delegates (the AlbumIds arm) and the
+        // apply (the absolute concat prefix below, which the chapter-relative
+        // book offset does not need).
         // JF-797 item 1 (the masking shape): the gate no longer requires
         // startIndex == 0. A PLAYED PREFIX on page 1 makes FindResumeTrackIndex
         // answer (after-last-played > 0, ticks 0), which the old gate read as
@@ -918,8 +948,16 @@ public sealed class AlbumPlayService
         // shape and working arm; a miss proves no row carries resume-relevant
         // user data, so a first-ever ask of a multi-page album pays the probes,
         // not the full-album fetch the JF-796 addendum's row-volume trade named).
-        // The album path has no stored-position tier (FindResumeTrackIndex runs
-        // here without a queue manager), so the two probes are the whole gate.
+        // JF-1008 (code-review round 1, the album valve): the probes alone would
+        // keep the deep fetch cold for exactly the motivating write-loss shape
+        // (the position lives ONLY in ItemPositions, UserData empty; the book
+        // head layers its aggregate stored-position valve beside the probes for
+        // the same reason, AudiobookPlayResolver's queueHoldsBookCandidateEntry).
+        // The album twin is HasAnyStoredPosition: the device's store holds
+        // anything at all, and the deep fetch runs. Cost trade (accepted, the
+        // book head's own): a device with any stored song position may pay one
+        // unpaged album fetch whose answer is "nothing here"; correctness of the
+        // JF-581 write-loss resume beats that row-volume trade.
         bool albumResumeProbeHit = false;
         // One gate, two consumers (the probe and the deep fetch it releases):
         // the twin book head hoists the same shape (deepResumeEligible).
@@ -934,10 +972,17 @@ public sealed class AlbumPlayService
                     logLabel + ":GetAlbumTracksResumeProbe",
                     cancellationToken: cancellationToken)).ConfigureAwait(false);
 
+            // The JF-1008 valve: a stored position alone releases the deep fetch
+            // (the write-loss shape the probes cannot see).
+            if (!albumResumeProbeHit && queueManager?.HasAnyStoredPosition(resumeDeviceId) == true)
+            {
+                albumResumeProbeHit = true;
+            }
+
             // The gate's branching decision, logged for triage (the Debug Logging
-            // Policy): which side the probes answered.
+            // Policy): which side the probes (or the valve) answered.
             _logger.LogDebug(
-                "{Label}: deep-resume gate for '{AlbumName}': page answer carries no position and more pages remain; user-data probes hit={ProbeHit}",
+                "{Label}: deep-resume gate for '{AlbumName}': page answer carries no position and more pages remain; released by user-data probes or stored positions={ProbeHit}",
                 logLabel, album.Name, albumResumeProbeHit);
         }
 
@@ -947,17 +992,19 @@ public sealed class AlbumPlayService
                 () => FetchUnpagedAlbumAsync(logLabel + ":GetAlbumTracksDeepResume"),
                 fullAlbum =>
                 {
-                    // resumePosition false (the audio route's queue-starting
-                    // semantic): FindResumeTrackIndex answers ticks 0 on EVERY
-                    // return path in that mode, so the index alone decides (the
-                    // JF-803 verified claim) and the delegate's ticks stay 0.
+                    // JF-1008: the rescan is the FULL overload with the stored tier
+                    // and resumePosition true, the audiobook head's exact twin
+                    // (AudiobookPlayResolver's deep delegate): a position that
+                    // lives only in ItemPositions must resolve beyond the page
+                    // WITH its in-track offset, not merely at the track start.
                     // JF-981: the rescan sees the PLAYABLE subsequence (a blocked
                     // row can carry UserData and must never become the re-page
                     // row) and answers in RAW index space, like the tracker twin.
                     var (playableRows, rawIndexOf) = PlayableRowsWithRawIndexes(fullAlbum);
-                    (int deepIndex, _) = ResumeMath.FindResumeTrackIndex(
-                        playableRows, jellyfinUser, userDataManager, resumePosition: false);
-                    return deepIndex > 0 ? (rawIndexOf[deepIndex], 0) : null;
+                    (int deepIndex, long deepTicks) = ResumeMath.FindResumeTrackIndex(
+                        playableRows, jellyfinUser, userDataManager, queueManager, resumeDeviceId,
+                        resumePosition: true, _logger);
+                    return deepIndex > 0 ? (rawIndexOf[deepIndex], deepTicks) : null;
                 }).ConfigureAwait(false);
 
             if (albumRePage is { } deep)
@@ -965,11 +1012,15 @@ public sealed class AlbumPlayService
                 // The re-sliced page starts exactly at the position-holding track,
                 // so the page-relative answer is index 0 by construction in every
                 // return shape of FindResumeTrackIndex (in-progress hit or
-                // after-last-played): no re-scan of the slice. The audio route
-                // starts the resume track at its beginning (resumePosition false,
-                // the queue-starting semantic); a cold tracker on the seek route
-                // still gets the RIGHT absolute concat position through the prefix.
+                // after-last-played): no re-scan of the slice. The re-page's ticks
+                // rebase the flat-route launch offset below (the deep-resume gate
+                // above already consumed the page answer's zero, so the overwrite
+                // here cannot confuse it); a cold tracker on the seek route still
+                // gets the RIGHT absolute concat position through the prefix (its
+                // own first-cut rule: the concat starts the resume track at its
+                // beginning).
                 ApplyAlbumRePage(deep);
+                albumPageResumeTicks = deep.DeepTicks;
 
                 _logger.LogInformation(
                     "{Label}: deep resume found track {DeepIndex} ('{TrackName}') beyond the initial page; re-paging the album at it",
@@ -977,11 +1028,39 @@ public sealed class AlbumPlayService
             }
         }
 
+        // JF-1008: the flat route launches the resume track AT its stopped offset,
+        // as the AudioItemStream.OffsetInMilliseconds field of the per-track static
+        // stream (the audiobook head's offsetMs shape), so the re-ask lands at the
+        // stopped position and not merely at the stopped track's beginning. The
+        // seek route never consumes it: its concat timeline resolves position
+        // through the tracker arm and the collectionStartTicks sum below (the
+        // launch builder also keeps an offset>0 launch on AudioPlayer, since
+        // VideoApp has no offset support, so the two rules agree).
+        // Code-review round 1 (the JF-565 clamp): a stored position at or past the
+        // resume track's runtime (a stop in the track's final moments, or a file
+        // re-tagged shorter after the stop) restarts the track instead of handing
+        // the device an offset at/past EOF; an unknown runtime keeps the raw value.
+        long flatResumeTicks = Math.Max(albumPageResumeTicks, 0);
+        long resumeTrackRuntimeTicks = albumItems[startIndex].RunTimeTicks ?? 0;
+        if (resumeTrackRuntimeTicks > 0 && flatResumeTicks >= resumeTrackRuntimeTicks)
+        {
+            flatResumeTicks = 0;
+        }
+
+        int resumeOffsetMs = seekRoute ? 0 : ResumeMath.TicksToMs(flatResumeTicks);
+
         if (startIndex > 0)
         {
             _logger.LogInformation(
                 "{Label}: resuming queue from track {Index} ({Name})",
                 logLabel, startIndex, albumItems[startIndex].Name);
+        }
+
+        if (resumeOffsetMs > 0)
+        {
+            _logger.LogInformation(
+                "{Label}: flat-route album resume launches '{Track}' at the stopped offset {OffsetMs}ms (JF-1008)",
+                logLabel, albumItems[startIndex].Name, resumeOffsetMs);
         }
 
         List<QueueItem> queueItems = new List<QueueItem>();
@@ -1003,9 +1082,10 @@ public sealed class AlbumPlayService
         // concat stream keyed by the album GUID; the seek bar spans the whole album.
         // Album-level resume offset = the summed runtime of the tracks BEFORE the
         // resume track (the sliced-playlist ?start= mechanism; the in-track partial
-        // position is not carried in this first cut: playback resumes at the resume
-        // track's beginning, matching the AudioPlayer queue behavior of starting the
-        // queue at startIndex).
+        // position rides the seek route only through the tracker arm's
+        // trackedInTrackTicks: a cold tracker on the seek route still resumes the
+        // track at its beginning, unchanged; the flat route's own in-track launch
+        // offset is resumeOffsetMs above).
         // JF-767 Finding B: this prefix sums over the SCOPED row set (JF-666/JF-763
         // head scope), and the launch below mints the concat URL whose token carries
         // this user's library scope, so the endpoint encodes the SAME scoped timeline
@@ -1020,7 +1100,7 @@ public sealed class AlbumPlayService
         // track): added so a warm-cache slice lands mid-track where listening stopped.
         albumStartTicks += trackedInTrackTicks;
 
-        SkillResponse albumResponse = _launch.BuildAudioPlayerResponse(PlayBehavior.ReplaceAll, _launch.GetStreamUrl(item_id, user), item_id, albumItems[startIndex], user, context, announceLocale: locale, collectionParentId: album.Id, collectionStartTicks: albumStartTicks, libraryManager: libraryManager);
+        SkillResponse albumResponse = _launch.BuildAudioPlayerResponse(PlayBehavior.ReplaceAll, _launch.GetStreamUrl(item_id, user), item_id, albumItems[startIndex], user, context, offsetInMilliseconds: resumeOffsetMs, announceLocale: locale, collectionParentId: album.Id, collectionStartTicks: albumStartTicks, libraryManager: libraryManager);
 
         session.NowPlayingQueue = queueItems;
         session.FullNowPlayingItem = albumItems[startIndex];
