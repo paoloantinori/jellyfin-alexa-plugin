@@ -1725,9 +1725,11 @@ public class YesIntentHandlerTests : PluginTestBase
     /// ask (the JF-796 deep-resume shape). The pre-fix confirm leg always
     /// launched albumItems[0] with no FindResumeTrackIndex scan, so the confirm
     /// answered a deep-progress album by restarting at track 1 at 0:00 (the
-    /// confirm-must-match-ask rule on the resume axis). The album audio route's
-    /// resume semantic is the queue-starting one (resumePosition false): the
-    /// position-holding track launches at its beginning, offset 0.
+    /// confirm-must-match-ask rule on the resume axis). Since JF-1008 the flat
+    /// route launches the position-holding track AT its stored position (the
+    /// AudioItemStream offset the direct ask carries), so the confirm matches
+    /// the ask on the offset axis too: the fixture's one-minute progress reads
+    /// back as offset 60000.
     /// </summary>
     [Fact]
     public async Task HandleAsync_DisambiguationAlbumType_MusicAlbumConfirm_DeepProgress_ResumesAtPositionHoldingTrack()
@@ -1740,7 +1742,7 @@ public class YesIntentHandlerTests : PluginTestBase
         var audioDirective = Assert.IsType<AudioPlayerPlayDirective>(
             Assert.Single(response.Response.Directives!));
         Assert.Equal(tracks[21].Id.ToString(), audioDirective.AudioItem.Stream.Token);
-        Assert.Equal(0, audioDirective.AudioItem.Stream.OffsetInMilliseconds);
+        Assert.Equal(60_000, audioDirective.AudioItem.Stream.OffsetInMilliseconds);
 
         // The queue re-slices at the position-holding track (tracks 22 to 26);
         // nothing remains beyond it, so no continuation is minted.

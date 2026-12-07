@@ -62,20 +62,33 @@ public class PlaybackFinishedEventHandler : BaseHandler
             "PlaybackFinished: item={Token}, offset={OffsetMs}ms, sessionId={SessionId}",
             req.Token, req.OffsetInMilliseconds, session.Id);
 
+        // JF-447: composite sleep-timer tokens parse through the shared codec; the raw
+        // new Guid(token) threw FormatException on them, killing this handler before the
+        // ordering registration and before the keep-alive ack Amazon requires.
+        StreamTokenCodec.TryGetItemId(req.Token, out Guid itemId);
+
         // JF-655: a finished stream is not an active one, so the re-launch gates'
         // event-owned signal clears; when NearlyFinished enqueued a next track, that
         // stream's own PlaybackStarted re-sets the flag moments later. A
         // displacement finish (a newer stream already started) keeps the flag, the
         // same exemption the Stopped handler owns (code-review finding).
-        if (!PlaybackReportOrdering.IsDisplacementStop(deviceId, req.Token))
+        // JF-1008 (code-review round 1, the resurrection guard): a REAL natural
+        // finish also clears the item's stored ItemPositions entry. The store has
+        // no Played concept, so an earlier mid-listen stop of this same item (45s
+        // into it, say) would otherwise survive the completed listen and resurrect
+        // at 45s on every future ask, forever: the finish is the later truth, the
+        // entry must not outlive it. A displacement finish clears nothing (the old
+        // item's own position from its earlier stop stays legitimate).
+        bool isDisplacementFinish = PlaybackReportOrdering.IsDisplacementStop(deviceId, req.Token);
+        if (!isDisplacementFinish)
         {
-            (_queueManager ?? Plugin.Instance?.DeviceQueueManager)?.MarkAudioPlaybackStopped(deviceId);
+            DeviceQueueManager? finishQueueManager = _queueManager ?? Plugin.Instance?.DeviceQueueManager;
+            finishQueueManager?.MarkAudioPlaybackStopped(deviceId);
+            if (itemId != Guid.Empty)
+            {
+                finishQueueManager?.ClearStoredPosition(deviceId, itemId);
+            }
         }
-
-        // JF-447: composite sleep-timer tokens parse through the shared codec; the raw
-        // new Guid(token) threw FormatException on them, killing this handler before the
-        // ordering registration and before the keep-alive ack Amazon requires.
-        StreamTokenCodec.TryGetItemId(req.Token, out Guid itemId);
 
         // JF-522: report the item-absolute end position (launch base + raw offset) so
         // the server PlayState carries the same timeline every other store does. At a
