@@ -2287,7 +2287,16 @@
           "ascoltare musica di {musician}",
           "ascoltare musica dei {musician}",
           "ascoltare musica degli {musician}",
-          "ascoltare musica delle {musician}"
+          "ascoltare musica delle {musician}",
+          "Suona la musica di {musician}",
+          "Di suonare la musica di {musician}",
+          "suonare la musica di {musician}",
+          "Suona la musica dei {musician}",
+          "Di suonare la musica dei {musician}",
+          "suonare la musica dei {musician}",
+          "Suona la musica degli {musician}",
+          "Di suonare la musica degli {musician}",
+          "suonare la musica degli {musician}"
         ],
         "slots": [
           {

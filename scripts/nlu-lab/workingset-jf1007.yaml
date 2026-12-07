@@ -1,0 +1,61 @@
+# scripts/nlu-lab/workingset-jf1007.yaml
+# JF-1007 it-IT article-form artist carrier lab battery (Gate 5 card battery).
+#
+# CANDIDATES (9): the article-form artist rows ("la musica di/dei/degli") on
+# the three verb surfaces the it-IT wrapper family uses: bare imperative,
+# "Di + infinitive" twin, bare-infinitive remainder twin (the JF-844 class).
+# Probe artists are the lab skill's JellyfinArtist seed values (the lab skill
+# has NO catalog wiring, so slot fill resolves only against the static seed).
+# The "degli" probes use non-vowel artists deliberately: the article token is
+# the row's only difference from the "di" form, so the arbitration signal
+# (intent selection) carries even with the ungrammatical pairing; the
+# grammatical "degli" live readings belong to the live confirmation round.
+#
+# SENTINELS (9): every intent sharing a carrier with the change (Gate 1
+# family). Four rows carry no expected_intent (observation rows, judged on
+# between-state stability only): "suona la musica" bare has no musician
+# sample today (static match: PlayByGenre/PlayVideo spec-1 only);
+# "suona la canzone di X" is the CANZONE-noun article shape the fix must
+# NOT touch; and the two song-noun rows ("suona la canzone/brano la cura")
+# select catalog-dependently (PlayLibrarySong live via the SongTitle
+# catalog, PlayAlbum on this seed-only lab skill, all four jf1007 runs),
+# so pinning the live expectation here would read permanently red on the
+# lab battery (expectations corrected after the runs; the run files carry
+# the values they were probed with).
+locale: it-IT
+tests:
+  # --- candidates: article-form artist carriers -------------------------
+  - utterance: "suona la musica di ligabue"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "di suonare la musica di ligabue"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "suonare la musica di ligabue"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "suona la musica dei pink floyd"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "di suonare la musica dei pink floyd"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "suonare la musica dei pink floyd"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "suona la musica degli ligabue"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "di suonare la musica degli ligabue"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "suonare la musica degli ligabue"
+    expected_intent: PlayArtistSongsIntent
+  # --- sentinels: intents sharing the carrier ---------------------------
+  - utterance: "suona musica di queen"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "suona brani di ligabue"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "di suonare musica di queen"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "suonare musica dei pink floyd"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "suona la canzone la cura"
+  - utterance: "suona il brano la cura"
+  - utterance: "suona la cura di ligabue"
+    expected_intent: PlaySongIntent
+  # observation rows: judged on between-state stability only (see header)
+  - utterance: "suona la musica"
+  - utterance: "suona la canzone di ligabue"

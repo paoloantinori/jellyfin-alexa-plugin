@@ -1666,6 +1666,35 @@ templates:
       # trainer does not generalize the unanchored bare shape; literal rows via
       # {bare_infinitive}, {artist_article} expands the article family.
       - "{bare_infinitive} musica {artist_article} {musician}"
+      # JF-1007: the ARTICLE-form carrier ("suona la musica di X") was a dead
+      # zone on the live model (run 20261204-180459: 'suona la musica di u2'
+      # no_selection, no slot; the 2026-12-05 and 2026-12-06 re-confirmations
+      # are recorded, without run ids, in the JF-1007 task notes) while the
+      # article-less media_noun products above route fine. Explicit
+      # literal rows, NOT a {media_noun} vocabulary entry: a "la musica" value
+      # in media_noun would generate the shape on every product surface
+      # (anti-pattern #6) including the standalone "{media_noun} ..." row.
+      # Each article carries its "Di + infinitive" twin (anti-pattern #12)
+      # and its bare-infinitive remainder twin (the JF-844 class this intent
+      # already needed for the article-less musica row above; the one-shot
+      # wrapper "chiedi a mia collezione di suonare la musica di X" presents
+      # the bare tail). "Suona" only: the recorded dead-zone evidence is the
+      # suona form; the other verbs' article forms stay unrowed until RVH
+      # evidence (the scope rule). "delle" is deliberately absent for the
+      # same reason (no observed feminine-plural phrasing; the article-less
+      # product above covers it once evidence lands). Lab round 20261207
+      # (jf1007 runs): the static model already generalized all nine shapes
+      # to this intent, so these rows are pins against the JF-877 flip
+      # class; the live catalog-state arbitration is the post-deploy check.
+      - "Suona la musica di {musician}"
+      - "Di suonare la musica di {musician}"
+      - "suonare la musica di {musician}"
+      - "Suona la musica dei {musician}"
+      - "Di suonare la musica dei {musician}"
+      - "suonare la musica dei {musician}"
+      - "Suona la musica degli {musician}"
+      - "Di suonare la musica degli {musician}"
+      - "suonare la musica degli {musician}"
     slots:
       - name: musician
         type: JellyfinArtist
