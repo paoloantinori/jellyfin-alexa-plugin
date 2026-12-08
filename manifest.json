@@ -570,17 +570,19 @@
             },
             {
                 "version": "1.5.0.0",
-                "checksum": "placeholder",
-                "changelog": "placeholder",
+                "checksum": "8777cfa56a3587677c0cd2e8e9ab5dee",
                 "sourceUrl": "https://github.com/paoloantinori/jellyfin-alexa-plugin/releases/download/1.5.0.0/AlexaSkill_1.5.0.0.net10.zip",
-                "targetAbi": "12.0.0.0"
+                "changelog": "NEW: albums now resume where you left off. Ask for the same album again after stopping and it continues the track from the position where playback stopped, instead of starting over. A per-user setting lets you turn this off. NEW: artist names containing numbers now work by voice in every language, including English number words spoken on non-English devices: U2, M83, Blink-182 and the like are recognized whether you say the digits or the words. NEW: experimental Sonos support, off by default: send music to a Sonos speaker from the config page. This is an early capability and still needs verification on more devices, so leave it off unless you want to help test it. NEW: the config page shows the Echo devices that recently used the skill, to make multi-device setups easier to tell apart. FIXED: in Italian, asking for an artist with the article form (suona la musica di X) now finds your artists instead of staying silent. FIXED: many French phrases now work as one-shot requests, without having to open the skill by name first. SECURITY: skill linking tokens are now random per link and can be revoked by re-linking, instead of being derived from account details. Based on contributions by Charles-Henri Ginter (Tergin87), ported with his credit.",
+                "targetAbi": "12.0.0.0",
+                "timestamp": "2026-12-08 08:54:21"
             },
             {
                 "version": "1.5.0.0",
-                "checksum": "placeholder",
-                "changelog": "placeholder",
-                "sourceUrl": "https://github.com/paoloantinori/jellyfin-alexa-plugin/releases/download/1.5.0.0/AlexaSkill_1.5.0.0.net9.zip",
-                "targetAbi": "10.11.0.0"
+                "checksum": "7dc66a13db8c7ba5056dc1ab4f6ef64b",
+                "sourceUrl": "https://github.com/paoloantinori/jellyfin-alexa-plugin/releases/download/1.5.0.0/AlexaSkill_1.5.0.0.zip",
+                "changelog": "NEW: albums now resume where you left off. Ask for the same album again after stopping and it continues the track from the position where playback stopped, instead of starting over. A per-user setting lets you turn this off. NEW: artist names containing numbers now work by voice in every language, including English number words spoken on non-English devices: U2, M83, Blink-182 and the like are recognized whether you say the digits or the words. NEW: experimental Sonos support, off by default: send music to a Sonos speaker from the config page. This is an early capability and still needs verification on more devices, so leave it off unless you want to help test it. NEW: the config page shows the Echo devices that recently used the skill, to make multi-device setups easier to tell apart. FIXED: in Italian, asking for an artist with the article form (suona la musica di X) now finds your artists instead of staying silent. FIXED: many French phrases now work as one-shot requests, without having to open the skill by name first. SECURITY: skill linking tokens are now random per link and can be revoked by re-linking, instead of being derived from account details. Based on contributions by Charles-Henri Ginter (Tergin87), ported with his credit.",
+                "targetAbi": "10.11.0.0",
+                "timestamp": "2026-12-08 08:54:21"
             }
         ]
     }
