@@ -31,6 +31,8 @@ Open questions a spike must answer before any commitment:
 AIRPLAY is deliberately NOT this task: per the research it is the hardest arm (AirPlay 2 requires MFi authentication and the sender STREAMS AUDIO BYTES, so our plugin would become an audio proxy/transcoder; L/XL estimate; a single .NET precedent, single-source). Reopen only if the maintainer accepts that architecture cost explicitly.
 
 Scope guard: this task produces a SPIKE REPORT first (answers + recommendation + go/no-go inputs); implementation is a separate task gated on the maintainer reading the spike.
+
+2026-12-08 UPDATE: the spike is COMPLETE, report at claudedocs/spike_chromecast-cast-arm_2026-12-08.md. Headline: the household receiver (Kitchen speaker, Nest Mini, 192.168.21.149:8009) REFUSES TCP from bird and minix but ACCEPTS from the HA host on the same 20.x segment (TLS 0.06s, CASTV2 alive to PONG): the gate is a firewall rule minix -> 21.x :8009 (backup_routers lane, maintainer decision), not code. Library verdict: SharpCaster 3.0.0 (MIT, net9.0+netstandard2.0, deps Google.Protobuf/Zeroconf/MEDI) is the only credible .NET path; every alternative is stale or copyleft. The DMR supports receiver-side queues (one queueLoad, receiver auto-advances, survives sender disconnect, NEXT/PREVIOUS from the remote). Custom receiver app: skip. The four questions are answered there; this draft stays Draft until the maintainer reads the report and takes the network + library decisions.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Definition of Done
