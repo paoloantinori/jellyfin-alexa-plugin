@@ -336,5 +336,7 @@
   "RecentPhotosTitle": "हाल की फ़ोटो",
   "ShowLyricsLaunching": "{0} के बोल यहाँ हैं।",
   "LyricsNoSynced": "इस गाने के बोल समय के साथ चिह्नित नहीं हैं, मैं इन्हें सिंक नहीं कर सकता।",
-  "CastLaunchedOnSpeaker": "{0} पर चल रहा है।"
+  "CastLaunchedOnSpeaker": "{0} पर चल रहा है।",
+  "CastPausedOnSpeaker": "{0} पर रोका गया।",
+  "CastResumedOnSpeaker": "{0} पर फिर से शुरू कर रहा हूँ।"
 }

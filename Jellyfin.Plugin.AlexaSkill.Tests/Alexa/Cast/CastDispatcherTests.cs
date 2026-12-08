@@ -430,6 +430,60 @@ public class CastDispatcherTests
         Assert.True(observed);
     }
 
+    // --- JF-1012: transport commands ---
+
+    [Fact]
+    public async Task TransportCommand_NoBinding_ReturnsNull()
+    {
+        ApplyConfig(_liveConfig);
+        var dispatcher = BuildDispatcher(new RecordingCastTarget(), MusicLibrary());
+        SkillResponse? answer = await dispatcher.TryTransportCommandAsync(MusicIntent(), "unbound-device", CastTransportCommand.Stop);
+        Assert.Null(answer);
+    }
+
+    [Fact]
+    public async Task TransportCommand_Stop_IsSilentAndCarriesTheStopDirective()
+    {
+        ApplyConfig(_liveConfig);
+        var dispatcher = BuildDispatcher(new RecordingCastTarget(), MusicLibrary());
+        SkillResponse? answer = await dispatcher.TryTransportCommandAsync(MusicIntent(), BoundDevice, CastTransportCommand.Stop);
+        Assert.NotNull(answer);
+        // The audio-stop invariant (review A3): the cast stop rides the ONE stop
+        // builder, so the AudioPlayer.Stop directive is present (a no-op on an idle
+        // Echo, the guarantee in wrong-sink states) with no speech and the session ended.
+        Assert.NotNull(answer!.Response.Directives);
+        Assert.Contains(answer.Response.Directives, d => d.Type == "AudioPlayer.Stop");
+        Assert.Null(answer.Response.OutputSpeech);
+        Assert.True(answer.Response.ShouldEndSession);
+    }
+
+    [Fact]
+    public async Task TransportCommand_Pause_SpeaksTheSpeakerLine()
+    {
+        ApplyConfig(_liveConfig);
+        var dispatcher = BuildDispatcher(new RecordingCastTarget(), MusicLibrary());
+        SkillResponse? answer = await dispatcher.TryTransportCommandAsync(MusicIntent(), BoundDevice, CastTransportCommand.Pause);
+        Assert.NotNull(answer);
+        Assert.NotNull(answer!.Response.OutputSpeech);
+        Assert.True(answer.Response.ShouldEndSession);
+    }
+
+    [Fact]
+    public async Task TransportCommand_CastDisabled_ReturnsNull()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastEnabled = false;
+        try
+        {
+            var dispatcher = BuildDispatcher(new RecordingCastTarget(), MusicLibrary());
+            Assert.Null(await dispatcher.TryTransportCommandAsync(MusicIntent(), BoundDevice, CastTransportCommand.Stop));
+        }
+        finally
+        {
+            _liveConfig.CastEnabled = true;
+        }
+    }
+
     // --- Harness ---
 
     private static CastDispatcher BuildDispatcher(ICastTarget target, ILibraryManager library)
@@ -472,17 +526,22 @@ public class CastDispatcherTests
             Requests.Add(request);
             return OnLaunch != null ? OnLaunch(request, budget) : Task.FromResult(CastOutcome.Launched);
         }
+
+        public Task<bool> TryTransportCommandAsync(string host, CastTransportCommand command, CancellationToken budget)
+            => Task.FromResult(true);
     }
 
     private sealed class FixedOutcomeTarget(CastOutcome outcome) : ICastTarget
     {
         public bool Matches(CastTargetBinding binding) => true;
         public Task<CastOutcome> TryLaunchAsync(CastRequest request, CancellationToken budget) => Task.FromResult(outcome);
+        public Task<bool> TryTransportCommandAsync(string host, CastTransportCommand command, CancellationToken budget) => Task.FromResult(true);
     }
 
     private sealed class FaultTarget(Exception fault) : ICastTarget
     {
         public bool Matches(CastTargetBinding binding) => true;
         public Task<CastOutcome> TryLaunchAsync(CastRequest request, CancellationToken budget) => throw fault;
+        public Task<bool> TryTransportCommandAsync(string host, CastTransportCommand command, CancellationToken budget) => Task.FromResult(true);
     }
 }

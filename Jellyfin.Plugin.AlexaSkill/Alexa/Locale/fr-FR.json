@@ -336,5 +336,7 @@
   "RecentPhotosTitle": "Photos récentes",
   "ShowLyricsLaunching": "Voici les paroles de {0}.",
   "LyricsNoSynced": "Cette chanson n'a pas de paroles minutées, je ne peux pas les synchroniser.",
-  "CastLaunchedOnSpeaker": "Lecture sur {0}."
+  "CastLaunchedOnSpeaker": "Lecture sur {0}.",
+  "CastPausedOnSpeaker": "Mise en pause sur {0}.",
+  "CastResumedOnSpeaker": "Reprise sur {0}."
 }

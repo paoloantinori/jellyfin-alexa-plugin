@@ -236,6 +236,7 @@
                             <div class="checkboxContainer checkboxContainer-withDescription">
                                 <label><input type="checkbox" is="emby-checkbox" id="CastEnabled" /> <span>Enable cast for bound devices (EXPERIMENTAL)</span></label>
                                 <div class="fieldDescription checkboxFieldDescription">Off by default. Cast targets are per device: a device without an entry below keeps the Echo AudioPlayer behavior unchanged.</div>
+                                <div class="fieldDescription">Asking for an album you already stopped partway resumes on the Echo, not the cast speaker (the saved position wins over the cast). Ask for something new, or an artist, to cast. Voice stop and pause reach the cast speaker while it plays.</div>
                             </div>
                             <div id="castBindingsTable" style="margin-bottom:1em;"></div>
                             <button is="emby-button" type="button" class="raised button-submit block" id="addCastBindingBtn" style="display:inline-block;">Add cast target</button>

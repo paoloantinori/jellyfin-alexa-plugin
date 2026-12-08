@@ -336,5 +336,7 @@
   "RecentPhotosTitle": "最近の写真",
   "ShowLyricsLaunching": "{0} の歌詞を表示します。",
   "LyricsNoSynced": "この曲にはタイムスタンプ付きの歌詞がないため、同期できません。",
-  "CastLaunchedOnSpeaker": "{0} で再生しています。"
+  "CastLaunchedOnSpeaker": "{0} で再生しています。",
+  "CastPausedOnSpeaker": "{0}で一時停止しました。",
+  "CastResumedOnSpeaker": "{0}で再生を再開します。"
 }

@@ -35,6 +35,11 @@ public sealed class CastDispatcher
     /// <summary>The cast is skipped when the pipeline already consumed this much of the request wall clock (design section 3).</summary>
     public const int PipelineElapsedSkipMs = 5000;
 
+    /// <summary>The TRANSPORT command's own budget (JF-1012): 4-5 LAN round trips with
+    /// no queue upload, tighter than the launch's 2s so a bound-but-unreachable receiver
+    /// cannot add two full seconds to every stop/pause/resume word before the Echo answer.</summary>
+    public const int TransportCommandBudgetMs = 750;
+
     /// <summary>
     /// Launch-batch cap: only this many queue items are resolved, gated, and URL-minted
     /// on the launch path (all inside the request wall clock, before the budgeted launch);
@@ -236,6 +241,78 @@ public sealed class CastDispatcher
                 // Failed: triage gold, Information minimum (design section 14, open question 2).
                 _logger.LogInformation("Cast: launch failed on {Host} (device {DeviceId}), the original AudioPlayer response goes out unchanged", binding.Host, deviceId);
                 return skillResponse;
+        }
+    }
+
+    /// <summary>
+    /// Sends one transport command (stop/pause/resume, JF-1012) to the DEVICE's cast
+    /// target, per-request. Null when the cast does not apply (class gate, flag off,
+    /// no binding, no target, or the target could not execute): the caller falls
+    /// through to the ordinary Echo answer byte-identically. On success the response
+    /// is the cast answer: stop is SILENT (the StopIntent docs shape: session end,
+    /// no speech) and carries no AudioPlayer directive (the Echo holds no queue on a
+    /// cast-bound device; today's directive is a no-op there); pause/resume speak the
+    /// speaker-naming line and end the session.
+    /// </summary>
+    /// <param name="request">The Alexa request (the class gate).</param>
+    /// <param name="deviceId">The requesting device id (the binding key).</param>
+    /// <param name="command">The transport command.</param>
+    /// <returns>The cast answer, or null to fall through.</returns>
+    public async Task<SkillResponse?> TryTransportCommandAsync(Request request, string deviceId, CastTransportCommand command)
+    {
+        try
+        {
+            if (request is not (IntentRequest or PlaybackControllerRequest))
+            {
+                return null;
+            }
+
+            PluginConfiguration? config = Plugin.Instance?.Configuration;
+            if (config == null || !config.CastEnabled)
+            {
+                return null;
+            }
+
+            CastTargetBinding? binding = config.GetCastTargetBinding(deviceId);
+            // GetCastTargetBinding already filters blank hosts, so no Host re-check
+            // here; binding stays in the guard for the compiler's nullability only.
+            ICastTarget? castTarget = binding == null ? null : _castTargets.FirstOrDefault(t => t.Matches(binding));
+            if (binding == null || castTarget == null)
+            {
+                return null;
+            }
+
+            using var budgetCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(TransportCommandBudgetMs));
+            if (!await castTarget.TryTransportCommandAsync(binding.Host, command, budgetCts.Token).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            _logger.LogInformation("Cast: {Command} executed on {Host} for device {DeviceId}", command, binding.Host, deviceId);
+            if (command == CastTransportCommand.Stop)
+            {
+                // The docs-mandated StopIntent shape: session end, no speech, and no
+                // directive (the Echo has no queue to stop on a cast-bound device;
+                // the CLAUDE.md never-Empty rule targets the MISSING DIRECTIVE, which
+                // is deliberately omitted here and pinned by the dispatcher test).
+                // Empty() is BuildResponse(null, shouldEndSession: true): the precedented
+                // silent shape, without an empty-speech payload element.
+                // The audio-stop invariant honored via the codebase's ONE stop builder
+                // (BaseHandler.BuildPauseResponse = AudioPlayerStop directive + session
+                // end, no speech): a no-op when the Echo is idle, the guarantee that the
+                // Echo ALSO stops in the wrong-sink states (code-review A3).
+                return Handler.BaseHandler.BuildPauseResponse();
+            }
+
+            string locale = BaseHandler.GetLocalePublic(request);
+            string speaker = string.IsNullOrWhiteSpace(binding.Label) ? binding.Host : binding.Label;
+            string key = command == CastTransportCommand.Pause ? "CastPausedOnSpeaker" : "CastResumedOnSpeaker";
+            return ResponseBuilder.Tell(ResponseStrings.Get(key, locale, speaker));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Cast transport command fault on device {DeviceId}, falling through to the Echo answer", deviceId);
+            return null;
         }
     }
 

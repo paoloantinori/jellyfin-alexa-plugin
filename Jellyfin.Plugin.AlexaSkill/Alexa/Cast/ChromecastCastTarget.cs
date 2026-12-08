@@ -193,6 +193,57 @@ public sealed class ChromecastCastTarget : ICastTarget
         }
     }
 
+    /// <inheritdoc />
+    public async Task<bool> TryTransportCommandAsync(string host, CastTransportCommand command, CancellationToken budget)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return false;
+        }
+
+        try
+        {
+            using IChromecastChannel channel = await _channelFactory(host, budget).ConfigureAwait(false);
+            await channel.SendAsync(ConnectNamespace, ReceiverDestination, ConnectPayloadJson).ConfigureAwait(false);
+            await channel.SendAsync(ReceiverNamespace, ReceiverDestination, Json(new Dictionary<string, object> { ["type"] = "GET_STATUS", ["requestId"] = NextRequestId() })).ConfigureAwait(false);
+
+            // No app = nothing of ours is playing: false, so the caller falls through
+            // to the ordinary Echo answer instead of claiming a stop that did nothing.
+            // An app-less RECEIVER_STATUS throws: the outer handler turns it into the
+            // logged false (the inner catch it replaces was byte-identical).
+            string transportId = await ReadTransportIdAsync(channel, budget, failOnAppAbsent: true).ConfigureAwait(false);
+
+            await channel.SendAsync(ConnectNamespace, transportId, ConnectPayloadJson).ConfigureAwait(false);
+            await channel.SendAsync(MediaNamespace, transportId, Json(new Dictionary<string, object> { ["type"] = "GET_STATUS", ["requestId"] = NextRequestId() })).ConfigureAwait(false);
+
+            // failOnEmptyStatus: the receiver's no-media-session answer is MEDIA_STATUS
+            // with status:[] (spike-measured after STOP), which throws here instead of
+            // burning the whole budget; the outer handler turns it into the logged false.
+            int mediaSessionId = await ReadMediaSessionIdAsync(channel, budget, failOnEmptyStatus: true).ConfigureAwait(false);
+
+            string commandType = command switch
+            {
+                CastTransportCommand.Stop => "STOP",
+                CastTransportCommand.Pause => "PAUSE",
+                _ => "PLAY",
+            };
+            await channel.SendAsync(MediaNamespace, transportId, Json(new Dictionary<string, object>
+            {
+                ["type"] = commandType,
+                ["mediaSessionId"] = mediaSessionId,
+                ["requestId"] = NextRequestId(),
+            })).ConfigureAwait(false);
+            await ReadInsertAckAsync(channel, budget).ConfigureAwait(false);
+            _logger.LogInformation("Chromecast cast: {Command} executed on {Host}, media session {MediaSessionId}", commandType, host, mediaSessionId);
+            return true;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or SocketException or InvalidOperationException or TimeoutException or System.Security.Authentication.AuthenticationException)
+        {
+            _logger.LogInformation("Chromecast cast: {Command} failed on {Host}: {Reason}", command, host, ex.Message);
+            return false;
+        }
+    }
+
     /// <summary>
     /// The background tail: drains the continuation pages (FetchMore) into the receiver
     /// queue with per-page short connections (the same shape every later command uses).
@@ -356,7 +407,7 @@ public sealed class ChromecastCastTarget : ICastTarget
     /// A LOAD_FAILED answer is an explicit failure (named in the exception, no payload
     /// logged).
     /// </summary>
-    private async Task<int> ReadMediaSessionIdAsync(IChromecastChannel channel, CancellationToken budget)
+    private async Task<int> ReadMediaSessionIdAsync(IChromecastChannel channel, CancellationToken budget, bool failOnEmptyStatus = false)
     {
         while (true)
         {
@@ -379,6 +430,11 @@ public sealed class ChromecastCastTarget : ICastTarget
                 if (document.RootElement.TryGetProperty("status", out JsonElement statuses)
                     && statuses.ValueKind == JsonValueKind.Array)
                 {
+                    if (failOnEmptyStatus && statuses.GetArrayLength() == 0)
+                    {
+                        throw new InvalidOperationException("the receiver has no media session");
+                    }
+
                     foreach (JsonElement status in statuses.EnumerateArray())
                     {
                         if (status.TryGetProperty("mediaSessionId", out JsonElement id)

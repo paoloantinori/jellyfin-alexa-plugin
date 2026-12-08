@@ -224,6 +224,53 @@ public sealed class SonosCastTarget : ICastTarget
         }
     }
 
+    /// <inheritdoc />
+    public async Task<bool> TryTransportCommandAsync(string host, CastTransportCommand command, CancellationToken budget)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return false;
+        }
+
+        try
+        {
+            // State probe (code-review A2): commanding a speaker that is not playing
+            // OUR stream would "succeed" against a stale or foreign queue and claim the
+            // word; the transport state must show PLAYING/PAUSED_PLAYBACK (something
+            // actively on) before any command runs, mirroring the Chromecast arm's
+            // app+session gates.
+            string info = await InvokeAsync(host, "GetTransportInfo", new[] { Arg("InstanceID", "0") }, budget).ConfigureAwait(false);
+            string? state = ParseSoapValue(info, "CurrentTransportState");
+            if (!string.Equals(state, "PLAYING", StringComparison.Ordinal) && !string.Equals(state, "PAUSED_PLAYBACK", StringComparison.Ordinal))
+            {
+                _logger.LogDebug("Sonos cast: no active transport on {Host} (state {State}), the command falls through", host, state ?? "unparsed");
+                return false;
+            }
+
+            string action = command switch
+            {
+                CastTransportCommand.Stop => "Stop",
+                CastTransportCommand.Pause => "Pause",
+                _ => "Play",
+            };
+            await InvokeAsync(
+                host,
+                action,
+                command == CastTransportCommand.Resume
+                    ? new[] { Arg("InstanceID", "0"), Arg("Speed", "1") }
+                    : new[] { Arg("InstanceID", "0") },
+                budget).ConfigureAwait(false);
+
+            _logger.LogInformation("Sonos cast: {Action} executed on {Host}", action, host);
+            return true;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or InvalidOperationException or UriFormatException)
+        {
+            _logger.LogInformation("Sonos cast: {Command} failed on {Host}: {Reason}", command, host, ex.Message);
+            return false;
+        }
+    }
+
     /// <summary>
     /// Builds the MIME type a Jellyfin container string maps to, for the DIDL resource the
     /// speaker reads before fetching the stream (ported verbatim from the fork).

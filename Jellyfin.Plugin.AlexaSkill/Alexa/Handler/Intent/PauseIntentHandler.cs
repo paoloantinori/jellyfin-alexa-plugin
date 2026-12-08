@@ -53,6 +53,7 @@ public class PauseIntentHandler : BaseHandler
 {
     private readonly ILibraryManager? _libraryManager;
     private readonly DeviceQueueManager? _queueManager;
+    private readonly Cast.CastDispatcher? _castDispatcher;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PauseIntentHandler"/> class.
@@ -67,10 +68,12 @@ public class PauseIntentHandler : BaseHandler
         PluginConfiguration config,
         ILoggerFactory loggerFactory,
         ILibraryManager? libraryManager = null,
-        DeviceQueueManager? queueManager = null) : base(sessionManager, config, loggerFactory)
+        DeviceQueueManager? queueManager = null,
+        Cast.CastDispatcher? castDispatcher = null) : base(sessionManager, config, loggerFactory)
     {
         _libraryManager = libraryManager;
         _queueManager = queueManager;
+        _castDispatcher = castDispatcher;
     }
 
     /// <inheritdoc/>
@@ -100,7 +103,7 @@ public class PauseIntentHandler : BaseHandler
     /// <param name="session">The session instance.</param>
     /// <param name="cancellationToken">Cancellation token for request timeout.</param>
     /// <returns>A task representing the async operation.</returns>
-    public override Task<SkillResponse> HandleAsync(Request request, Context context, Entities.User user, SessionInfo session, CancellationToken cancellationToken)
+    public override async Task<SkillResponse> HandleAsync(Request request, Context context, Entities.User user, SessionInfo session, CancellationToken cancellationToken)
     {
         IntentRequest? intentRequest = request as IntentRequest;
         string? intentName = intentRequest?.Intent?.Name;
@@ -111,13 +114,38 @@ public class PauseIntentHandler : BaseHandler
             "PauseIntent: isStop={IsStop}, isCancel={IsCancel}, activity={Activity}, offset={OffsetMs}ms",
             isStop, isCancel, context.AudioPlayer?.PlayerActivity, context.AudioPlayer?.OffsetInMilliseconds);
 
+        // JF-1012: on a cast-bound device the transport word must reach the RECEIVER,
+        // not the Echo's empty AudioPlayer. The command runs per-request on the
+        // device's binding; null (no binding, flag off, receiver refused) falls
+        // through to the ordinary paths below byte-identically. A PlaybackController
+        // TAP must answer the JF-983 silent flag-off shape (Empty), never speech.
+            // The Echo-owns-playback gate (code-review A1): when the Echo itself is
+            // actively playing (a book chapter, or audio left after a failed cast), the
+            // ordinary paths below own the word; the cast command runs only when the
+            // Echo is idle, the steady state of a cast-bound device whose play was
+            // replaced by the cast confirmation.
+            string? echoActivity = context.AudioPlayer?.PlayerActivity;
+            bool echoOwnsPlayback = string.Equals(echoActivity, "PLAYING", System.StringComparison.Ordinal)
+                || (!string.IsNullOrEmpty(context.AudioPlayer?.Token) && string.Equals(echoActivity, "PAUSED", System.StringComparison.Ordinal));
+        if (_castDispatcher != null && context.System?.Device?.DeviceID is { } castDeviceId && !echoOwnsPlayback)
+        {
+            Cast.CastTransportCommand castCommand = isStop || isCancel ? Cast.CastTransportCommand.Stop : Cast.CastTransportCommand.Pause;
+            SkillResponse? castAnswer = await _castDispatcher.TryTransportCommandAsync(request, castDeviceId, castCommand).ConfigureAwait(false);
+            if (castAnswer != null)
+            {
+                return request is PlaybackControllerRequest
+                    ? ResponseBuilder.Empty()
+                    : castAnswer;
+            }
+        }
+
         // Stop keeps the docs-mandated silent shape: AudioPlayer.Stop plus a session
         // end, no speech ("responses to AMAZON.StopIntent must use shouldEndSession
         // true", the Stop/Session Routing reference).
         if (isStop)
         {
             Logger.LogDebug("PauseIntent: STOP, ending session with AudioPlayer.Stop");
-            return Task.FromResult(BuildPauseResponse());
+            return BuildPauseResponse();
         }
 
         // JF-564/JF-868: during a VideoApp-family medium pause/cancel cannot PAUSE
@@ -159,7 +187,7 @@ public class PauseIntentHandler : BaseHandler
             SkillResponse stopped = BuildPauseResponse();
             stopped.Response.OutputSpeech = new PlainTextOutputSpeech(
                 ResponseStrings.Get(lineKey, GetLocale(request)));
-            return Task.FromResult(stopped);
+            return stopped;
         }
 
         // Cancel on the audio path: silent AudioPlayer.Stop plus session end (JF-299
@@ -167,7 +195,7 @@ public class PauseIntentHandler : BaseHandler
         if (isCancel)
         {
             Logger.LogDebug("PauseIntent: CANCEL, ending session with AudioPlayer.Stop");
-            return Task.FromResult(BuildPauseResponse());
+            return BuildPauseResponse();
         }
 
         // Pause: AudioPlayer.Stop, session handling per PauseKeepsSession (JF-482
@@ -207,6 +235,6 @@ public class PauseIntentHandler : BaseHandler
             }
         }
 
-        return Task.FromResult(response);
+        return response;
     }
 }

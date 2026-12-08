@@ -11,6 +11,7 @@ using Alexa.NET.Response;
 using Jellyfin.Plugin.AlexaSkill.Alexa;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Cache;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Cast;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Playback;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Pipeline;
 using Jellyfin.Plugin.AlexaSkill.Configuration;
@@ -285,6 +286,19 @@ public sealed class DispatchHarness : IDisposable
             _ when dependencyType == typeof(DeviceQueueManager) => new DeviceQueueManager(
                 _queueDataDir,
                 LoggerFactory.CreateLogger<DeviceQueueManager>()),
+            // JF-1012: the transport-command seam the pause/resume handlers carry as
+            // an optional dependency. An EMPTY target list keeps the cast path inert
+            // by construction (no target Matches any binding, so TryTransportCommand
+            // answers null and the handler falls through): handler tests that need a
+            // live cast path override the dependency explicitly.
+            _ when dependencyType == typeof(CastDispatcher) => new CastDispatcher(
+                Array.Empty<ICastTarget>(),
+                CreateInterfaceMock(typeof(MediaBrowser.Controller.Library.ILibraryManager)) as MediaBrowser.Controller.Library.ILibraryManager
+                    ?? throw new NotSupportedException("ILibraryManager mock"),
+                (DeviceQueueManager)ResolveDependency(typeof(DeviceQueueManager)),
+                CreateInterfaceMock(typeof(MediaBrowser.Controller.Library.IUserManager)) as MediaBrowser.Controller.Library.IUserManager
+                    ?? throw new NotSupportedException("IUserManager mock"),
+                LoggerFactory.CreateLogger<CastDispatcher>()),
             // A handler depending on another HANDLER (JF-624 item 3: AplUserEventHandler
             // delegates disambiguation taps to YesIntentHandler/FindSongIntentHandler)
             // resolves through the same construction path; the shared-dependencies

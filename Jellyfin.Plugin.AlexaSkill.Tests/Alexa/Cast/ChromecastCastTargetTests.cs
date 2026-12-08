@@ -248,6 +248,45 @@ public sealed class ChromecastCastTargetTests
         }
     }
 
+    [Theory]
+    [InlineData("STOP")]
+    [InlineData("PAUSE")]
+    [InlineData("PLAY")]
+    public async Task TryTransportCommand_ExecutesOnTheLiveSession(string commandType)
+    {
+        var channel = AckChannel(mediaFrames: 2);
+        var target = TargetWith(channel);
+        var command = commandType switch
+        {
+            "STOP" => CastTransportCommand.Stop,
+            "PAUSE" => CastTransportCommand.Pause,
+            _ => CastTransportCommand.Resume,
+        };
+
+        bool executed = await target.TryTransportCommandAsync("192.168.21.149", command, CancellationToken.None);
+
+        Assert.True(executed);
+        var commandFrame = channel.Sent.Single(s => s.Payload.Contains($"\"{commandType}\""));
+        Assert.Equal(ChromecastCastTarget.MediaNamespace, commandFrame.Namespace);
+        Assert.Contains("\"mediaSessionId\":1", commandFrame.Payload);
+    }
+
+    [Fact]
+    public async Task TryTransportCommand_NoApp_ReturnsFalse()
+    {
+        // The idle screen (applications-less RECEIVER_STATUS): the command must
+        // decline, so the caller falls through to the ordinary Echo answer.
+        var channel = new FakeChannel().Script((ChromecastCastTarget.ReceiverNamespace, "{\"type\":\"RECEIVER_STATUS\",\"status\":{}}"));
+        var target = TargetWith(channel);
+
+        Assert.False(await target.TryTransportCommandAsync("192.168.21.149", CastTransportCommand.Stop, CancellationToken.None));
+        Assert.DoesNotContain(channel.Sent, s => s.Payload.Contains("\"STOP\""));
+    }
+
+    [Fact]
+    public async Task TryTransportCommand_EmptyHost_ReturnsFalse()
+        => Assert.False(await TargetWith(new FakeChannel()).TryTransportCommandAsync(" ", CastTransportCommand.Stop, CancellationToken.None));
+
     [Fact]
     public async Task TryLaunch_NoFetchMore_NeverSendsAQueueUpdate()
     {

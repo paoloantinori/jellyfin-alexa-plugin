@@ -64,6 +64,7 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 /// </summary>
 public class ResumeIntentHandler : BaseHandler
 {
+    private readonly Cast.CastDispatcher? _castDispatcher;
     private readonly ILibraryManager _libraryManager;
     private readonly IUserManager _userManager;
     private readonly IUserDataManager _userDataManager;
@@ -86,12 +87,14 @@ public class ResumeIntentHandler : BaseHandler
         ILibraryManager libraryManager,
         IUserManager userManager,
         IUserDataManager userDataManager,
-        DeviceQueueManager? queueManager = null) : base(sessionManager, config, loggerFactory)
+        DeviceQueueManager? queueManager = null,
+        Cast.CastDispatcher? castDispatcher = null) : base(sessionManager, config, loggerFactory)
     {
         _libraryManager = libraryManager;
         _userManager = userManager;
         _userDataManager = userDataManager;
         _queueManager = queueManager;
+        _castDispatcher = castDispatcher;
     }
 
     /// <inheritdoc/>
@@ -119,6 +122,32 @@ public class ResumeIntentHandler : BaseHandler
         var intentReq = request as IntentRequest;
         Logger.LogDebug("ResumeIntent: entered, locale={Locale}, playerActivity={Activity}", locale, context.AudioPlayer?.PlayerActivity);
 
+        // JF-1012: on a cast-bound device, resume means the RECEIVER's queue resumes
+        // (the Echo holds none). Null (no binding/flag/refusal) falls through to the
+        // ordinary resume ladder unchanged.
+        string? castDeviceId = context.System?.Device?.DeviceID;
+            // The Echo-owns-playback gate (code-review A1): when the Echo itself is
+            // actively playing (a book chapter, or audio left after a failed cast), the
+            // ordinary paths below own the word; the cast command runs only when the
+            // Echo is idle, the steady state of a cast-bound device whose play was
+            // replaced by the cast confirmation.
+            string? echoActivity = context.AudioPlayer?.PlayerActivity;
+            bool echoOwnsPlayback = string.Equals(echoActivity, "PLAYING", System.StringComparison.Ordinal)
+                || (!string.IsNullOrEmpty(context.AudioPlayer?.Token) && string.Equals(echoActivity, "PAUSED", System.StringComparison.Ordinal));
+        if (_castDispatcher != null && !string.IsNullOrEmpty(castDeviceId) && !echoOwnsPlayback)
+        {
+            SkillResponse? castAnswer = await _castDispatcher.TryTransportCommandAsync(request, castDeviceId, Cast.CastTransportCommand.Resume).ConfigureAwait(false);
+            if (castAnswer != null)
+            {
+                // The hardware Play tap rides this handler (CanHandle claims it): a
+                // PlaybackController response may carry NO speech (JF-983), so the tap
+                // answers the silent flag-off shape, not the spoken line.
+                return request is PlaybackControllerRequest
+                    ? ResponseBuilder.Empty()
+                    : castAnswer;
+            }
+        }
+
         if (string.Equals(context.AudioPlayer?.PlayerActivity, "PLAYING", StringComparison.Ordinal))
         {
             Logger.LogDebug("ResumeIntent: already PLAYING, returning empty");
@@ -139,7 +168,7 @@ public class ResumeIntentHandler : BaseHandler
 
         Logger.LogDebug(
             "ResumeIntent: device={DeviceId}, audioPlayer token={Token} activity={Activity} offset={AudioOffset}ms, session itemId={SessionItem}",
-            context.System.Device.DeviceID,
+            context.System?.Device?.DeviceID,
             context.AudioPlayer?.Token,
             context.AudioPlayer?.PlayerActivity,
             context.AudioPlayer?.OffsetInMilliseconds,
@@ -205,7 +234,7 @@ public class ResumeIntentHandler : BaseHandler
         BaseItem? queueItem = null;
         if (offset == 0 && _queueManager != null)
         {
-            string deviceId = context.System.Device.DeviceID;
+            string deviceId = context.System?.Device?.DeviceID ?? string.Empty;
             (string? winnerId, DeviceQueueManager.DeviceResumeSource winnerSource) = _queueManager.GetDeviceResumePointer(deviceId);
             DeviceQueue? queue = _queueManager.GetQueue(deviceId);
             (string? loserId, DeviceQueueManager.DeviceResumeSource loserSource) = winnerSource == DeviceQueueManager.DeviceResumeSource.QueuePointer

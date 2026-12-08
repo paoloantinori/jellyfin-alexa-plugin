@@ -336,5 +336,7 @@
   "RecentPhotosTitle": "Recente foto's",
   "ShowLyricsLaunching": "Hier is de tekst van {0}.",
   "LyricsNoSynced": "Dit nummer heeft geen tijdgemarkeerde tekst, ik kan hem niet synchroniseren.",
-  "CastLaunchedOnSpeaker": "Spelen op {0}."
+  "CastLaunchedOnSpeaker": "Spelen op {0}.",
+  "CastPausedOnSpeaker": "Gepauzeerd op {0}.",
+  "CastResumedOnSpeaker": "Hervatten op {0}."
 }

@@ -23,6 +23,19 @@ public interface ICastTarget
     bool Matches(CastTargetBinding binding);
 
     /// <summary>
+    /// Sends one transport command (stop/pause/resume, JF-1012) to the target device,
+    /// per-request: no session is kept, the target resolves its own current session
+    /// (the Chromecast GET_STATUS chain; the Sonos AVTransport actions). False means
+    /// the target could not execute it (no app/session, refusal, network, budget):
+    /// the caller falls through to the ordinary Echo behavior unchanged.
+    /// </summary>
+    /// <param name="host">The target's LAN host (from the device's binding).</param>
+    /// <param name="command">The transport command.</param>
+    /// <param name="budget">The command's own budget token.</param>
+    /// <returns>True when the receiver executed the command.</returns>
+    Task<bool> TryTransportCommandAsync(string host, CastTransportCommand command, CancellationToken budget);
+
+    /// <summary>
     /// Attempts the launch on the target device. Every failure (budget expiry, network,
     /// target-side fault) returns <see cref="CastOutcome.Failed"/> or
     /// <see cref="CastOutcome.NotApplicable"/>; the caller keeps the original response in
@@ -33,4 +46,17 @@ public interface ICastTarget
     /// <param name="budget">The dispatcher's cast budget token (independent of the request token, design section 3).</param>
     /// <returns>The launch outcome.</returns>
     Task<CastOutcome> TryLaunchAsync(CastRequest request, CancellationToken budget);
+}
+
+/// <summary>One transport command a cast target can execute per-request (JF-1012).</summary>
+public enum CastTransportCommand
+{
+    /// <summary>Stop the receiver's queue.</summary>
+    Stop,
+
+    /// <summary>Pause the receiver's queue.</summary>
+    Pause,
+
+    /// <summary>Resume the receiver's queue.</summary>
+    Resume,
 }
