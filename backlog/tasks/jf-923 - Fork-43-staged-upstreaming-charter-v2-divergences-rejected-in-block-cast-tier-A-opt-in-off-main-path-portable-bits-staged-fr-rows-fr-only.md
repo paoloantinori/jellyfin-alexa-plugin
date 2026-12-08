@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-02 13:21'
-updated_date: '2026-12-04 18:14'
+updated_date: '2026-12-05 09:31'
 labels: []
 dependencies: []
 references:
@@ -61,4 +61,6 @@ CORRECTION to charter v1: the claim "his fork currently REMOVES CanonicalizeSpli
 2026-12-04: MAINTAINER PLATFORM PREFERENCE for the cast follow-on arms (recorded, verbatim intent): "per il supporto degli altri device, forse mi interessano di piu' chromecast e airplay che altro". This REORDERS the follow-on priorities in the 2026-12-04 research note on JF-923.5: Chromecast becomes the desired second cast target (draft task filed), generic-UPnP same-code platforms (Bose/Onkyo/WiiM) drop to opportunistic, AirPlay carries the architecture caveat (byte streaming + MFi auth: the sender becomes an audio proxy; research rated it L/XL with a single .NET precedent, single-source).
 
 2026-12-04 RECORDED FINDING (live run 20261204-180459, it-IT, production skill): the article-extended artist carrier 'suona la musica di X' is a dead zone on the live model: 'suona la musica di u2' returns NO selection and no slot (static analysis explains it: the form competes with PlaySongIntent's 'Suona {song} di {musician}', and the live trainer resolves the competition into nothing). The bare artist forms route fine ('suona brani di X', 'suona musica di X'). Maintainer decision needed on a separate task: either add explicit article-form artist samples in it-IT (with wrapper twins and the nlu-verify battery) or declare the article form out of scope. Recorded here so it does not get lost; NOT part of any current port.
+
+2026-12-05: maintainer approved everything pending ("okay a tutto"): PUSH executed (c608722f..6f60b455 main -> main, ci.yml run completed SUCCESS, verified via gh run list); SECOND CONTACT POSTED to Tergin87 as issuecomment-7435616713 (unslop-gated; see DRAFT-3's final summary); the no-Sonos-at-home assumption is CONFIRMED by the maintainer. Remaining open under this charter: JF-923.5 (cast tier A, blocked on the peer-review design review), DRAFT-4 (Chromecast spike, after tier A), JF-1005 (consolidation items 1-10), the ER propagation re-probe for 'suona brani di due' (run in flight at the time of this note), and the maintainer decision on the it-IT article-carrier dead zone recorded 2026-12-04.
 <!-- SECTION:NOTES:END -->

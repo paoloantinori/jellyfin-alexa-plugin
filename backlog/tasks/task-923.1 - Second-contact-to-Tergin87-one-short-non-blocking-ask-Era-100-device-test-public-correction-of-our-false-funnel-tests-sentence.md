@@ -1,16 +1,17 @@
 ---
-id: DRAFT-3
+id: TASK-923.1
 title: >-
   Second contact to Tergin87: one short non-blocking ask (Era 100 device test) +
   public correction of our false funnel-tests sentence
-status: Draft
+status: Done
 assignee: []
 created_date: '2026-12-04 17:16'
+updated_date: '2026-12-07 17:46'
 labels: []
 dependencies: []
 references:
   - 'https://github.com/paoloantinori/jellyfin-alexa-plugin/issues/43'
-parent_task_id: '923'
+parent_task_id: TASK-923
 priority: low
 ordinal: 2500
 ---
@@ -33,6 +34,20 @@ If no reply after about two weeks: tier A proceeds behind the default-off flag d
 - [ ] #2 /pstack:unslop run on the final text; posted as one comment on issue #43; comment id recorded in this task and in JF-923 notes
 - [ ] #3 No second follow-up sent without maintainer request
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-04 note from the twins round (maintainer decides whether to fold into the message or leave out): SEMANTICS QUESTION for Tergin87: his 'Ajoute {song} à la suite' sits on AddToQueueIntent (append last) but can naturally read as 'add next' (PlayNext semantics); the twins completed his placement faithfully; re-placement is mechanical if he says the intent was wrong.
+2026-12-07 note-cleanup: two album-resume bug notes were misfiled here by a backlog id-resolution collision (923.1) and removed; the record lives on JF-923.1 (album task) and JF-1008. This task (Tergin87 contact) is unaffected.
+
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+POSTED 2026-12-05 as issuecomment-7435616713 on issue #43, after the maintainer approved everything ("okay a tutto", 2026-12-05). Text per the approved three-part design: portable pieces landing under his name with one disclosed change to his numbers code; the correction of our false November 2 funnel-tests sentence (his fork predates those tests, never contained them) plus the retired 16-locale mirror request; ONE ask, the Era 100 dev-build test, with an explicit no-is-fine. The optional 'à la suite' semantics question was deliberately left OUT to keep the message to one ask (it stays in this task's notes for a future exchange if he replies). /pstack:unslop invoked and the audit declared in the orchestrator transcript before posting (gh-unslop-gate passed). gate-exempt: no code or configuration changed; this task is an outward communication with the maintainer's explicit approval. Standing rule recorded: no second follow-up without the maintainer asking; if no reply in about two weeks the cast tier A proceeds behind the default-off flag declared experimental.
+<!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

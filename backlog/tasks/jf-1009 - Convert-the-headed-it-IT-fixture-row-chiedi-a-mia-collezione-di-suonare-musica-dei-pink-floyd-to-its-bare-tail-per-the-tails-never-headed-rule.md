@@ -1,0 +1,39 @@
+---
+id: JF-1009
+title: >-
+  Convert the headed it-IT fixture row (chiedi a mia collezione di suonare
+  musica dei pink floyd) to its bare tail per the tails-never-headed rule
+status: To Do
+assignee: []
+created_date: '2026-12-07 22:17'
+labels: []
+dependencies: []
+references:
+  - tests/integration/fixtures/it-IT.yaml
+priority: low
+ordinal: 3000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+PRE-EXISTING finding surfaced by the JF-1007 code-review round (2026-12-07, outside that task's diff, deliberately not drive-by fixed): the it-IT NLU fixture file contains a HEADED one-shot row that violates the tails-never-headed rule. Location: tests/integration/fixtures/it-IT.yaml around line 1528, the row 'chiedi a mia collezione di suonare musica dei pink floyd'.
+
+THE RULE (project CLAUDE.md, profile-nlu divergence gotcha, refined 2026-11-26): invocation-HEADED one-shot phrases are OUTSIDE profile-nlu's domain in BOTH directions (whether the trainer generalizes over the head tokens is decided row by row). NLU fixtures pin BARE TAILS, never headed forms; a headed row measures trainer generalization over junk prefix tokens and flips without any model change.
+
+THE FIX: convert the row to its bare tail ('suonare musica dei pink floyd' or 'di suonare musica dei pink floyd' depending on which wrapper form the original pin intended; the bare-infinitive and Di-infinitive tails are both legitimate pin shapes per JF-844/JF-912). If the headed form was pinning a unique behavioral question that the bare tail cannot express (check the row's comment and git blame for why it exists), document that reason in the row comment instead, or move the headed verification to the e2e suite (simulate-skill, which CAN verify headed one-shots per the nlu-debug-protocol Gate 3 rules).
+<!-- SECTION:DESCRIPTION:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 dotnet build passes with 0 errors
+- [ ] #2 dotnet test passes
+- [ ] #3 No new compiler warnings introduced
+- [ ] #4 Session attributes use proper DTOs not raw ValueTuples for serialization
+- [ ] #5 HttpClient instances are not shared across calls that modify BaseAddress
+- [ ] #6 NLU test fixtures updated if interaction model changed
+- [ ] #7 E2E test added for new intent or handler logic
+- [ ] #8 Locale response strings added to all 17 locales
+- [ ] #9 /simplify passed (no blocking cleanups remaining)
+- [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
+<!-- DOD:END -->

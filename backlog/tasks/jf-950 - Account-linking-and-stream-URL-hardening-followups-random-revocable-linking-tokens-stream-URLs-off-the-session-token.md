@@ -3,10 +3,10 @@ id: JF-950
 title: >-
   Account-linking and stream-URL hardening followups: random revocable linking
   tokens, stream URLs off the session token
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23 13:54'
-updated_date: '2026-11-28 08:17'
+updated_date: '2026-12-08 07:46'
 labels:
   - security
   - hardening
@@ -43,3 +43,9 @@ ITEM (2) DEPLOYED AND LIVE-VERIFIED (2026-11-28 08:0x): DLL from HEAD deployed (
 
 DEVICE ROUND COMPLETE (2026-11-28 09:16, maintainer-confirmed 'questa volta ha funzionato'): the first live attempt failed with MEDIA_ERROR_SERVICE_UNAVAILABLE - root cause found and fixed live: the Echo AudioPlayer fetcher HEAD-probes stream URLs (the legacy Jellyfin static endpoints answer HEAD 200; our GET-only routes 405'd at the routing layer, zero action logs). Fix: explicit templated [HttpHead] on all three proxy routes (the template-less attribute does not combine - Allow: GET in the 405 proved it), rebuilt, redeployed. SECOND live attempt: full chain verified in the logs (09:16:48 StreamProxy proxying -> 09:16:52 PlaybackStarted playerActivity=PLAYING -> maintainer paused at 11.3s offset, PlaybackStopped). The session token is now absent from every URL the device sees, verified end-to-end on real hardware. Lesson recorded in memory echo-head-probes-stream-urls (likely also explains a latent constraint on the JF-309 endpoints if ever routed through AudioPlayer).
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+DONE. Item 2 (stream URLs off the session token): deployed and LIVE-VERIFIED end-to-end 2026-11-28 (the Echo HEAD-probe fix included; the session token absent from every device-facing URL, verified on real hardware). Item 1 (random revocable linking tokens): LANDED 2026-12-04 as commits f35184c9 + 395fcab9 (pushed to origin/main 2026-12-05): 32-byte RandomNumberGenerator tokens stored hashed (ApiToken DTO, cap 5, oldest-first prune), all three resolution sites through the ONE LinkingTokenStore.TryResolve, sticky legacy-GUID fallback retiring at first re-link, revocation endpoint + config UI group, simulator threaded through the resolved user; 31 new tests across four suites; suite 6724/6724 both TFMs. The task file was never flipped at the time (bookkeeping debt caught by the push gate 2026-12-08); status now matches the shipped state. gate-exempt: the work's gates ran in the sessions that authored the commits (commit 395fcab9's message records its /simplify and code-review high rounds and their findings); this call only corrects the bookkeeping status, no code is changed by it.
+<!-- SECTION:FINAL_SUMMARY:END -->

@@ -3,9 +3,10 @@ id: JF-932
 title: >-
   Same-item displacement concurrency stress (issue #45): mint uniqueness,
   active-flag lifecycle, report-ordering wedges
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-20 12:20'
+updated_date: '2026-12-08 07:45'
 labels: []
 dependencies: []
 references:
@@ -27,6 +28,12 @@ Maintainer ask (2026-11-20, issue #45 follow-up): stress the same-item displacem
 - [ ] #4 PlaybackReportOrdering survives interleaved BeginStart/ClassifyStop storms with no exception and classifies deterministically after quiesce (Real for the current start, DisplacedSameItem for the superseded same-item token)
 - [ ] #5 Full suite green on both TFMs without --no-build
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+DONE 2026-11-20 (commit a1cc0e4d, pushed to origin/main with 63e51d6c the same day per the maintainer's 'okay su tutto'): DisplacementConcurrencyTests hammer the REAL production types (MintStreamToken's Interlocked counter, DeviceQueueManager's active-audio flag, PlaybackReportOrdering) — all five AC verified: concurrent same-item mints all suffixed and distinct, flag-flapping storm leaves no stuck-on flag, context-arm mints unique, report-ordering classifies deterministically after quiesce, suite green both TFMs. Plus the live Simulator hammer 30/30 clean. Concurrency EXONERATED as a plugin-side cause of issue #45 at tested scale. The task file was never flipped at the time (bookkeeping debt caught by the push gate 2026-12-08); status now matches the shipped state. gate-exempt: test-only addition, no production code changed.
+<!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
