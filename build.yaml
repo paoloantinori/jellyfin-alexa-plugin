@@ -1,7 +1,7 @@
 ---
 name: Alexa Skill
 guid: c5df7de0-8777-4b3c-a70d-5c3dae359c9e
-version: 1.4.0.0
+version: 1.5.0.0
 targetAbi: 10.11.0.0
 framework: net9.0
 overview: Alexa skill plugin for Jellyfin
@@ -20,4 +20,4 @@ artifacts:
   - Amazon.Lambda.Serialization.Json.dll
   - Jellyfin.Plugin.AlexaSkill.dll
   - Refit.dll
-changelog: "FIXED: confirming an ambiguous add-to-queue or play-next request now enqueues or queues next the chosen song instead of replacing what is playing with it; the confirmation question also names the action. NEW: when Alexa cannot find a genre or decade, the skill now suggests real ones from your library. NEW: opt-in capability hint on not-found answers (off by default) that reminds what the skill can do. NEW: every failed lookup is logged with the spoken words, so recurring misses become visible and fixable."
+changelog: "NEW: albums now resume where you left off. Ask for the same album again after stopping and it continues the track from the position where playback stopped, instead of starting over. A per-user setting lets you turn this off. NEW: artist names containing numbers now work by voice in every language, including English number words spoken on non-English devices: U2, M83, Blink-182 and the like are recognized whether you say the digits or the words. NEW: experimental Sonos support, off by default: send music to a Sonos speaker from the config page. This is an early capability and still needs verification on more devices, so leave it off unless you want to help test it. NEW: the config page shows the Echo devices that recently used the skill, to make multi-device setups easier to tell apart. FIXED: in Italian, asking for an artist with the article form (suona la musica di X) now finds your artists instead of staying silent. FIXED: many French phrases now work as one-shot requests, without having to open the skill by name first. SECURITY: skill linking tokens are now random per link and can be revoked by re-linking, instead of being derived from account details. Based on contributions by Charles-Henri Ginter (Tergin87), ported with his credit."
