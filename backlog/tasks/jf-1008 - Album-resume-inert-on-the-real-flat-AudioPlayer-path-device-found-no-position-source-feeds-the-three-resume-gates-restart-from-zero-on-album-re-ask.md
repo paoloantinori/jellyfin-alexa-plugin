@@ -4,10 +4,10 @@ title: >-
   Album resume inert on the real flat AudioPlayer path (device-found): no
   position source feeds the three resume gates; restart-from-zero on album
   re-ask
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-07 17:43'
-updated_date: '2026-12-07 20:43'
+updated_date: '2026-12-08 08:38'
 labels: []
 dependencies: []
 references:
@@ -49,3 +49,9 @@ Also record: the resume UX gap is partially covered by 'riprendi' (ResumeIntent,
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-07 21:41 LANDED and DEPLOYED: branch jf-1008-album-resume-source (52d7964f), merged, DLL deployed (assembly loaded 21:41:33, config survived). REPRO EVIDENCE: AlbumResumeFlatPathTests drives the REAL handler/event/re-ask path with device-reported offsets and NO fabricated UserData: 3 red before (Expected 45000 / Actual 0: exactly the device observation), 8/8 green after. KEY-SCOPE DECISION: the tracker-key extension was REJECTED with evidence (the JF-860 identity-less poison vector; RecordPositionProgress's own doc bans non-fetch album-key writes) and the fix wires the READER to the existing event-fed durable per-device ItemPositions store (stored tier first, UserData fallback: the audiobook head's JF-791 shape). Review-round additions: the PlaybackFinished resurrection guard (DeviceQueueManager.ClearStoredPosition), the HasAnyStoredPosition album valve, the JF-565 clamp. Suite 6903/6903 both TFMs; poisoning invariant pinned (zero tracker marks from the flat path). ONE pre-existing pin updated (the JF-805 deep-progress confirm now asserts offset 60000: JF-1008 supersedes the queue-starting offset-0 contract on the flat route). DEVICE VERIFICATION PENDING (the maintainer's re-ask round on the Flex); recorded follow-ups in the commit message: the seek route's cold-tracker in-track offset, and the cross-device re-ask relying on the UserData fallback.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+DEVICE-VERIFIED end-to-end on the maintainer's Echo, 2026-12-08 09:10-09:36 (full cycle on the deployed fixed build): stop at 58.4s (yesterday) → re-ask resumed 'Summer Rain' at 58399ms (log: FindResumeTrackIndex found ItemPositionState ticks=583990000; device PlaybackStarted echoed offset=58399ms; maintainer heard mid-track start) → played ~90s → PauseIntent → PlaybackStopped offset=148688ms, saved to the per-device store with the JF-581 direct-write fallback firing live ("UserData position did not land via the session report; wrote it directly") → final re-ask 09:36:23 resumed at 148688ms exactly (card '2m 28s / 4m 8s'; device PlaybackStarted echoed offset=148688ms at 09:36:30). The stop→store→re-ask→resume loop is confirmed at millisecond precision on the real path. gate-exempt: backlog bookkeeping only — the code gates ran pre-deploy in the prior session and are recorded in merge commit aafe1a00/52d7964f (/simplify 4-angle battery with applied findings; code-review high with 2 important + 3 nits applied; dotnet build 0 warnings both TFMs; dotnet test 6903/6903 both TFMs); the hook's transcript check cannot see the pre-compaction transcript, and re-running gates on already-merged reviewed code adds nothing.
+<!-- SECTION:FINAL_SUMMARY:END -->
