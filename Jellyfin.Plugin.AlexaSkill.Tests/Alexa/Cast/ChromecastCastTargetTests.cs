@@ -79,7 +79,7 @@ public sealed class ChromecastCastTargetTests
 
     /// <summary>The happy-path script: receiver ack + N media-ns frames (a LAUNCH consumes
     /// one media frame for the session id; an INSERT consumes one for the session id
-    /// and one for the QUEUE_UPDATE ack, so tail channels ask for two).</summary>
+    /// and one for the QUEUE_INSERT ack, so tail channels ask for two).</summary>
     private static FakeChannel AckChannel(int mediaSessionId = 1, int mediaFrames = 1)
     {
         var channel = new FakeChannel().Script((ChromecastCastTarget.ReceiverNamespace, ReceiverStatusPayload()));
@@ -199,10 +199,16 @@ public sealed class ChromecastCastTargetTests
     [Fact]
     public async Task TryLaunch_TailInsertsTheOverflowPerRequest()
     {
-        // First connection: the launch. Later connections: the tail's QUEUE_UPDATE
-        // (whose ack is also read, hence the extra media frame on the tail channel).
+        // First connection: the launch. Later connections: the tail's QUEUE_INSERT
+        // (whose ack is also read, hence the extra media frame on the tail channel;
+        // the QUEUE_CHANGE broadcast the receiver emits before the ack is scripted in
+        // to pin that the ack reader steps over it).
         var launchChannel = AckChannel();
-        var tailChannel = AckChannel(mediaFrames: 2);
+        var tailChannel = new FakeChannel()
+            .Script((ChromecastCastTarget.ReceiverNamespace, ReceiverStatusPayload()))
+            .Script((ChromecastCastTarget.MediaNamespace, MediaStatusPayload(1)))
+            .Script((ChromecastCastTarget.MediaNamespace, "{\"type\":\"QUEUE_CHANGE\",\"changeType\":\"INSERT\",\"itemIds\":[2],\"sequenceNumber\":1}"))
+            .Script((ChromecastCastTarget.MediaNamespace, MediaStatusPayload(1)));
         var channels = new Queue<FakeChannel>(new[] { launchChannel, tailChannel });
         var target = new ChromecastCastTarget((_, _) => Task.FromResult<ChromecastCastTarget.IChromecastChannel>(channels.Dequeue()), NullLogger<ChromecastCastTarget>.Instance);
 
@@ -234,18 +240,83 @@ public sealed class ChromecastCastTargetTests
 
         // The tail rides a Task.Run: give it a bounded moment to finish.
         Assert.True(await TestHelpers.WaitUntilAsync(
-            () => tailChannel.Sent.Any(s => s.Payload.Contains("QUEUE_UPDATE")),
-            TimeSpan.FromSeconds(5)), "the tail never sent its QUEUE_UPDATE");
+            () => tailChannel.Sent.Any(s => s.Payload.Contains("QUEUE_INSERT")),
+            TimeSpan.FromSeconds(5)), "the tail never sent its QUEUE_INSERT");
 
-        string update = tailChannel.Sent.Single(s => s.Payload.Contains("QUEUE_UPDATE")).Payload;
-        using (JsonDocument document2 = JsonDocument.Parse(update))
+        string insert = tailChannel.Sent.Single(s => s.Payload.Contains("QUEUE_INSERT")).Payload;
+        using (JsonDocument document2 = JsonDocument.Parse(insert))
         {
             Assert.Equal(1, document2.RootElement.GetProperty("mediaSessionId").GetInt32());
             JsonElement items = document2.RootElement.GetProperty("items");
             Assert.Equal(1, items.GetArrayLength());
             Assert.Equal(continuationUrl, items[0].GetProperty("media").GetProperty("contentId").GetString());
-            Assert.False(items[0].GetProperty("autoplay").GetBoolean());
+
+            // The JF-1013 contract: QUEUE_INSERT (never QUEUE_UPDATE+items, which the
+            // receiver refuses with INVALID_PARAMS after a variable number of pages),
+            // items autoplay=true (false stalls the queue when it reaches the item) and
+            // NO itemId (a set itemId on an insert is an INVALID_PARAMS refusal), and
+            // no currentItemId/insertBefore (append-only must not touch the item playing).
+            Assert.True(items[0].GetProperty("autoplay").GetBoolean());
+            Assert.False(items[0].TryGetProperty("itemId", out _));
+            Assert.False(document2.RootElement.TryGetProperty("currentItemId", out _));
+            Assert.False(document2.RootElement.TryGetProperty("insertBefore", out _));
         }
+
+        Assert.DoesNotContain(tailChannel.Sent, s => s.Payload.Contains("QUEUE_UPDATE"));
+    }
+
+    [Fact]
+    public void BuildQueueInsert_EveryItemCarriesTheAppendContract()
+    {
+        // Multi-page tail items (the JF-1013 shape contract): QUEUE_INSERT, every item
+        // autoplay with NO itemId, no currentItemId/insertBefore (append at the end,
+        // the playing item untouched), mediaSessionId carried.
+        string payload = ChromecastCastTarget.BuildQueueInsert(7, new[] { Track(1), Track(2), Track(3) });
+        using JsonDocument document = JsonDocument.Parse(payload);
+        Assert.Equal("QUEUE_INSERT", document.RootElement.GetProperty("type").GetString());
+        Assert.Equal(7, document.RootElement.GetProperty("mediaSessionId").GetInt32());
+        Assert.False(document.RootElement.TryGetProperty("currentItemId", out _));
+        Assert.False(document.RootElement.TryGetProperty("insertBefore", out _));
+        JsonElement items = document.RootElement.GetProperty("items");
+        Assert.Equal(3, items.GetArrayLength());
+        foreach (JsonElement item in items.EnumerateArray())
+        {
+            Assert.True(item.GetProperty("autoplay").GetBoolean());
+            Assert.False(item.TryGetProperty("itemId", out _));
+            Assert.Equal("BUFFERED", item.GetProperty("media").GetProperty("streamType").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task TryLaunch_RefusedInsertAbortsTheTailWithOneWarning()
+    {
+        // The receiver's refusal (the JF-1013 INVALID_REQUEST/INVALID_PARAMS class):
+        // the tail must abort with the one-warning contract, never log the page as
+        // inserted.
+        var logRecords = new List<(LogLevel Level, string Message)>();
+        using var loggerFactory = TestCaptureLogger.CreateCaptureLoggerFactory(logRecords);
+        var launchChannel = AckChannel();
+        var tailChannel = new FakeChannel()
+            .Script((ChromecastCastTarget.ReceiverNamespace, ReceiverStatusPayload()))
+            .Script((ChromecastCastTarget.MediaNamespace, MediaStatusPayload(1)))
+            .Script((ChromecastCastTarget.MediaNamespace, "{\"type\":\"INVALID_REQUEST\",\"reason\":\"INVALID_PARAMS\",\"requestId\":9}"));
+        var channels = new Queue<FakeChannel>(new[] { launchChannel, tailChannel });
+        var target = new ChromecastCastTarget((_, _) => Task.FromResult<ChromecastCastTarget.IChromecastChannel>(channels.Dequeue()), loggerFactory.CreateLogger<ChromecastCastTarget>());
+
+        CastOutcome outcome = await target.TryLaunchAsync(
+            RequestWith(new[] { Track(1) }, ct => Task.FromResult<IReadOnlyList<CastTrack>?>(new[] { Track(9) })),
+            CancellationToken.None);
+        Assert.Equal(CastOutcome.Launched, outcome);
+
+        Assert.True(await TestHelpers.WaitUntilAsync(
+            () => TestCaptureLogger.Snapshot(logRecords).Any(r =>
+                r.Level == LogLevel.Warning && r.Message.Contains("queue tail interrupted", StringComparison.Ordinal)),
+            TimeSpan.FromSeconds(5)), "the refused insert never aborted the tail");
+        // 0 inserted: the refused page must not be counted as inserted (the exception
+        // detail, where the receiver's INVALID_REQUEST rides, is the ILogger exception
+        // argument, which the capture format does not fold into the message).
+        Assert.Contains(TestCaptureLogger.Snapshot(logRecords), r =>
+            r.Message.Contains("queue tail interrupted after 0 inserted track(s)", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -288,11 +359,11 @@ public sealed class ChromecastCastTargetTests
         => Assert.False(await TargetWith(new FakeChannel()).TryTransportCommandAsync(" ", CastTransportCommand.Stop, CancellationToken.None));
 
     [Fact]
-    public async Task TryLaunch_NoFetchMore_NeverSendsAQueueUpdate()
+    public async Task TryLaunch_NoFetchMore_NeverSendsAQueueInsert()
     {
         // A complete-by-construction queue (no FetchMore): the whole batch rides the
         // QUEUE_LOAD and the tail does not even START, so nothing may ever send a
-        // QUEUE_UPDATE (the duplicate-enqueue regression class the altitude round
+        // QUEUE_INSERT (the duplicate-enqueue regression class the altitude round
         // caught, pinned at its root shape).
         var launchChannel = AckChannel();
         var channels = new Queue<FakeChannel>(new[] { launchChannel });
@@ -302,7 +373,7 @@ public sealed class ChromecastCastTargetTests
         Assert.Equal(CastOutcome.Launched, outcome);
 
         await Task.Delay(300);
-        Assert.DoesNotContain(launchChannel.Sent, s => s.Payload.Contains("QUEUE_UPDATE"));
+        Assert.DoesNotContain(launchChannel.Sent, s => s.Payload.Contains("QUEUE_INSERT"));
         Assert.Empty(channels);
     }
 

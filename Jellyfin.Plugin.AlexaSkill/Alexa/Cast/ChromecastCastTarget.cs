@@ -43,7 +43,17 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Cast;
 ///    spike's survey section 2).
 /// 4. socket CLOSED. The background tail appends the remaining pages the same
 ///    per-request way every later command works: reconnect, GET_STATUS chain,
-///    QUEUE_UPDATE insert, close (no long-lived session by design).
+///    QUEUE_INSERT append, close (no long-lived session by design). The append
+///    rides QUEUE_INSERT, the queueing protocol's ONLY insert message (Google's
+///    QueueInsertRequestData: items must carry NO itemId, no insertBefore =
+///    append at the end); QUEUE_UPDATE+items is an update-existing-items message
+///    by itemId, which the receiver tolerates for a variable number of pages and
+///    then refuses with INVALID_REQUEST/INVALID_PARAMS (live defect JF-1013: 10
+///    then 20 tail tracks accepted before the refusal, live-probed 2026-12-08:
+///    page 1 accepted, page 2 refused, the SAME items accepted immediately as
+///    QUEUE_INSERT). The mediaSessionId is STABLE across the per-request
+///    connections (probed: one session id start to end), so no re-read dance is
+///    needed beyond the existing GET_STATUS chain.
 /// On any failure before the QUEUE_LOAD ack the outcome is
 /// <see cref="CastOutcome.Failed"/> and the caller returns the original AudioPlayer
 /// response unchanged. Logging names host and item ids ONLY, never URLs and never
@@ -336,8 +346,10 @@ public sealed class ChromecastCastTarget : ICastTarget
     /// <summary>
     /// One per-request insert (the shape every post-launch command takes): reconnect,
     /// GET_STATUS for the running app's transportId, virtual CONNECT, GET_STATUS for the
-    /// media session, QUEUE_UPDATE with the items appended at the end, and the insert's
-    /// answer READ: a refused insert must fail the tail (code-review A3), never log as
+    /// media session, QUEUE_INSERT appending the items at the end (the queueing
+    /// protocol's insert message; no itemId on the items, no insertBefore = append,
+    /// no currentItemId = the playing item is untouched), and the insert's answer
+    /// READ: a refused insert must fail the tail (code-review A3), never log as
     /// success.
     /// </summary>
     private async Task InsertQueueItemsAsync(IChromecastChannel channel, IReadOnlyList<CastTrack> tracks, CancellationToken cancellationToken)
@@ -353,7 +365,7 @@ public sealed class ChromecastCastTarget : ICastTarget
         await channel.SendAsync(ConnectNamespace, transportId, ConnectPayloadJson).ConfigureAwait(false);
         await channel.SendAsync(MediaNamespace, transportId, Json(new Dictionary<string, object> { ["type"] = "GET_STATUS", ["requestId"] = NextRequestId() })).ConfigureAwait(false);
         int mediaSessionId = await ReadMediaSessionIdAsync(channel, cancellationToken).ConfigureAwait(false);
-        await channel.SendAsync(MediaNamespace, transportId, BuildQueueUpdate(mediaSessionId, tracks)).ConfigureAwait(false);
+        await channel.SendAsync(MediaNamespace, transportId, BuildQueueInsert(mediaSessionId, tracks)).ConfigureAwait(false);
         await ReadInsertAckAsync(channel, cancellationToken).ConfigureAwait(false);
     }
 
@@ -451,12 +463,17 @@ public sealed class ChromecastCastTarget : ICastTarget
 
     /// <summary>
     /// The ONE media-item projection both queue payloads share (a metadata field lands
-    /// once, not twice): a track as the receiver's TRACK_METADATA item shape.
+    /// once, not twice): a track as the receiver's TRACK_METADATA item shape. autoplay
+    /// is true for BOTH payloads: it means "play when the item becomes current" (the
+    /// QueueItem contract), so it starts the QUEUE_LOAD batch AND lets the queue advance
+    /// into tail items; false on inserted items would stall playback at the first tail
+    /// track, and no itemId is ever set (the receiver assigns it; a set itemId on an
+    /// insert is an INVALID_PARAMS refusal, the JF-1013 probe's exact reply).
     /// </summary>
-    private static Dictionary<string, object> BuildQueueItem(CastTrack track, bool autoplay)
+    private static Dictionary<string, object> BuildQueueItem(CastTrack track)
         => new()
         {
-            ["autoplay"] = autoplay,
+            ["autoplay"] = true,
             ["media"] = new Dictionary<string, object>
             {
                 ["contentId"] = track.Url,
@@ -472,10 +489,10 @@ public sealed class ChromecastCastTarget : ICastTarget
         };
 
     /// <summary>
-    /// Reads the QUEUE_UPDATE's answer on the media namespace: a MEDIA_STATUS is the
-    /// ack, an INVALID_REQUEST means the receiver refused the insert (typically the
-    /// media session ended between the GET_STATUS and the update), which must fail the
-    /// tail instead of being logged as an insert (code-review A3).
+    /// Reads the QUEUE_INSERT's answer on the media namespace: a MEDIA_STATUS is the
+    /// ack (the receiver also broadcasts a QUEUE_CHANGE frame first, which this loop
+    /// steps over), an INVALID_REQUEST means the receiver refused the insert, which
+    /// must fail the tail instead of being logged as an insert (code-review A3).
     /// </summary>
     private async Task ReadInsertAckAsync(IChromecastChannel channel, CancellationToken budget)
     {
@@ -505,19 +522,28 @@ public sealed class ChromecastCastTarget : ICastTarget
         {
             ["type"] = "QUEUE_LOAD",
             ["requestId"] = NextRequestId(),
-            ["items"] = tracks.Select(t => BuildQueueItem(t, autoplay: true)),
+            ["items"] = tracks.Select(BuildQueueItem),
             ["repeatMode"] = "REPEAT_OFF",
             ["startIndex"] = 0,
         });
 
-    /// <summary>Builds the QUEUE_UPDATE payload that appends items at the end of the live queue.</summary>
-    internal static string BuildQueueUpdate(int mediaSessionId, IReadOnlyList<CastTrack> tracks)
+    /// <summary>
+    /// Builds the QUEUE_INSERT payload that appends items at the end of the live queue:
+    /// the queueing protocol's insert message (QueueInsertRequestData; items carry NO
+    /// itemId, the absent insertBefore appends at the end, the absent currentItemId
+    /// leaves the playing item untouched). QUEUE_UPDATE+items must NOT be used here: it
+    /// is the update-existing-items message, which the receiver refuses with
+    /// INVALID_REQUEST/INVALID_PARAMS after a variable number of tolerated pages (the
+    /// JF-1013 live defect; same-session QUEUE_INSERT accepted where it refused,
+    /// live-probed 2026-12-08).
+    /// </summary>
+    internal static string BuildQueueInsert(int mediaSessionId, IReadOnlyList<CastTrack> tracks)
         => Json(new Dictionary<string, object>
         {
-            ["type"] = "QUEUE_UPDATE",
+            ["type"] = "QUEUE_INSERT",
             ["requestId"] = NextRequestId(),
             ["mediaSessionId"] = mediaSessionId,
-            ["items"] = tracks.Select(t => BuildQueueItem(t, autoplay: false)),
+            ["items"] = tracks.Select(BuildQueueItem),
         });
 
     private static int _requestSeed;
