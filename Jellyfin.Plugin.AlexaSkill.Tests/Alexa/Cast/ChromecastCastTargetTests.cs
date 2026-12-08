@@ -77,9 +77,11 @@ public sealed class ChromecastCastTargetTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    /// <summary>The happy-path script: receiver ack + N media-ns frames (a LAUNCH consumes
-    /// one media frame for the session id; an INSERT consumes one for the session id
-    /// and one for the QUEUE_INSERT ack, so tail channels ask for two).</summary>
+    /// <summary>The happy-path script: receiver ack + N media-ns frames. A LAUNCH
+    /// consumes one media frame (the session id); an INSERT consumes three (session
+    /// id, the QUEUE_CHANGE broadcast the receiver emits first, the ack): the dedicated
+    /// tail tests script those three by hand, so no current AckChannel user exercises
+    /// an insert.</summary>
     private static FakeChannel AckChannel(int mediaSessionId = 1, int mediaFrames = 1)
     {
         var channel = new FakeChannel().Script((ChromecastCastTarget.ReceiverNamespace, ReceiverStatusPayload()));
@@ -314,9 +316,39 @@ public sealed class ChromecastCastTargetTests
             TimeSpan.FromSeconds(5)), "the refused insert never aborted the tail");
         // 0 inserted: the refused page must not be counted as inserted (the exception
         // detail, where the receiver's INVALID_REQUEST rides, is the ILogger exception
-        // argument, which the capture format does not fold into the message).
-        Assert.Contains(TestCaptureLogger.Snapshot(logRecords), r =>
-            r.Message.Contains("queue tail interrupted after 0 inserted track(s)", StringComparison.Ordinal));
+        // argument, which the capture format does not fold into the message), and the
+        // ONE-warning contract is pinned by Single (code-review N4: a future inner
+        // catch logging per page must fail here, not pass silently).
+        var snapshot = TestCaptureLogger.Snapshot(logRecords);
+        var tailWarnings = snapshot.Where(r => r.Level == LogLevel.Warning && r.Message.Contains("queue tail interrupted", StringComparison.Ordinal)).ToList();
+        Assert.Single(tailWarnings);
+        Assert.Contains(tailWarnings, r => r.Message.Contains("queue tail interrupted after 0 inserted track(s)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task TryLaunch_GoneSessionAbortsTheTailWithoutSpinning()
+    {
+        // The insert path's failOnEmptyStatus (code-review N1): a gone media session
+        // answers MEDIA_STATUS status:[] and must abort the tail immediately, never
+        // spin on read slices until the 30s tail timeout while holding the host mutex.
+        var logRecords = new List<(LogLevel Level, string Message)>();
+        using var loggerFactory = TestCaptureLogger.CreateCaptureLoggerFactory(logRecords);
+        var launchChannel = AckChannel();
+        var tailChannel = new FakeChannel()
+            .Script((ChromecastCastTarget.ReceiverNamespace, ReceiverStatusPayload()))
+            .Script((ChromecastCastTarget.MediaNamespace, "{\"type\":\"MEDIA_STATUS\",\"status\":[]}"));
+        var channels = new Queue<FakeChannel>(new[] { launchChannel, tailChannel });
+        var target = new ChromecastCastTarget((_, _) => Task.FromResult<ChromecastCastTarget.IChromecastChannel>(channels.Dequeue()), loggerFactory.CreateLogger<ChromecastCastTarget>());
+
+        CastOutcome outcome = await target.TryLaunchAsync(
+            RequestWith(new[] { Track(1) }, ct => Task.FromResult<IReadOnlyList<CastTrack>?>(new[] { Track(9) })),
+            CancellationToken.None);
+        Assert.Equal(CastOutcome.Launched, outcome);
+
+        Assert.True(await TestHelpers.WaitUntilAsync(
+            () => TestCaptureLogger.Snapshot(logRecords).Any(r =>
+                r.Level == LogLevel.Warning && r.Message.Contains("queue tail interrupted after 0 inserted", StringComparison.Ordinal)),
+            TimeSpan.FromSeconds(5)), "the gone session never aborted the tail");
     }
 
     [Theory]

@@ -306,8 +306,11 @@ public sealed class ChromecastCastTarget : ICastTarget
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or SocketException or InvalidOperationException or TimeoutException or System.Security.Authentication.AuthenticationException)
         {
-            // One warning, no retry loop (design section 9, same contract as the Sonos arm).
-            _logger.LogWarning(ex, "Chromecast cast: queue tail interrupted after {Added} inserted track(s) on {Host}", added, host);
+            // One warning, no retry loop (design section 9, same contract as the Sonos
+            // arm). The count is the ACKED pages only: a page whose insert the receiver
+            // applied but whose ack was lost is not counted, so the queue may hold more
+            // than this number (code-review N6).
+            _logger.LogWarning(ex, "Chromecast cast: queue tail interrupted after {Added} inserted track(s) on {Host} (the failed page may also have been applied)", added, host);
         }
         catch (Exception ex)
         {
@@ -364,7 +367,11 @@ public sealed class ChromecastCastTarget : ICastTarget
         string transportId = await ReadTransportIdAsync(channel, cancellationToken, failOnAppAbsent: true).ConfigureAwait(false);
         await channel.SendAsync(ConnectNamespace, transportId, ConnectPayloadJson).ConfigureAwait(false);
         await channel.SendAsync(MediaNamespace, transportId, Json(new Dictionary<string, object> { ["type"] = "GET_STATUS", ["requestId"] = NextRequestId() })).ConfigureAwait(false);
-        int mediaSessionId = await ReadMediaSessionIdAsync(channel, cancellationToken).ConfigureAwait(false);
+        // failOnEmptyStatus: a gone session answers MEDIA_STATUS status:[] and must
+        // abort the tail here (the JF-1013 worker's observation), not spin on 1s read
+        // slices until the 30s tail timeout while holding the host mutex (the same
+        // A4 class the transport path already fixes).
+        int mediaSessionId = await ReadMediaSessionIdAsync(channel, cancellationToken, failOnEmptyStatus: true).ConfigureAwait(false);
         await channel.SendAsync(MediaNamespace, transportId, BuildQueueInsert(mediaSessionId, tracks)).ConfigureAwait(false);
         await ReadInsertAckAsync(channel, cancellationToken).ConfigureAwait(false);
     }
@@ -432,6 +439,14 @@ public sealed class ChromecastCastTarget : ICastTarget
             if (message.PayloadJson.Contains("\"LOAD_FAILED\"", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException("the receiver refused the queue load (LOAD_FAILED)");
+            }
+
+            // An INVALID_REQUEST answer to the GET_STATUS is the same gone-session class
+            // as the empty status (code-review P1): on the failOnEmptyStatus paths it
+            // must abort now, never spin on read slices until the caller's timeout.
+            if (failOnEmptyStatus && message.PayloadJson.Contains("\"INVALID_REQUEST\"", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("the receiver refused the media status request");
             }
 
             if (message.PayloadJson.Contains("\"MEDIA_STATUS\"", StringComparison.Ordinal))
