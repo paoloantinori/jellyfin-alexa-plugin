@@ -998,6 +998,10 @@
                 sonos.value = "sonos";
                 sonos.textContent = "Sonos";
                 kind.appendChild(sonos);
+                var cc = document.createElement("option");
+                cc.value = "chromecast";
+                cc.textContent = "Chromecast";
+                kind.appendChild(cc);
                 kind.value = binding && binding.TargetKind ? binding.TargetKind : "sonos";
                 var del = document.createElement("button");
                 del.setAttribute("is", "emby-button");

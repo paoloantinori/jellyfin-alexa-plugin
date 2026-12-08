@@ -376,7 +376,7 @@ public class CastDispatcherTests
             Jellyfin.Plugin.AlexaSkill.Alexa.QueueContinuationStore.Set(UserId, deviceId, continuation);
 
             var dispatcher = new CastDispatcher(
-                _target,
+                new[] { _target },
                 library.Object,
                 queueManager,
                 new Mock<IUserManager>().Object,
@@ -433,7 +433,7 @@ public class CastDispatcherTests
     // --- Harness ---
 
     private static CastDispatcher BuildDispatcher(ICastTarget target, ILibraryManager library)
-        => new(target, library, TestHelpers.CreateDeviceQueueManager("cast-dispatcher"), new Mock<IUserManager>().Object, Microsoft.Extensions.Logging.LoggerFactory.Create(b => { }).CreateLogger<CastDispatcher>());
+        => new(new[] { target }, library, TestHelpers.CreateDeviceQueueManager("cast-dispatcher"), new Mock<IUserManager>().Object, Microsoft.Extensions.Logging.LoggerFactory.Create(b => { }).CreateLogger<CastDispatcher>());
 
 
     private static ILibraryManager MusicLibrary()

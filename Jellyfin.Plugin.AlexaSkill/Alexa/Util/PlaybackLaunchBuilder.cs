@@ -2426,20 +2426,33 @@ public sealed class PlaybackLaunchBuilder
     /// <param name="itemId">Id of the item to stream.</param>
     /// <param name="pluginUserId">The plugin user id the fetch selects (<c>&amp;u=</c>).</param>
     /// <returns>The proxy stream URL.</returns>
-    private static string BuildProxyStreamUrl(PluginConfiguration config, string kind, string itemId, Guid pluginUserId)
-        => new Uri(new Uri(config.ServerAddress), $"{Controller.AlexaSkillController.ApiBaseUri}stream/{kind}/{itemId}?token={StreamTokenHelper.Mint(itemId, config.StreamTokenSecret)}&u={pluginUserId}").ToString();
+    private static string BuildProxyStreamUrl(PluginConfiguration config, string kind, string itemId, Guid pluginUserId, TimeSpan? tokenTtl = null)
+        => new Uri(new Uri(config.ServerAddress), $"{Controller.AlexaSkillController.ApiBaseUri}stream/{kind}/{itemId}?token={StreamTokenHelper.Mint(itemId, config.StreamTokenSecret, tokenTtl)}&u={pluginUserId}").ToString();
 
     /// <summary>
-    /// Get the CAST stream URL for an item (JF-923.5 tier A): the signed-token proxy URL
-    /// shape, minted by the SAME one-mint builder the Echo URLs use (the route/token-shape
-    /// convention lives here), so a Sonos queue carries exactly the credential class the
-    /// Echo path already exposes on the wire: item-scoped 10h HMAC <c>?token=</c> plus the
-    /// plugin user id <c>&amp;u=</c> fetch selector, and NEVER an api_key or a Jellyfin
-    /// token (design section 6). Null when the proxy is disabled or the token secret is
-    /// empty: the cast path treats that as a precondition miss (the legacy api_key fallback
-    /// shape is FORBIDDEN here, it would put a long-lived Jellyfin credential into the
-    /// speaker's queue). Static and config-only: the URL is a pure function of the config,
-    /// so the dispatcher mints without instantiating the launch builder.
+    /// The cast token TTL: SHORTER than the Echo path's 10h BY DESIGN (JF-1011, the
+    /// spike's fact d): both cast arms hand the stream URL to a device queue the sender
+    /// no longer controls, and the Chromecast receiver BROADCASTS media.contentId
+    /// (the full URL, token included) in MEDIA_STATUS to every sender on the LAN,
+    /// live-confirmed on 2026-12-08. Two hours bounds the exposure of any one token
+    /// while covering a long listening session; a queue still playing past the TTL
+    /// loses its not-yet-fetched tail tracks (each item's URL is fetched when the
+    /// receiver reaches it), the documented cost of the bound.
+    /// </summary>
+    internal static readonly TimeSpan CastTokenTtl = TimeSpan.FromHours(2);
+
+    /// <summary>
+    /// Get the CAST stream URL for an item (JF-923.5 tier A, TTL tightened JF-1011): the
+    /// signed-token proxy URL shape, minted by the SAME one-mint builder the Echo URLs
+    /// use (the route/token-shape convention lives here), with the cast-specific
+    /// short TTL (see <see cref="CastTokenTtl"/>): item-scoped HMAC <c>?token=</c> plus
+    /// the plugin user id <c>&amp;u=</c> fetch selector, and NEVER an api_key or a
+    /// Jellyfin token (design section 6). Null when the proxy is disabled or the token
+    /// secret is empty: the cast path treats that as a precondition miss (the legacy
+    /// api_key fallback shape is FORBIDDEN here, it would put a long-lived Jellyfin
+    /// credential into the speaker's queue). Static and config-only: the URL is a pure
+    /// function of the config, so the dispatcher mints without instantiating the launch
+    /// builder.
     /// </summary>
     /// <param name="config">The live plugin configuration.</param>
     /// <param name="itemId">Id of the item to stream.</param>
@@ -2452,7 +2465,7 @@ public sealed class PlaybackLaunchBuilder
             return null;
         }
 
-        return BuildProxyStreamUrl(config, "audio", itemId, pluginUserId);
+        return BuildProxyStreamUrl(config, "audio", itemId, pluginUserId, CastTokenTtl);
     }
 
     /// <summary>

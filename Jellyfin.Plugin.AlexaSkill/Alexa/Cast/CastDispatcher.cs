@@ -46,7 +46,7 @@ public sealed class CastDispatcher
     /// </summary>
     internal const int LaunchBatchCap = 50;
 
-    private readonly ICastTarget _castTarget;
+    private readonly IReadOnlyList<ICastTarget> _castTargets;
     private readonly ILibraryManager _libraryManager;
     private readonly DeviceQueueManager _deviceQueueManager;
     private readonly IUserManager _userManager;
@@ -55,19 +55,19 @@ public sealed class CastDispatcher
     /// <summary>
     /// Initializes a new instance of the <see cref="CastDispatcher"/> class.
     /// </summary>
-    /// <param name="castTarget">The cast target (the Sonos arm is the only tier A implementation).</param>
+    /// <param name="castTargets">The registered cast targets (the Sonos arm, JF-923.5; the Chromecast arm, JF-1011); the one whose <see cref="ICastTarget.Matches"/> owns the binding's kind runs the launch.</param>
     /// <param name="libraryManager">The Jellyfin library manager (queue item resolution, music gate).</param>
     /// <param name="deviceQueueManager">The per-device queue owner (the play order source).</param>
     /// <param name="userManager">The Jellyfin user manager (continuation fetch user).</param>
     /// <param name="logger">The logger.</param>
     public CastDispatcher(
-        ICastTarget castTarget,
+        IEnumerable<ICastTarget> castTargets,
         ILibraryManager libraryManager,
         DeviceQueueManager deviceQueueManager,
         IUserManager userManager,
         ILogger<CastDispatcher> logger)
     {
-        _castTarget = castTarget;
+        _castTargets = castTargets.ToList();
         _libraryManager = libraryManager;
         _deviceQueueManager = deviceQueueManager;
         _userManager = userManager;
@@ -140,10 +140,11 @@ public sealed class CastDispatcher
         }
 
         CastTargetBinding? binding = config.GetCastTargetBinding(deviceId);
-        if (binding == null || !_castTarget.Matches(binding))
+        ICastTarget? castTarget = binding == null ? null : _castTargets.FirstOrDefault(t => t.Matches(binding));
+        if (binding == null || castTarget == null)
         {
             // Every other Echo in a cast household sits here permanently: Debug.
-            _logger.LogDebug("Cast: device {DeviceId} has no cast binding, the AudioPlayer response goes out unchanged", deviceId);
+            _logger.LogDebug("Cast: device {DeviceId} has no cast binding (or no target owns its kind), the AudioPlayer response goes out unchanged", deviceId);
             return skillResponse;
         }
 
@@ -215,7 +216,7 @@ public sealed class CastDispatcher
         // The cast's OWN budget, linked to nothing: the request-level cancel never
         // shortens the cast and the cast never eats request budget (design section 3).
         using var budgetCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(CastBudgetMs));
-        CastOutcome outcome = await _castTarget.TryLaunchAsync(castRequest, budgetCts.Token).ConfigureAwait(false);
+        CastOutcome outcome = await castTarget.TryLaunchAsync(castRequest, budgetCts.Token).ConfigureAwait(false);
 
         switch (outcome)
         {

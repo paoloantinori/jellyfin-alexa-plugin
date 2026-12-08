@@ -132,12 +132,16 @@ public class Registrator : IPluginServiceRegistrator
         // JF-923.5 tier A cast: the Sonos target is a singleton served by the HTTP client
         // FACTORY per call (no pinned HttpClient, no BaseAddress mutation: every SOAP call
         // builds its absolute Uri) and NO hosted service; the dispatcher sits beside it as
-        // the controller's one post-pipeline seam.
+        // the controller's one post-pipeline seam. JF-1011: the Chromecast target is the
+        // second arm (own TLS sockets, no HttpClient); the dispatcher picks by binding kind.
         serviceCollection.AddHttpClient(SonosCastTarget.HttpClientName);
         serviceCollection.AddSingleton<ICastTarget>(sp =>
             new SonosCastTarget(
                 sp.GetRequiredService<IHttpClientFactory>(),
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger<SonosCastTarget>()));
+        serviceCollection.AddSingleton<ICastTarget>(sp =>
+            new ChromecastCastTarget(
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger<ChromecastCastTarget>()));
         serviceCollection.AddSingleton<CastDispatcher>();
 
         // Intent / event / error handlers — auto-discovered from this assembly
