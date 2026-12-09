@@ -571,6 +571,101 @@ public class ConfigurationController : ControllerBase
         var config = Plugin.Instance!.Configuration;
         bool updated = false;
 
+        // JF-1014 named cast targets: ALL checks run BEFORE any other block mutates the
+        // live config (the review A1 fix: a rejected payload must leave the live state
+        // alone at PAYLOAD scope, not just for these two fields; the older blocks'
+        // own partial-mutation shape is out of scope here and unchanged). CastTargets is an array of {name, host,
+        // targetKind?, label?}; entries without a usable name+host pair are skipped
+        // (the same defensive shape as the bindings block above), but scheme-bearing
+        // hosts and DUPLICATE NAMES are rejected with a 400 (the name is the
+        // reference key the default tiers resolve against, so two rows cannot share
+        // one). DefaultCastTarget names one of the targets: empty means no default
+        // and is always allowed, a non-empty name matching no target is a 400. The
+        // name check runs against the PARSED list when both fields ride the same
+        // PATCH, and both land atomically (the config object is touched only after
+        // every check passed, so a rejected payload leaves the live state alone).
+        Collection<CastTargetDefinition> effectiveCastTargets = config.CastTargets;
+        if (req.TryGetValue("CastTargets", out var castTargetsToken) && castTargetsToken.Type == JTokenType.Array)
+        {
+            var parsedCastTargets = new Collection<CastTargetDefinition>();
+            foreach (JToken entry in castTargetsToken)
+            {
+                if (entry.Type != JTokenType.Object)
+                {
+                    continue;
+                }
+
+                string targetName = (entry.Value<string>("name") ?? entry.Value<string>("Name") ?? string.Empty).Trim();
+                string targetHost = (entry.Value<string>("host") ?? entry.Value<string>("Host") ?? string.Empty).Trim();
+                if (targetName.Length == 0 || targetHost.Length == 0)
+                {
+                    continue;
+                }
+
+                // The ONE scheme definition lives on the target (the save-time rule and
+                // the dial-time rule cannot drift), the same call the bindings use.
+                if (Alexa.Cast.SonosCastTarget.IsSchemeBearingHost(targetHost))
+                {
+                    return new JsonResult(new { error = $"Cast target host '{targetHost}' must be a bare host (IP, name, host:port, or [ipv6]:port), not a URL" }) { StatusCode = 400 };
+                }
+
+                if (PluginConfiguration.FindCastTargetByName(parsedCastTargets, targetName) != null)
+                {
+                    return new JsonResult(new { error = $"Duplicate cast target name '{targetName}'" }) { StatusCode = 400 };
+                }
+
+                // A typo'd kind would save cleanly and then silently never cast (no
+                // registered ICastTarget Matches it), so the known kinds are enforced
+                // here (review N3).
+                string targetKind = (entry.Value<string>("targetKind") ?? entry.Value<string>("TargetKind") ?? string.Empty).Trim();
+                if (targetKind.Length > 0
+                    && !string.Equals(targetKind, Alexa.Cast.SonosCastTarget.TargetKindSonos, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(targetKind, Alexa.Cast.ChromecastCastTarget.TargetKindChromecast, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new JsonResult(new { error = $"Cast target '{targetName}' has unknown kind '{targetKind}' (sonos or chromecast)" }) { StatusCode = 400 };
+                }
+
+                parsedCastTargets.Add(new CastTargetDefinition
+                {
+                    Name = targetName,
+                    Host = targetHost,
+                    Label = (entry.Value<string>("label") ?? entry.Value<string>("Label") ?? string.Empty).Trim(),
+                    TargetKind = targetKind,
+                });
+            }
+
+            effectiveCastTargets = parsedCastTargets;
+        }
+
+        // The stored default is validated against the EFFECTIVE list (the payload's
+        // when CastTargets rides the PATCH, else the stored one) even when
+        // DefaultCastTarget is absent: a CastTargets-only PATCH that removes the
+        // default-named target must 400, not save a stranded default (review N5).
+        if (req.ContainsKey("CastTargets") && config.DefaultCastTarget.Trim().Length > 0
+            && PluginConfiguration.FindCastTargetByName(effectiveCastTargets, config.DefaultCastTarget.Trim()) == null)
+        {
+            return new JsonResult(new { error = $"The stored default cast target '{config.DefaultCastTarget.Trim()}' matches no cast target in the payload" }) { StatusCode = 400 };
+        }
+
+        if (req.TryGetValue("DefaultCastTarget", out var defaultCastTargetToken) && defaultCastTargetToken.Type == JTokenType.String)
+        {
+            string defaultCastTarget = (defaultCastTargetToken.Value<string>() ?? string.Empty).Trim();
+            if (defaultCastTarget.Length > 0 && PluginConfiguration.FindCastTargetByName(effectiveCastTargets, defaultCastTarget) == null)
+            {
+                return new JsonResult(new { error = $"Default cast target '{defaultCastTarget}' matches no configured cast target" }) { StatusCode = 400 };
+            }
+
+            // Deferred with the CastTargets parse above so both fields land atomically.
+            config.DefaultCastTarget = defaultCastTarget;
+            updated = true;
+        }
+
+        if (!ReferenceEquals(effectiveCastTargets, config.CastTargets))
+        {
+            config.CastTargets = effectiveCastTargets;
+            updated = true;
+        }
+
         if (req.TryGetValue("ServerAddress", out var serverToken) && serverToken.Type == JTokenType.String)
         {
             config.ServerAddress = serverToken.Value<string>()!;
@@ -809,8 +904,7 @@ public class ConfigurationController : ControllerBase
         // EXPERIMENTAL until a recorded Sonos device test). CastTargetBindings is an
         // array of {deviceId, host, label?, targetKind?}; entries without a usable
         // deviceId+host pair are skipped (the same defensive shape as the library
-        // bindings block above). No global cast host exists: an unlisted device keeps
-        // the Echo AudioPlayer path unchanged.
+        // bindings block above). JF-1014: named targets + the default tier exist, so an unlisted device casts when a default resolves; with no default it keeps the Echo AudioPlayer path.
         if (req.TryGetValue("CastEnabled", out var castEnabledToken) && castEnabledToken.Type == JTokenType.Boolean)
         {
             config.CastEnabled = castEnabledToken.Value<bool>();
@@ -854,77 +948,6 @@ public class ConfigurationController : ControllerBase
             }
 
             config.CastTargetBindings = parsedCastBindings;
-            updated = true;
-        }
-
-        // JF-1014 named cast targets. CastTargets is an array of {name, host,
-        // targetKind?, label?}; entries without a usable name+host pair are skipped
-        // (the same defensive shape as the bindings block above), but scheme-bearing
-        // hosts and DUPLICATE NAMES are rejected with a 400 (the name is the
-        // reference key the default tiers resolve against, so two rows cannot share
-        // one). DefaultCastTarget names one of the targets: empty means no default
-        // and is always allowed, a non-empty name matching no target is a 400. The
-        // name check runs against the PARSED list when both fields ride the same
-        // PATCH, and both land atomically (the config object is touched only after
-        // every check passed, so a rejected payload leaves the live state alone).
-        Collection<CastTargetDefinition> effectiveCastTargets = config.CastTargets;
-        if (req.TryGetValue("CastTargets", out var castTargetsToken) && castTargetsToken.Type == JTokenType.Array)
-        {
-            var parsedCastTargets = new Collection<CastTargetDefinition>();
-            foreach (JToken entry in castTargetsToken)
-            {
-                if (entry.Type != JTokenType.Object)
-                {
-                    continue;
-                }
-
-                string targetName = (entry.Value<string>("name") ?? entry.Value<string>("Name") ?? string.Empty).Trim();
-                string targetHost = (entry.Value<string>("host") ?? entry.Value<string>("Host") ?? string.Empty).Trim();
-                if (targetName.Length == 0 || targetHost.Length == 0)
-                {
-                    continue;
-                }
-
-                // The ONE scheme definition lives on the target (the save-time rule and
-                // the dial-time rule cannot drift), the same call the bindings use.
-                if (Alexa.Cast.SonosCastTarget.IsSchemeBearingHost(targetHost))
-                {
-                    return new JsonResult(new { error = $"Cast target host '{targetHost}' must be a bare host (IP, name, host:port, or [ipv6]:port), not a URL" }) { StatusCode = 400 };
-                }
-
-                if (PluginConfiguration.FindCastTargetByName(parsedCastTargets, targetName) != null)
-                {
-                    return new JsonResult(new { error = $"Duplicate cast target name '{targetName}'" }) { StatusCode = 400 };
-                }
-
-                parsedCastTargets.Add(new CastTargetDefinition
-                {
-                    Name = targetName,
-                    Host = targetHost,
-                    Label = (entry.Value<string>("label") ?? entry.Value<string>("Label") ?? string.Empty).Trim(),
-                    TargetKind = (entry.Value<string>("targetKind") ?? entry.Value<string>("TargetKind") ?? string.Empty).Trim(),
-                });
-            }
-
-            effectiveCastTargets = parsedCastTargets;
-        }
-
-        if (req.TryGetValue("DefaultCastTarget", out var defaultCastTargetToken) && defaultCastTargetToken.Type == JTokenType.String)
-        {
-            string defaultCastTarget = (defaultCastTargetToken.Value<string>() ?? string.Empty).Trim();
-            if (defaultCastTarget.Length > 0 && PluginConfiguration.FindCastTargetByName(effectiveCastTargets, defaultCastTarget) == null)
-            {
-                return new JsonResult(new { error = $"Default cast target '{defaultCastTarget}' matches no configured cast target" }) { StatusCode = 400 };
-            }
-
-            // Deferred with the CastTargets parse above so both fields land atomically.
-            config.DefaultCastTarget = defaultCastTarget;
-            updated = true;
-        }
-
-        if (!ReferenceEquals(effectiveCastTargets, config.CastTargets))
-        {
-            config.CastTargets = effectiveCastTargets;
             updated = true;
         }
 

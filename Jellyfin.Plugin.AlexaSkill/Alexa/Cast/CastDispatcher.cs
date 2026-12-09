@@ -148,8 +148,9 @@ public sealed class CastDispatcher
         // is resolution tier 2); the plugin-user null gate stays at its original
         // position below so non-castable responses do not log a user miss.
         User? pluginUser = config.GetUserById(userId);
-        CastTargetBinding? binding = ResolveCastTargetOrLog(config, deviceId, pluginUser);
-        ICastTarget? castTarget = binding == null ? null : _castTargets.FirstOrDefault(t => t.Matches(binding));
+        var castResolution = ResolveCastTargetOrLog(config, deviceId, pluginUser);
+        CastTargetBinding? binding = castResolution?.Binding;
+        ICastTarget? castTarget = castResolution?.Target;
         if (binding == null || castTarget == null)
         {
             // Every other Echo in a cast household sits here permanently: Debug.
@@ -279,10 +280,11 @@ public sealed class CastDispatcher
                 return null;
             }
 
-            CastTargetBinding? binding = ResolveCastTargetOrLog(config, deviceId, config.GetUserById(userId));
+            var castResolution = ResolveCastTargetOrLog(config, deviceId, config.GetUserById(userId));
+            CastTargetBinding? binding = castResolution?.Binding;
+            ICastTarget? castTarget = castResolution?.Target;
             // The resolution core already filters blank hosts, so no Host re-check
             // here; binding stays in the guard for the compiler's nullability only.
-            ICastTarget? castTarget = binding == null ? null : _castTargets.FirstOrDefault(t => t.Matches(binding));
             if (binding == null || castTarget == null)
             {
                 return null;
@@ -332,7 +334,7 @@ public sealed class CastDispatcher
     /// <param name="deviceId">The requesting device id (the binding key).</param>
     /// <param name="pluginUser">The request's plugin user (the per-user named-default tier); null skips it.</param>
     /// <returns>The resolved binding, or null when nothing resolves (no cast).</returns>
-    private CastTargetBinding? ResolveCastTargetOrLog(PluginConfiguration config, string deviceId, User? pluginUser)
+    private (CastTargetBinding? Binding, ICastTarget? Target)? ResolveCastTargetOrLog(PluginConfiguration config, string deviceId, User? pluginUser)
     {
         CastTargetResolution resolution = config.ResolveCastTarget(deviceId, pluginUser);
         if (resolution.UnresolvedName is { } badName)
@@ -340,7 +342,12 @@ public sealed class CastDispatcher
             _logger.LogInformation("Cast: default target name '{TargetName}' matches no configured cast target (device {DeviceId}), skipping the cast", badName, deviceId);
         }
 
-        return resolution.Binding;
+        // The matched target rides the resolution so BOTH seams hold literally ONE
+        // resolution site (the /simplify dedup: the FirstOrDefault-on-Matches copy
+        // that lived in each seam is gone).
+        return resolution.Binding == null
+            ? null
+            : (resolution.Binding, _castTargets.FirstOrDefault(t => t.Matches(resolution.Binding)));
     }
 
     /// <summary>

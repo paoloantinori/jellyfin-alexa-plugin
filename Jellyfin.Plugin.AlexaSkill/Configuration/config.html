@@ -246,7 +246,7 @@
                             <button is="emby-button" type="button" class="raised button-submit block" id="addCastTargetBtn" style="display:inline-block;">Add named target</button>
                             <div style="margin-top:0.75em;">
                                 <select is="emby-select" id="DefaultCastTarget" name="DefaultCastTarget" label="Default cast target"></select>
-                                <div class="fieldDescription">Default cast target: the named target requests cast to when the device has no row above (a per-user default, when one is set for the user, outranks this global one). A name matching no target is rejected on Save. Devices with no row and no default keep the Echo behavior.</div>
+                                <div class="fieldDescription">Default cast target: the named target requests cast to when the device has no row above. A name matching no target is rejected on Save. Devices with no row and no default keep the Echo behavior. (A per-user default exists in the data model but has no settings surface yet.)</div>
                             </div>
                     </details>
 
@@ -629,7 +629,12 @@
                     // the server's unknown-name 400.
                     renderCastTargets(config.CastTargets || []);
                     var defaultCastTargetSel = document.querySelector("#DefaultCastTarget");
-                    if (defaultCastTargetSel) { defaultCastTargetSel.value = config.DefaultCastTarget || ""; }
+                    if (defaultCastTargetSel) {
+                        var dval = (config.DefaultCastTarget || "").toLowerCase();
+                        var dmatch = "";
+                        Array.prototype.forEach.call(defaultCastTargetSel.options, function(o) { if (o.value.toLowerCase() === dval && o.value) { dmatch = o.value; } });
+                        defaultCastTargetSel.value = dmatch;
+                    }
                     loadRecentDevices();
 
                     var moodTA = document.querySelector("#MoodGenreOverrides");
@@ -1145,7 +1150,12 @@
                     opt.textContent = n;
                     sel.appendChild(opt);
                 });
-                sel.value = names.indexOf(previous) >= 0 ? previous : "";
+                // Case-insensitive restore: the server resolves and saves the default
+                // name case-insensitively, so a case-variant stored value must still
+                // select its option instead of reading (none) and silently clearing
+                // on the next Save (review N2).
+                var match = names.filter(function(n) { return n.toLowerCase() === (previous || "").toLowerCase(); })[0];
+                sel.value = match || "";
             }
 
             var _cachedLibraries = null;

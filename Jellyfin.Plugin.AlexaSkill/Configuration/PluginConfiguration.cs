@@ -524,7 +524,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets the per-device cast bindings (JF-923.5 tier A): an Alexa device whose
     /// deviceId has an entry here casts its fresh music plays to the entry's speaker host
     /// when <see cref="CastEnabled"/> is on. Per-device BY DESIGN (charter hard requirement
-    /// 3): there is NO global cast host, so a device that is not explicitly bound keeps the
+    /// JF-1014 supersedes the no-global-host charter line: an unbound device now casts when a default target tier resolves (see ResolveCastTarget); no default means the Echo path, byte-identical.
     /// Echo AudioPlayer path byte-identically. Multiple Sonos speakers supported; the
     /// TargetKind selects the cast arm (null and "sonos" mean Sonos, design section 5).
     /// Stored as a list because XmlSerializer cannot serialize Dictionary.
@@ -583,23 +583,21 @@ public class PluginConfiguration : BasePluginConfiguration
             return new CastTargetResolution(row, null);
         }
 
-        if (!string.IsNullOrWhiteSpace(user?.DefaultCastTarget))
+        // The two named tiers differ only in the name source: the user's override
+        // when set, else the global default (the /simplify tier hoist). An unknown
+        // name at the tier that applies is TERMINAL, never the other tier's speaker.
+        string? wantedName = !string.IsNullOrWhiteSpace(user?.DefaultCastTarget) ? user!.DefaultCastTarget
+            : !string.IsNullOrWhiteSpace(DefaultCastTarget) ? DefaultCastTarget
+            : null;
+        if (wantedName == null)
         {
-            CastTargetDefinition? byUser = FindCastTargetByName(CastTargets, user!.DefaultCastTarget);
-            return byUser == null
-                ? new CastTargetResolution(null, user.DefaultCastTarget.Trim())
-                : new CastTargetResolution(byUser.ToBinding(), null);
+            return new CastTargetResolution(null, null);
         }
 
-        if (!string.IsNullOrWhiteSpace(DefaultCastTarget))
-        {
-            CastTargetDefinition? byGlobal = FindCastTargetByName(CastTargets, DefaultCastTarget);
-            return byGlobal == null
-                ? new CastTargetResolution(null, DefaultCastTarget.Trim())
-                : new CastTargetResolution(byGlobal.ToBinding(), null);
-        }
-
-        return new CastTargetResolution(null, null);
+        CastTargetDefinition? definition = FindCastTargetByName(CastTargets, wantedName);
+        return definition == null
+            ? new CastTargetResolution(null, wantedName.Trim())
+            : new CastTargetResolution(definition.ToBinding(), null);
     }
 
     /// <summary>
