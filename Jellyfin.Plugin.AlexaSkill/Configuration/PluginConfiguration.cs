@@ -534,6 +534,97 @@ public class PluginConfiguration : BasePluginConfiguration
 #pragma warning restore CA2227
 
     /// <summary>
+    /// Gets or sets the admin-defined NAMED cast targets (JF-1014): a reusable list of
+    /// speaker definitions (name → host + kind + optional label) that the default-target
+    /// tiers of <see cref="ResolveCastTarget"/> resolve a request's cast destination from
+    /// when the requesting device carries no explicit <see cref="CastTargetBindings"/>
+    /// row. The device rows remain the first tier and are never overridden by a name
+    /// here. Name is the reference key (case-insensitive compare, duplicates rejected at
+    /// save time); Label is display-only and the spoken confirmation's speaker name.
+    /// Stored as a list because XmlSerializer cannot serialize Dictionary.
+    /// </summary>
+#pragma warning disable CA2227
+    public Collection<CastTargetDefinition> CastTargets { get; set; } = new();
+#pragma warning restore CA2227
+
+    /// <summary>
+    /// Gets or sets the global default cast target NAME (JF-1014): the name of a
+    /// <see cref="CastTargets"/> row every user's requests cast to when the requesting
+    /// device has no explicit <see cref="CastTargetBindings"/> row and the user carries
+    /// no per-user override. Empty means no global default (the steady state of every
+    /// config persisted before this field existed: XmlSerializer only overwrites
+    /// elements present in the file). A name matching no configured target resolves to
+    /// NO cast at all (never a different speaker).
+    /// </summary>
+    public string DefaultCastTarget { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The ONE cast-target resolution both cast seams call (JF-1014). Order: (1) the
+    /// device's own <see cref="CastTargetBindings"/> row (today's shape, host+kind
+    /// inline; a named target NEVER overrides an explicit device row); (2) the user's
+    /// per-user default name resolved against <see cref="CastTargets"/>; (3) the global
+    /// <see cref="DefaultCastTarget"/> name; (4) nothing. An unknown name at the tier
+    /// that would otherwise apply ends the resolution at nothing
+    /// (<see cref="CastTargetResolution.UnresolvedName"/> carries it for the caller's
+    /// single Information log): the resolver never substitutes a later tier's DIFFERENT
+    /// speaker for a configured-but-missing name, because casting to a different room
+    /// than the one configured is worse than not casting at all. The named tiers return
+    /// a SYNTHESIZED binding (host/kind/label from the definition, empty DeviceId): the
+    /// seams consume host/kind/label only.
+    /// </summary>
+    /// <param name="deviceId">The Alexa device id from the request context.</param>
+    /// <param name="user">The plugin user of the request (the per-user tier); null skips it.</param>
+    /// <returns>The resolution result; <see cref="CastTargetResolution.Binding"/> is null when nothing resolved.</returns>
+    public CastTargetResolution ResolveCastTarget(string? deviceId, User? user)
+    {
+        CastTargetBinding? row = GetCastTargetBinding(deviceId);
+        if (row != null)
+        {
+            return new CastTargetResolution(row, null);
+        }
+
+        if (!string.IsNullOrWhiteSpace(user?.DefaultCastTarget))
+        {
+            CastTargetDefinition? byUser = FindCastTargetByName(CastTargets, user!.DefaultCastTarget);
+            return byUser == null
+                ? new CastTargetResolution(null, user.DefaultCastTarget.Trim())
+                : new CastTargetResolution(byUser.ToBinding(), null);
+        }
+
+        if (!string.IsNullOrWhiteSpace(DefaultCastTarget))
+        {
+            CastTargetDefinition? byGlobal = FindCastTargetByName(CastTargets, DefaultCastTarget);
+            return byGlobal == null
+                ? new CastTargetResolution(null, DefaultCastTarget.Trim())
+                : new CastTargetResolution(byGlobal.ToBinding(), null);
+        }
+
+        return new CastTargetResolution(null, null);
+    }
+
+    /// <summary>
+    /// Finds a named cast target by NAME (JF-1014), the reference-key compare the
+    /// resolution tiers and the config PATCH's duplicate/uniqueness checks share so the
+    /// two rules cannot drift. Case-insensitive Ordinal compare; a blank name matches
+    /// nothing; a row with a blank Host never matches (an unusable target must not
+    /// satisfy a default).
+    /// </summary>
+    /// <param name="targets">The rows to search (the config's or the PATCH's parsed list).</param>
+    /// <param name="name">The target name to find.</param>
+    /// <returns>The matching row, or null.</returns>
+    public static CastTargetDefinition? FindCastTargetByName(IEnumerable<CastTargetDefinition> targets, string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        return targets.FirstOrDefault(t =>
+            string.Equals(t.Name, name.Trim(), StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(t.Host));
+    }
+
+    /// <summary>
     /// Finds the cast binding for an Alexa device id, or null when the device is not
     /// bound. Case-insensitive device id compare (the same shape as
     /// <see cref="GetDeviceLibraryBinding"/>).
@@ -1316,4 +1407,63 @@ public class CastTargetBinding
 
     /// <summary>The cast target kind. Null and "sonos" mean the Sonos arm; a second arm adds its own value.</summary>
     public string? TargetKind { get; set; }
+}
+
+/// <summary>
+/// XML-serializable admin-defined NAMED cast target (JF-1014): a reusable speaker
+/// definition the default-target tiers of <see cref="PluginConfiguration.ResolveCastTarget"/>
+/// resolve a request's cast destination from. Name is the reference key (case-insensitive
+/// compare, duplicates rejected at save time); Host is the speaker's LAN host in the same
+/// shape <see cref="CastTargetBinding.Host"/> uses; Label is display-only (and the spoken
+/// confirmation's speaker name, falling back to Host exactly like the bindings); TargetKind
+/// selects the cast arm (null and "sonos" mean Sonos, the binding's rule).
+/// </summary>
+public class CastTargetDefinition
+{
+    /// <summary>The target's name: the reference key the default-target tiers and the per-user override resolve against.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The cast target's LAN host (IP address or name), the same shape the bindings use.</summary>
+    public string Host { get; set; } = string.Empty;
+
+    /// <summary>Display-only label for the speaker; also the spoken confirmation's speaker name (falls back to Host at the seams, like the bindings).</summary>
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>The cast target kind. Null and "sonos" mean the Sonos arm; a second arm adds its own value.</summary>
+    public string? TargetKind { get; set; }
+
+    /// <summary>
+    /// The binding-shaped view the cast seams consume (JF-1014): host, kind, and label
+    /// from this definition. DeviceId stays empty (no device row backs a named-target
+    /// resolution); the seams read host/kind/label only.
+    /// </summary>
+    /// <returns>The synthesized binding.</returns>
+    public CastTargetBinding ToBinding() => new() { Host = Host, Label = Label, TargetKind = TargetKind };
+}
+
+/// <summary>
+/// The JF-1014 resolution result of <see cref="PluginConfiguration.ResolveCastTarget"/>:
+/// the resolved binding-shaped data when any tier resolved, and otherwise the configured
+/// default-target name that matched no <see cref="PluginConfiguration.CastTargets"/> row
+/// (the caller's single Information log names it, so the DTO itself stays logger-free).
+/// A runtime result, never serialized.
+/// </summary>
+public sealed class CastTargetResolution
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CastTargetResolution"/> class.
+    /// </summary>
+    /// <param name="binding">The resolved target data (the device row itself, or a row synthesized from the named target); null when nothing resolved.</param>
+    /// <param name="unresolvedName">The configured default-target name that matched no named target; null unless resolution stopped on an unknown name.</param>
+    public CastTargetResolution(CastTargetBinding? binding, string? unresolvedName)
+    {
+        Binding = binding;
+        UnresolvedName = unresolvedName;
+    }
+
+    /// <summary>Gets the resolved target data; null when nothing resolved (no cast).</summary>
+    public CastTargetBinding? Binding { get; }
+
+    /// <summary>Gets the configured default-target name that matched no named target; null unless resolution stopped on an unknown name.</summary>
+    public string? UnresolvedName { get; }
 }

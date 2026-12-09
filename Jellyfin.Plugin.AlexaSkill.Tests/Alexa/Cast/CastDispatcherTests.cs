@@ -54,9 +54,18 @@ public class CastDispatcherTests
         config.StreamTokenSecret = "cast-test-secret";
         config.CastTargetBindings.Clear();
         config.CastTargetBindings.Add(new CastTargetBinding { DeviceId = BoundDevice, Host = "192.168.1.50", Label = "Cucina", TargetKind = "sonos" });
-        if (!config.Users.Any(u => u.Id == UserId))
+        // JF-1014: the named-target tiers reset here too, so no battery row inherits
+        // another row's (or another class's) default-target state.
+        config.CastTargets.Clear();
+        config.DefaultCastTarget = string.Empty;
+        EntityUser? user = config.Users.FirstOrDefault(u => u.Id == UserId);
+        if (user == null)
         {
             config.Users.Add(new EntityUser { Id = UserId });
+        }
+        else
+        {
+            user.DefaultCastTarget = null;
         }
     }
 
@@ -437,7 +446,7 @@ public class CastDispatcherTests
     {
         ApplyConfig(_liveConfig);
         var dispatcher = BuildDispatcher(new RecordingCastTarget(), MusicLibrary());
-        SkillResponse? answer = await dispatcher.TryTransportCommandAsync(MusicIntent(), "unbound-device", CastTransportCommand.Stop);
+        SkillResponse? answer = await dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, "unbound-device", CastTransportCommand.Stop);
         Assert.Null(answer);
     }
 
@@ -446,7 +455,7 @@ public class CastDispatcherTests
     {
         ApplyConfig(_liveConfig);
         var dispatcher = BuildDispatcher(new RecordingCastTarget(), MusicLibrary());
-        SkillResponse? answer = await dispatcher.TryTransportCommandAsync(MusicIntent(), BoundDevice, CastTransportCommand.Stop);
+        SkillResponse? answer = await dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, BoundDevice, CastTransportCommand.Stop);
         Assert.NotNull(answer);
         // The audio-stop invariant (review A3): the cast stop rides the ONE stop
         // builder, so the AudioPlayer.Stop directive is present (a no-op on an idle
@@ -462,7 +471,7 @@ public class CastDispatcherTests
     {
         ApplyConfig(_liveConfig);
         var dispatcher = BuildDispatcher(new RecordingCastTarget(), MusicLibrary());
-        SkillResponse? answer = await dispatcher.TryTransportCommandAsync(MusicIntent(), BoundDevice, CastTransportCommand.Pause);
+        SkillResponse? answer = await dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, BoundDevice, CastTransportCommand.Pause);
         Assert.NotNull(answer);
         Assert.NotNull(answer!.Response.OutputSpeech);
         Assert.True(answer.Response.ShouldEndSession);
@@ -476,11 +485,102 @@ public class CastDispatcherTests
         try
         {
             var dispatcher = BuildDispatcher(new RecordingCastTarget(), MusicLibrary());
-            Assert.Null(await dispatcher.TryTransportCommandAsync(MusicIntent(), BoundDevice, CastTransportCommand.Stop));
+            Assert.Null(await dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, BoundDevice, CastTransportCommand.Stop));
         }
         finally
         {
             _liveConfig.CastEnabled = true;
+        }
+    }
+
+    // --- JF-1014: the named-default tiers at the seams ---
+
+    [Fact]
+    public async Task TransportCommand_UserDefaultTarget_ReachesTheTarget()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "salotto", Host = "192.168.1.90", Label = "Salotto", TargetKind = "sonos" });
+        _liveConfig.Users.Single(u => u.Id == UserId).DefaultCastTarget = "salotto";
+        var target = new RecordingCastTarget();
+        var dispatcher = BuildDispatcher(target, MusicLibrary());
+        try
+        {
+            SkillResponse? answer = await dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, "amzn1.ask.device.ONLYDEFAULT", CastTransportCommand.Pause);
+
+            Assert.NotNull(answer);
+            // The command reached the NAMED target's host, not a device row (there is none).
+            (string host, CastTransportCommand command) = Assert.Single(target.TransportCalls);
+            Assert.Equal("192.168.1.90", host);
+            Assert.Equal(CastTransportCommand.Pause, command);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task TransportCommand_DeviceRow_WinsOverTheUserDefault()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "salotto", Host = "192.168.1.90" });
+        _liveConfig.Users.Single(u => u.Id == UserId).DefaultCastTarget = "salotto";
+        var target = new RecordingCastTarget();
+        var dispatcher = BuildDispatcher(target, MusicLibrary());
+        try
+        {
+            SkillResponse? answer = await dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, BoundDevice, CastTransportCommand.Stop);
+
+            Assert.NotNull(answer);
+            Assert.Equal("192.168.1.50", Assert.Single(target.TransportCalls).Host);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task TransportCommand_UnknownUserDefaultName_FallsThrough()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.Users.Single(u => u.Id == UserId).DefaultCastTarget = "gone";
+        var target = new RecordingCastTarget();
+        var dispatcher = BuildDispatcher(target, MusicLibrary());
+        try
+        {
+            SkillResponse? answer = await dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, "amzn1.ask.device.ONLYDEFAULT", CastTransportCommand.Stop);
+
+            Assert.Null(answer);
+            Assert.Empty(target.TransportCalls);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_UserDefaultTarget_Casts_WhenNoDeviceRow()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "salotto", Host = "192.168.1.90", Label = "Salotto", TargetKind = "sonos" });
+        _liveConfig.Users.Single(u => u.Id == UserId).DefaultCastTarget = "salotto";
+        try
+        {
+            SkillResponse response = ReplaceAllPlay();
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntent(), "amzn1.ask.device.ONLYDEFAULT", response, UserId, TimeSpan.Zero);
+
+            // The launch seam resolves the user's named default identically: the spoken
+            // confirmation names the target's label and the launch reached the target.
+            Assert.NotSame(response, after);
+            Assert.Empty(after.Response.Directives);
+            Assert.Equal("Riproduzione su Salotto.", ((PlainTextOutputSpeech)after.Response.OutputSpeech).Text);
+            Assert.Single(_target.Requests);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
         }
     }
 
@@ -513,10 +613,11 @@ public class CastDispatcherTests
         return library.Object;
     }
 
-    /// <summary>A recording fake target: keeps every CastRequest, scripts outcome/fault.</summary>
+    /// <summary>A recording fake target: keeps every CastRequest and transport call, scripts outcome/fault.</summary>
     private sealed class RecordingCastTarget : ICastTarget
     {
         public List<CastRequest> Requests { get; } = new();
+        public List<(string Host, CastTransportCommand Command)> TransportCalls { get; } = new();
         public Func<CastRequest, CancellationToken, Task<CastOutcome>>? OnLaunch;
 
         public bool Matches(CastTargetBinding binding) => string.IsNullOrEmpty(binding?.TargetKind) || string.Equals(binding.TargetKind, "sonos", StringComparison.OrdinalIgnoreCase);
@@ -528,7 +629,10 @@ public class CastDispatcherTests
         }
 
         public Task<bool> TryTransportCommandAsync(string host, CastTransportCommand command, CancellationToken budget)
-            => Task.FromResult(true);
+        {
+            TransportCalls.Add((host, command));
+            return Task.FromResult(true);
+        }
     }
 
     private sealed class FixedOutcomeTarget(CastOutcome outcome) : ICastTarget

@@ -241,6 +241,13 @@
                             <div id="castBindingsTable" style="margin-bottom:1em;"></div>
                             <button is="emby-button" type="button" class="raised button-submit block" id="addCastBindingBtn" style="display:inline-block;">Add cast target</button>
                             <div class="fieldDescription" style="margin-top:0.5em;">Host is the speaker's LAN address (IP, name, host:port, or an IPv6 literal such as fe80::1; never a URL with http://, the save rejects it); Sonos speakers answer on port 1400, which is appended automatically when the host carries no port. The Alexa Device ID comes from the device picker in the Device Library Bindings section (click "Use in binding" there fills an empty row in this table too), or from the plugin log lines.</div>
+                            <div class="fieldDescription" style="margin-top:0.75em;">Named targets (optional): reusable speaker definitions the default selector below references by name. A device row above always wins for that device; the default only serves devices with no row.</div>
+                            <div id="castTargetsTable" style="margin-bottom:1em;"></div>
+                            <button is="emby-button" type="button" class="raised button-submit block" id="addCastTargetBtn" style="display:inline-block;">Add named target</button>
+                            <div style="margin-top:0.75em;">
+                                <select is="emby-select" id="DefaultCastTarget" name="DefaultCastTarget" label="Default cast target"></select>
+                                <div class="fieldDescription">Default cast target: the named target requests cast to when the device has no row above (a per-user default, when one is set for the user, outranks this global one). A name matching no target is rejected on Save. Devices with no row and no default keep the Echo behavior.</div>
+                            </div>
                     </details>
 
                     <details>
@@ -616,6 +623,13 @@
                     renderDeviceBindings(config.DeviceLibraryBindings || []);
                     renderCastBindings(config.CastTargetBindings || []);
                     document.querySelector("#CastEnabled").checked = config.CastEnabled === true;
+                    // JF-1014: after the target rows render (the selector's options come
+                    // from them), select the saved default; a stale name no row matches
+                    // selects (none) and the next Save clears it instead of blocking on
+                    // the server's unknown-name 400.
+                    renderCastTargets(config.CastTargets || []);
+                    var defaultCastTargetSel = document.querySelector("#DefaultCastTarget");
+                    if (defaultCastTargetSel) { defaultCastTargetSel.value = config.DefaultCastTarget || ""; }
                     loadRecentDevices();
 
                     var moodTA = document.querySelector("#MoodGenreOverrides");
@@ -1030,6 +1044,108 @@
                     });
                 });
                 return out;
+            }
+
+            // JF-1014: named cast targets (name -> host + kind + optional spoken label)
+            // the default-target selector resolves against. Same row mechanics as the cast
+            // bindings editor above (the shared renderer); the selector's options rebuild
+            // from the table on render/add/remove/rename so it can never offer a name that
+            // is not on screen. Inline styles per the JF-365 lesson.
+            function renderCastTargets(targets) {
+                renderBindingTable("#castTargetsTable", "#addCastTargetBtn", targets, castTargetRow);
+                var addBtn = document.querySelector("#addCastTargetBtn");
+                if (addBtn && !addBtn._defaultRefreshWired) {
+                    addBtn._defaultRefreshWired = true;
+                    addBtn.addEventListener("click", function () { refreshDefaultCastTargetOptions(); });
+                }
+                refreshDefaultCastTargetOptions();
+            }
+
+            function castTargetRow(target) {
+                var row = document.createElement("div");
+                row.style.cssText = "display:flex;gap:0.5em;align-items:center;margin-bottom:0.5em;flex-wrap:wrap;";
+                var name = document.createElement("input");
+                name.setAttribute("is", "emby-input");
+                name.type = "text";
+                name.placeholder = "Name (e.g. cucina)";
+                name.value = target ? (target.Name || "") : "";
+                name.style.cssText = "flex:1 1 110px;min-width:100px;";
+                name.className = "cast-target-name";
+                // A rename changes what the default selector may offer, so it refreshes live.
+                name.addEventListener("input", refreshDefaultCastTargetOptions);
+                var hostInput = document.createElement("input");
+                hostInput.setAttribute("is", "emby-input");
+                hostInput.type = "text";
+                hostInput.placeholder = "Speaker host (IP or name)";
+                hostInput.value = target ? (target.Host || "") : "";
+                hostInput.style.cssText = "flex:1 1 140px;min-width:130px;";
+                hostInput.className = "cast-target-host";
+                var kind = document.createElement("select");
+                kind.setAttribute("is", "emby-select");
+                kind.style.cssText = "flex:0 1 130px;min-width:110px;";
+                kind.className = "cast-target-kind";
+                var sonos = document.createElement("option");
+                sonos.value = "sonos";
+                sonos.textContent = "Sonos";
+                kind.appendChild(sonos);
+                var cc = document.createElement("option");
+                cc.value = "chromecast";
+                cc.textContent = "Chromecast";
+                kind.appendChild(cc);
+                kind.value = target && target.TargetKind ? target.TargetKind : "sonos";
+                var spoken = document.createElement("input");
+                spoken.setAttribute("is", "emby-input");
+                spoken.type = "text";
+                spoken.placeholder = "Spoken label (optional)";
+                spoken.value = target ? (target.Label || "") : "";
+                spoken.style.cssText = "flex:1 1 110px;min-width:100px;";
+                spoken.className = "cast-target-label";
+                var del = document.createElement("button");
+                del.setAttribute("is", "emby-button");
+                del.type = "button";
+                del.className = "raised";
+                del.textContent = "Remove";
+                del.style.cssText = "flex:0 0 auto;";
+                del.addEventListener("click", function () { row.remove(); refreshDefaultCastTargetOptions(); });
+                row.appendChild(name); row.appendChild(hostInput); row.appendChild(kind); row.appendChild(spoken); row.appendChild(del);
+                return row;
+            }
+
+            function collectCastTargets() {
+                var out = [];
+                document.querySelectorAll("#castTargetsTable > div").forEach(function (row) {
+                    var name = row.querySelector(".cast-target-name").value.trim();
+                    var host = row.querySelector(".cast-target-host").value.trim();
+                    // A row needs BOTH a name and a host: Save drops an incomplete row (the
+                    // server skips it the same way, and the default selector never offers it).
+                    if (!name || !host) { return; }
+                    out.push({
+                        name: name,
+                        host: host,
+                        label: row.querySelector(".cast-target-label").value.trim(),
+                        targetKind: row.querySelector(".cast-target-kind").value
+                    });
+                });
+                return out;
+            }
+
+            function refreshDefaultCastTargetOptions() {
+                var sel = document.querySelector("#DefaultCastTarget");
+                if (!sel) { return; }
+                var previous = sel.value;
+                var names = collectCastTargets().map(function (t) { return t.name; });
+                sel.innerHTML = "";
+                var none = document.createElement("option");
+                none.value = "";
+                none.textContent = "(none)";
+                sel.appendChild(none);
+                names.forEach(function (n) {
+                    var opt = document.createElement("option");
+                    opt.value = n;
+                    opt.textContent = n;
+                    sel.appendChild(opt);
+                });
+                sel.value = names.indexOf(previous) >= 0 ? previous : "";
             }
 
             var _cachedLibraries = null;
@@ -1968,7 +2084,9 @@
                         DefaultDiagnosticInteractionLogging: config.DefaultDiagnosticInteractionLogging,
                         DeviceLibraryBindings: collectDeviceBindings(),
                         CastEnabled: document.querySelector("#CastEnabled").checked,
-                        CastTargetBindings: collectCastBindings()
+                        CastTargetBindings: collectCastBindings(),
+                        CastTargets: collectCastTargets(),
+                        DefaultCastTarget: document.querySelector("#DefaultCastTarget") ? document.querySelector("#DefaultCastTarget").value : ""
                     };
                     ApiClient.ajax({
                         type: "PATCH",

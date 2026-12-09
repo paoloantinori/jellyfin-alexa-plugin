@@ -136,7 +136,7 @@ public class ResumeIntentHandler : BaseHandler
                 || (!string.IsNullOrEmpty(context.AudioPlayer?.Token) && string.Equals(echoActivity, "PAUSED", System.StringComparison.Ordinal));
         if (_castDispatcher != null && !string.IsNullOrEmpty(castDeviceId) && !echoOwnsPlayback)
         {
-            SkillResponse? castAnswer = await _castDispatcher.TryTransportCommandAsync(request, castDeviceId, Cast.CastTransportCommand.Resume).ConfigureAwait(false);
+            SkillResponse? castAnswer = await _castDispatcher.TryTransportCommandAsync(request, user.Id, castDeviceId, Cast.CastTransportCommand.Resume).ConfigureAwait(false);
             if (castAnswer != null)
             {
                 // The hardware Play tap rides this handler (CanHandle claims it): a

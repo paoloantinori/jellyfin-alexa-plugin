@@ -149,4 +149,315 @@ public class CastConfigurationTests
             previousUsers.ForEach(config.Users.Add);
         }
     }
+
+    // --- JF-1014: named targets and the ONE resolution core ---
+
+    [Fact]
+    public void ResolveCastTarget_DeviceRow_WinsOverUserAndGlobalDefaults()
+    {
+        var config = new PluginConfiguration();
+        var row = new CastTargetBinding { DeviceId = "device-A", Host = "192.168.1.50", Label = "Row speaker" };
+        config.CastTargetBindings.Add(row);
+        config.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.1.60" });
+        config.DefaultCastTarget = "cucina";
+        var user = new Jellyfin.Plugin.AlexaSkill.Entities.User { Id = Guid.NewGuid(), DefaultCastTarget = "cucina" };
+
+        CastTargetResolution resolution = config.ResolveCastTarget("device-A", user);
+
+        // The explicit device row is tier 1 verbatim: a named target NEVER overrides it.
+        Assert.Same(row, resolution.Binding);
+        Assert.Null(resolution.UnresolvedName);
+    }
+
+    [Fact]
+    public void ResolveCastTarget_UserDefault_ResolvesWhenNoDeviceRow_AndBeatsTheGlobal()
+    {
+        var config = new PluginConfiguration();
+        config.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.1.60", TargetKind = "chromecast", Label = "Cucina" });
+        config.CastTargets.Add(new CastTargetDefinition { Name = "salotto", Host = "192.168.1.70" });
+        config.DefaultCastTarget = "salotto";
+        var user = new Jellyfin.Plugin.AlexaSkill.Entities.User { Id = Guid.NewGuid(), DefaultCastTarget = "cucina" };
+
+        CastTargetResolution resolution = config.ResolveCastTarget("device-no-row", user);
+
+        Assert.NotNull(resolution.Binding);
+        // The synthesized binding carries host/kind/label from the definition; the
+        // DeviceId stays empty (no device row backs a named-target resolution).
+        Assert.Equal("192.168.1.60", resolution.Binding!.Host);
+        Assert.Equal("chromecast", resolution.Binding.TargetKind);
+        Assert.Equal("Cucina", resolution.Binding.Label);
+        Assert.Equal(string.Empty, resolution.Binding.DeviceId);
+        Assert.Null(resolution.UnresolvedName);
+    }
+
+    [Fact]
+    public void ResolveCastTarget_GlobalDefault_ResolvesWhenNoDeviceRowAndNoUserDefault()
+    {
+        var config = new PluginConfiguration();
+        config.CastTargets.Add(new CastTargetDefinition { Name = "salotto", Host = "192.168.1.70" });
+        config.DefaultCastTarget = "salotto";
+        var user = new Jellyfin.Plugin.AlexaSkill.Entities.User { Id = Guid.NewGuid() };
+
+        CastTargetResolution resolution = config.ResolveCastTarget("device-no-row", user);
+
+        Assert.NotNull(resolution.Binding);
+        Assert.Equal("192.168.1.70", resolution.Binding!.Host);
+        Assert.Null(resolution.UnresolvedName);
+    }
+
+    [Fact]
+    public void ResolveCastTarget_UnknownUserDefaultName_ResolvesToNothing_NotTheGlobal()
+    {
+        // A configured-but-missing name ends the resolution at nothing: the resolver
+        // never substitutes the global tier's DIFFERENT speaker for it (casting to a
+        // different room than the one configured is worse than not casting).
+        var config = new PluginConfiguration();
+        config.CastTargets.Add(new CastTargetDefinition { Name = "salotto", Host = "192.168.1.70" });
+        config.DefaultCastTarget = "salotto";
+        var user = new Jellyfin.Plugin.AlexaSkill.Entities.User { Id = Guid.NewGuid(), DefaultCastTarget = "gone" };
+
+        CastTargetResolution resolution = config.ResolveCastTarget("device-no-row", user);
+
+        Assert.Null(resolution.Binding);
+        Assert.Equal("gone", resolution.UnresolvedName);
+    }
+
+    [Fact]
+    public void ResolveCastTarget_EmptyEverything_ResolvesToNothing()
+    {
+        var config = new PluginConfiguration();
+
+        CastTargetResolution resolution = config.ResolveCastTarget("device-no-row", new Jellyfin.Plugin.AlexaSkill.Entities.User { Id = Guid.NewGuid() });
+
+        Assert.Null(resolution.Binding);
+        Assert.Null(resolution.UnresolvedName);
+    }
+
+    [Fact]
+    public void FindCastTargetByName_CaseInsensitive_BlankNameAndBlankHostRefused()
+    {
+        var targets = new[]
+        {
+            new CastTargetDefinition { Name = "cucina", Host = "192.168.1.60" },
+            new CastTargetDefinition { Name = "broken", Host = string.Empty },
+        };
+
+        Assert.NotNull(PluginConfiguration.FindCastTargetByName(targets, "CUCINA"));
+        Assert.Null(PluginConfiguration.FindCastTargetByName(targets, "  "));
+        Assert.Null(PluginConfiguration.FindCastTargetByName(targets, null));
+        // An unusable row (blank host) must not satisfy a default.
+        Assert.Null(PluginConfiguration.FindCastTargetByName(targets, "broken"));
+    }
+
+    /// <summary>
+    /// JF-1014: the named-targets list, the global default name, and the per-user
+    /// default name ride the on-disk XmlSerializer configuration round trip (a plain
+    /// Collection of a DTO plus two plain strings; the Dictionary trap the repo rule
+    /// bans would crash the whole config save, not just these fields).
+    /// </summary>
+    [Fact]
+    public void CastTargetsAndDefaults_RoundTripThroughXmlSerialization()
+    {
+        var config = new PluginConfiguration();
+        config.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.1.60", TargetKind = "chromecast", Label = "Cucina" });
+        config.DefaultCastTarget = "cucina";
+        config.Users.Add(new Jellyfin.Plugin.AlexaSkill.Entities.User { Id = Guid.NewGuid(), DefaultCastTarget = "cucina" });
+
+        var serializer = new System.Xml.Serialization.XmlSerializer(typeof(PluginConfiguration));
+        using var ms = new System.IO.MemoryStream();
+        serializer.Serialize(ms, config);
+        ms.Position = 0;
+        var deserialized = (PluginConfiguration)serializer.Deserialize(ms)!;
+
+        Assert.Equal("cucina", deserialized.DefaultCastTarget);
+        Jellyfin.Plugin.AlexaSkill.Entities.User roundTrippedUser = Assert.Single(deserialized.Users);
+        Assert.Equal("cucina", roundTrippedUser.DefaultCastTarget);
+        CastTargetDefinition roundTripped = Assert.Single(deserialized.CastTargets);
+        Assert.Equal("cucina", roundTripped.Name);
+        Assert.Equal("192.168.1.60", roundTripped.Host);
+        Assert.Equal("chromecast", roundTripped.TargetKind);
+        Assert.Equal("Cucina", roundTripped.Label);
+    }
+
+    // --- JF-1014 config PATCH: named targets + the default-target name ---
+
+    /// <summary>Scopes the JF-1014 fields of the shared live config for one PATCH row
+    /// (restores the named-targets list CONTENT and the global default in Dispose: the
+    /// row tests both swap the collection reference and mutate rows in place).</summary>
+    private sealed class CastTargetsScope : IDisposable
+    {
+        private readonly PluginConfiguration _config;
+        private readonly Collection<CastTargetDefinition> _previousTargets;
+        private readonly string _previousDefault;
+
+        public CastTargetsScope(PluginConfiguration config)
+        {
+            _config = config;
+            _previousTargets = new Collection<CastTargetDefinition>(config.CastTargets.ToList());
+            _previousDefault = config.DefaultCastTarget;
+        }
+
+        public void Dispose()
+        {
+            _config.CastTargets = new Collection<CastTargetDefinition>(_previousTargets.ToList());
+            _config.DefaultCastTarget = _previousDefault;
+        }
+    }
+
+    [Fact]
+    public void PatchCastTargets_SchemeBearingHost_RejectedWithAClearError()
+    {
+        var controller = NewController();
+        var config = Plugin.Instance!.Configuration;
+        using var scope = new CastTargetsScope(config);
+        var previousUsers = config.Users.ToList();
+        config.Users.Clear(); // Validate() demands LWA credentials when users exist; not this test's subject
+        try
+        {
+            ActionResult result = controller.UpdateGeneralConfig(JObject.Parse(
+                "{\"CastTargets\":[{\"name\":\"cucina\",\"host\":\"http://192.168.1.60\"}]}"));
+
+            JsonResult json = Assert.IsType<JsonResult>(result);
+            Assert.Equal(400, json.StatusCode);
+            Assert.Contains("bare host", json.Value!.ToString(), StringComparison.Ordinal);
+            Assert.Contains("http://192.168.1.60", json.Value.ToString(), StringComparison.Ordinal);
+            // The rejected row never landed: the named targets are untouched.
+            Assert.Empty(config.CastTargets);
+        }
+        finally
+        {
+            config.Users.Clear();
+            previousUsers.ForEach(config.Users.Add);
+        }
+    }
+
+    [Fact]
+    public void PatchCastTargets_DuplicateNameCaseInsensitive_RejectedWith400()
+    {
+        var controller = NewController();
+        var config = Plugin.Instance!.Configuration;
+        using var scope = new CastTargetsScope(config);
+        var previousUsers = config.Users.ToList();
+        config.Users.Clear();
+        try
+        {
+            ActionResult result = controller.UpdateGeneralConfig(JObject.Parse(
+                "{\"CastTargets\":[{\"name\":\"cucina\",\"host\":\"192.168.1.60\"},{\"name\":\"CUCINA\",\"host\":\"192.168.1.61\"}]}"));
+
+            JsonResult json = Assert.IsType<JsonResult>(result);
+            Assert.Equal(400, json.StatusCode);
+            Assert.Contains("Duplicate cast target name", json.Value!.ToString(), StringComparison.Ordinal);
+            Assert.Empty(config.CastTargets);
+        }
+        finally
+        {
+            config.Users.Clear();
+            previousUsers.ForEach(config.Users.Add);
+        }
+    }
+
+    [Fact]
+    public void PatchDefaultCastTarget_UnknownName_RejectedWith400()
+    {
+        var controller = NewController();
+        var config = Plugin.Instance!.Configuration;
+        using var scope = new CastTargetsScope(config);
+        var previousUsers = config.Users.ToList();
+        config.Users.Clear();
+        config.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.1.60" });
+        try
+        {
+            ActionResult result = controller.UpdateGeneralConfig(JObject.Parse(
+                "{\"DefaultCastTarget\":\"salotto\"}"));
+
+            JsonResult json = Assert.IsType<JsonResult>(result);
+            Assert.Equal(400, json.StatusCode);
+            Assert.Contains("salotto", json.Value!.ToString(), StringComparison.Ordinal);
+            Assert.Equal(string.Empty, config.DefaultCastTarget);
+        }
+        finally
+        {
+            config.Users.Clear();
+            previousUsers.ForEach(config.Users.Add);
+        }
+    }
+
+    [Fact]
+    public void PatchCastTargets_DefaultNamingADroppedIncompleteRow_RejectedWith400()
+    {
+        // The name check runs against the PARSED list (post-skip), so naming a row the
+        // parse dropped for a missing host is the unknown-name rejection.
+        var controller = NewController();
+        var config = Plugin.Instance!.Configuration;
+        using var scope = new CastTargetsScope(config);
+        var previousUsers = config.Users.ToList();
+        config.Users.Clear();
+        try
+        {
+            ActionResult result = controller.UpdateGeneralConfig(JObject.Parse(
+                "{\"CastTargets\":[{\"name\":\"ghost\",\"host\":\"\"}],\"DefaultCastTarget\":\"ghost\"}"));
+
+            JsonResult json = Assert.IsType<JsonResult>(result);
+            Assert.Equal(400, json.StatusCode);
+            Assert.Contains("ghost", json.Value!.ToString(), StringComparison.Ordinal);
+            Assert.Empty(config.CastTargets);
+            Assert.Equal(string.Empty, config.DefaultCastTarget);
+        }
+        finally
+        {
+            config.Users.Clear();
+            previousUsers.ForEach(config.Users.Add);
+        }
+    }
+
+    [Fact]
+    public void PatchCastTargets_WithDefaultTarget_HappyPath()
+    {
+        var controller = NewController();
+        var config = Plugin.Instance!.Configuration;
+        using var scope = new CastTargetsScope(config);
+        var previousUsers = config.Users.ToList();
+        config.Users.Clear();
+        try
+        {
+            ActionResult result = controller.UpdateGeneralConfig(JObject.Parse(
+                "{\"CastTargets\":[{\"name\":\"cucina\",\"host\":\"[fe80::1]\",\"targetKind\":\"chromecast\",\"label\":\"Cucina\"},{\"name\":\"salotto\",\"host\":\"192.168.1.70\"}],\"DefaultCastTarget\":\"salotto\"}"));
+
+            Assert.IsType<OkResult>(result);
+            Assert.Equal(2, config.CastTargets.Count);
+            Assert.Equal("cucina", config.CastTargets[0].Name);
+            Assert.Equal("[fe80::1]", config.CastTargets[0].Host);
+            Assert.Equal("chromecast", config.CastTargets[0].TargetKind);
+            Assert.Equal("Cucina", config.CastTargets[0].Label);
+            Assert.Equal("salotto", config.DefaultCastTarget);
+        }
+        finally
+        {
+            config.Users.Clear();
+            previousUsers.ForEach(config.Users.Add);
+        }
+    }
+
+    [Fact]
+    public void PatchDefaultCastTarget_EmptyIsAlwaysAllowed()
+    {
+        var controller = NewController();
+        var config = Plugin.Instance!.Configuration;
+        using var scope = new CastTargetsScope(config);
+        var previousUsers = config.Users.ToList();
+        config.Users.Clear();
+        config.DefaultCastTarget = "stale";
+        try
+        {
+            ActionResult result = controller.UpdateGeneralConfig(JObject.Parse("{\"DefaultCastTarget\":\"\"}"));
+
+            Assert.IsType<OkResult>(result);
+            Assert.Equal(string.Empty, config.DefaultCastTarget);
+        }
+        finally
+        {
+            config.Users.Clear();
+            previousUsers.ForEach(config.Users.Add);
+        }
+    }
 }

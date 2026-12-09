@@ -144,12 +144,16 @@ public sealed class CastDispatcher
             return skillResponse;
         }
 
-        CastTargetBinding? binding = config.GetCastTargetBinding(deviceId);
+        // JF-1014: the plugin user resolves BEFORE the target (the user's named default
+        // is resolution tier 2); the plugin-user null gate stays at its original
+        // position below so non-castable responses do not log a user miss.
+        User? pluginUser = config.GetUserById(userId);
+        CastTargetBinding? binding = ResolveCastTargetOrLog(config, deviceId, pluginUser);
         ICastTarget? castTarget = binding == null ? null : _castTargets.FirstOrDefault(t => t.Matches(binding));
         if (binding == null || castTarget == null)
         {
             // Every other Echo in a cast household sits here permanently: Debug.
-            _logger.LogDebug("Cast: device {DeviceId} has no cast binding (or no target owns its kind), the AudioPlayer response goes out unchanged", deviceId);
+            _logger.LogDebug("Cast: device {DeviceId} has no resolved cast target (no binding row, no default, or no target owns its kind), the AudioPlayer response goes out unchanged", deviceId);
             return skillResponse;
         }
 
@@ -184,7 +188,6 @@ public sealed class CastDispatcher
             return skillResponse;
         }
 
-        User? pluginUser = config.GetUserById(userId);
         if (pluginUser == null)
         {
             _logger.LogInformation("Cast: plugin user {UserId} not found, device {DeviceId} keeps the AudioPlayer response", userId, deviceId);
@@ -245,9 +248,11 @@ public sealed class CastDispatcher
     }
 
     /// <summary>
-    /// Sends one transport command (stop/pause/resume, JF-1012) to the DEVICE's cast
-    /// target, per-request. Null when the cast does not apply (class gate, flag off,
-    /// no binding, no target, or the target could not execute): the caller falls
+    /// Sends one transport command (stop/pause/resume, JF-1012) to the request's cast
+    /// target, per-request. The target resolves through the ONE JF-1014 resolution
+    /// (the device's binding row first, then the user's named default, then the global
+    /// named default). Null when the cast does not apply (class gate, flag off, no
+    /// resolution, no target, or the target could not execute): the caller falls
     /// through to the ordinary Echo answer byte-identically. On success the response
     /// is the cast answer: stop is SILENT (the StopIntent docs shape: session end,
     /// no speech) and carries no AudioPlayer directive (the Echo holds no queue on a
@@ -255,10 +260,11 @@ public sealed class CastDispatcher
     /// speaker-naming line and end the session.
     /// </summary>
     /// <param name="request">The Alexa request (the class gate).</param>
+    /// <param name="userId">The plugin user id (the per-user named-default tier of the resolution).</param>
     /// <param name="deviceId">The requesting device id (the binding key).</param>
     /// <param name="command">The transport command.</param>
     /// <returns>The cast answer, or null to fall through.</returns>
-    public async Task<SkillResponse?> TryTransportCommandAsync(Request request, string deviceId, CastTransportCommand command)
+    public async Task<SkillResponse?> TryTransportCommandAsync(Request request, Guid userId, string deviceId, CastTransportCommand command)
     {
         try
         {
@@ -273,8 +279,8 @@ public sealed class CastDispatcher
                 return null;
             }
 
-            CastTargetBinding? binding = config.GetCastTargetBinding(deviceId);
-            // GetCastTargetBinding already filters blank hosts, so no Host re-check
+            CastTargetBinding? binding = ResolveCastTargetOrLog(config, deviceId, config.GetUserById(userId));
+            // The resolution core already filters blank hosts, so no Host re-check
             // here; binding stays in the guard for the compiler's nullability only.
             ICastTarget? castTarget = binding == null ? null : _castTargets.FirstOrDefault(t => t.Matches(binding));
             if (binding == null || castTarget == null)
@@ -314,6 +320,27 @@ public sealed class CastDispatcher
             _logger.LogWarning(ex, "Cast transport command fault on device {DeviceId}, falling through to the Echo answer", deviceId);
             return null;
         }
+    }
+
+    /// <summary>
+    /// The ONE target-resolution call site both cast seams share (JF-1014): the config
+    /// core's device-row-first order plus the single Information log for a configured
+    /// default-target name that matched no named target (the core stays logger-free, so
+    /// the log statement exists exactly once).
+    /// </summary>
+    /// <param name="config">The live plugin configuration.</param>
+    /// <param name="deviceId">The requesting device id (the binding key).</param>
+    /// <param name="pluginUser">The request's plugin user (the per-user named-default tier); null skips it.</param>
+    /// <returns>The resolved binding, or null when nothing resolves (no cast).</returns>
+    private CastTargetBinding? ResolveCastTargetOrLog(PluginConfiguration config, string deviceId, User? pluginUser)
+    {
+        CastTargetResolution resolution = config.ResolveCastTarget(deviceId, pluginUser);
+        if (resolution.UnresolvedName is { } badName)
+        {
+            _logger.LogInformation("Cast: default target name '{TargetName}' matches no configured cast target (device {DeviceId}), skipping the cast", badName, deviceId);
+        }
+
+        return resolution.Binding;
     }
 
     /// <summary>

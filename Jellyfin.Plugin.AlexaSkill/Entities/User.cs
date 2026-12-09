@@ -215,6 +215,18 @@ public class User
     public bool? DiagnosticInteractionLogging { get; set; }
 
     /// <summary>
+    /// Gets or sets a per-user default cast target NAME (JF-1014): the name of a
+    /// <see cref="Configuration.PluginConfiguration.CastTargets"/> row this user's
+    /// requests cast to when the requesting device carries no explicit
+    /// CastTargetBindings row (the device row always outranks it). Null or empty (not
+    /// explicitly set) falls to the global
+    /// <see cref="Configuration.PluginConfiguration.DefaultCastTarget"/>; a name
+    /// matching no configured target resolves to NO cast at all, never a different
+    /// speaker. XmlSerializer-safe: a plain nullable string.
+    /// </summary>
+    public string? DefaultCastTarget { get; set; }
+
+    /// <summary>
     /// Transitions skill status from AccountLinkPending to Ready if the user
     /// has completed account linking (a usable JellyfinToken is stored).
     /// </summary>

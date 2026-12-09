@@ -130,7 +130,7 @@ public class PauseIntentHandler : BaseHandler
         if (_castDispatcher != null && context.System?.Device?.DeviceID is { } castDeviceId && !echoOwnsPlayback)
         {
             Cast.CastTransportCommand castCommand = isStop || isCancel ? Cast.CastTransportCommand.Stop : Cast.CastTransportCommand.Pause;
-            SkillResponse? castAnswer = await _castDispatcher.TryTransportCommandAsync(request, castDeviceId, castCommand).ConfigureAwait(false);
+            SkillResponse? castAnswer = await _castDispatcher.TryTransportCommandAsync(request, user.Id, castDeviceId, castCommand).ConfigureAwait(false);
             if (castAnswer != null)
             {
                 return request is PlaybackControllerRequest

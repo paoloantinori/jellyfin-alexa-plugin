@@ -857,6 +857,77 @@ public class ConfigurationController : ControllerBase
             updated = true;
         }
 
+        // JF-1014 named cast targets. CastTargets is an array of {name, host,
+        // targetKind?, label?}; entries without a usable name+host pair are skipped
+        // (the same defensive shape as the bindings block above), but scheme-bearing
+        // hosts and DUPLICATE NAMES are rejected with a 400 (the name is the
+        // reference key the default tiers resolve against, so two rows cannot share
+        // one). DefaultCastTarget names one of the targets: empty means no default
+        // and is always allowed, a non-empty name matching no target is a 400. The
+        // name check runs against the PARSED list when both fields ride the same
+        // PATCH, and both land atomically (the config object is touched only after
+        // every check passed, so a rejected payload leaves the live state alone).
+        Collection<CastTargetDefinition> effectiveCastTargets = config.CastTargets;
+        if (req.TryGetValue("CastTargets", out var castTargetsToken) && castTargetsToken.Type == JTokenType.Array)
+        {
+            var parsedCastTargets = new Collection<CastTargetDefinition>();
+            foreach (JToken entry in castTargetsToken)
+            {
+                if (entry.Type != JTokenType.Object)
+                {
+                    continue;
+                }
+
+                string targetName = (entry.Value<string>("name") ?? entry.Value<string>("Name") ?? string.Empty).Trim();
+                string targetHost = (entry.Value<string>("host") ?? entry.Value<string>("Host") ?? string.Empty).Trim();
+                if (targetName.Length == 0 || targetHost.Length == 0)
+                {
+                    continue;
+                }
+
+                // The ONE scheme definition lives on the target (the save-time rule and
+                // the dial-time rule cannot drift), the same call the bindings use.
+                if (Alexa.Cast.SonosCastTarget.IsSchemeBearingHost(targetHost))
+                {
+                    return new JsonResult(new { error = $"Cast target host '{targetHost}' must be a bare host (IP, name, host:port, or [ipv6]:port), not a URL" }) { StatusCode = 400 };
+                }
+
+                if (PluginConfiguration.FindCastTargetByName(parsedCastTargets, targetName) != null)
+                {
+                    return new JsonResult(new { error = $"Duplicate cast target name '{targetName}'" }) { StatusCode = 400 };
+                }
+
+                parsedCastTargets.Add(new CastTargetDefinition
+                {
+                    Name = targetName,
+                    Host = targetHost,
+                    Label = (entry.Value<string>("label") ?? entry.Value<string>("Label") ?? string.Empty).Trim(),
+                    TargetKind = (entry.Value<string>("targetKind") ?? entry.Value<string>("TargetKind") ?? string.Empty).Trim(),
+                });
+            }
+
+            effectiveCastTargets = parsedCastTargets;
+        }
+
+        if (req.TryGetValue("DefaultCastTarget", out var defaultCastTargetToken) && defaultCastTargetToken.Type == JTokenType.String)
+        {
+            string defaultCastTarget = (defaultCastTargetToken.Value<string>() ?? string.Empty).Trim();
+            if (defaultCastTarget.Length > 0 && PluginConfiguration.FindCastTargetByName(effectiveCastTargets, defaultCastTarget) == null)
+            {
+                return new JsonResult(new { error = $"Default cast target '{defaultCastTarget}' matches no configured cast target" }) { StatusCode = 400 };
+            }
+
+            // Deferred with the CastTargets parse above so both fields land atomically.
+            config.DefaultCastTarget = defaultCastTarget;
+            updated = true;
+        }
+
+        if (!ReferenceEquals(effectiveCastTargets, config.CastTargets))
+        {
+            config.CastTargets = effectiveCastTargets;
+            updated = true;
+        }
+
         // Handle DefaultSearchResponseMode (string enum: "Thorough" or "Fast")
         if (req.TryGetValue("DefaultSearchResponseMode", out var defaultModeToken)
             && defaultModeToken.Type == JTokenType.String)
