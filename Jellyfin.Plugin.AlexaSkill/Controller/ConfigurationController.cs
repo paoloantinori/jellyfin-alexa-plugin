@@ -337,6 +337,36 @@ public class ConfigurationController : ControllerBase
             }
         }
 
+        // Handle DefaultCastTarget (JF-1015: the setter surface for the resolver's
+        // per-user named-target tier; string or null). An empty string or null clears
+        // the override so this user falls back to the global DefaultCastTarget; a
+        // non-empty value must name a configured CastTargets row (the same
+        // case-insensitive FindCastTargetByName compare the global config PATCH block
+        // validates against) or the request is rejected. The name is checked against
+        // the STORED CastTargets: this route never touches the target list itself, so
+        // no payload-scope parse like the global block's is needed here.
+        if (req.TryGetValue("DefaultCastTarget", out var userCastTargetToken))
+        {
+            if (userCastTargetToken.Type == JTokenType.Null
+                || (userCastTargetToken.Type == JTokenType.String
+                    && string.IsNullOrWhiteSpace(userCastTargetToken.Value<string>())))
+            {
+                pluginUser!.DefaultCastTarget = null;
+                updated = true;
+            }
+            else if (userCastTargetToken.Type == JTokenType.String)
+            {
+                string userCastTarget = userCastTargetToken.Value<string>()!.Trim();
+                if (PluginConfiguration.FindCastTargetByName(Plugin.Instance!.Configuration.CastTargets, userCastTarget) == null)
+                {
+                    return new JsonResult(new { error = $"Default cast target '{userCastTarget}' matches no configured cast target (alexaskill/api/user-skills/{userId})" }) { StatusCode = 400 };
+                }
+
+                pluginUser!.DefaultCastTarget = userCastTarget;
+                updated = true;
+            }
+        }
+
         if (!updated)
         {
             return new JsonResult(new { error = "No valid fields to update" }) { StatusCode = 400 };

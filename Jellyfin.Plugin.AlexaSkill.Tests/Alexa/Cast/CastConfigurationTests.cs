@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Net.Http;
+using System.Threading.Tasks;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Catalog;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Cast;
 using Jellyfin.Plugin.AlexaSkill.Alexa.ModelDeployment;
@@ -459,5 +460,116 @@ public class CastConfigurationTests
             config.Users.Clear();
             previousUsers.ForEach(config.Users.Add);
         }
+    }
+
+    // --- JF-1015: the per-user default cast target setter (user-skills PATCH leg) ---
+
+    /// <summary>Adds one bare plugin user to the shared live config for a per-user
+    /// PATCH row (TryResolvePluginUser finds it directly, no Jellyfin manager seam
+    /// needed) and restores the previous users CONTENT in Dispose.</summary>
+    private sealed class SingleUserScope : IDisposable
+    {
+        private readonly PluginConfiguration _config;
+        private readonly List<Jellyfin.Plugin.AlexaSkill.Entities.User> _previousUsers;
+        public Guid UserId { get; }
+
+        public SingleUserScope(PluginConfiguration config)
+        {
+            _config = config;
+            _previousUsers = config.Users.ToList();
+            UserId = Guid.NewGuid();
+            config.Users.Clear();
+            config.Users.Add(new Jellyfin.Plugin.AlexaSkill.Entities.User { Id = UserId });
+        }
+
+        public void Dispose()
+        {
+            _config.Users.Clear();
+            _previousUsers.ForEach(_config.Users.Add);
+        }
+    }
+
+    [Fact]
+    public async Task PatchUserDefaultCastTarget_KnownName_SetsTheOverride()
+    {
+        var controller = NewController();
+        var config = Plugin.Instance!.Configuration;
+        using var scope = new CastTargetsScope(config);
+        using var userScope = new SingleUserScope(config);
+        config.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.1.60" });
+
+        ActionResult result = await controller.UpdateUserSkill(
+            userScope.UserId.ToString(),
+            JObject.Parse("{\"DefaultCastTarget\":\"CUCINA\"}"));
+
+        Assert.IsType<JsonResult>(result);
+        // Stored verbatim (trimmed): the resolver's compare is case-insensitive, the
+        // same contract the global default tier saves under.
+        Assert.Equal("CUCINA", config.Users.Single().DefaultCastTarget);
+    }
+
+    [Fact]
+    public async Task PatchUserDefaultCastTarget_EmptyOrNull_ClearsTheOverride()
+    {
+        var controller = NewController();
+        var config = Plugin.Instance!.Configuration;
+        using var scope = new CastTargetsScope(config);
+        using var userScope = new SingleUserScope(config);
+        config.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.1.60" });
+        config.Users.Single().DefaultCastTarget = "cucina";
+
+        await controller.UpdateUserSkill(userScope.UserId.ToString(), JObject.Parse("{\"DefaultCastTarget\":\"\"}"));
+        Assert.Null(config.Users.Single().DefaultCastTarget);
+
+        // Re-set, then an explicit null clears the same way.
+        await controller.UpdateUserSkill(userScope.UserId.ToString(), JObject.Parse("{\"DefaultCastTarget\":\"cucina\"}"));
+        Assert.Equal("cucina", config.Users.Single().DefaultCastTarget);
+        await controller.UpdateUserSkill(userScope.UserId.ToString(), JObject.Parse("{\"DefaultCastTarget\":null}"));
+        Assert.Null(config.Users.Single().DefaultCastTarget);
+    }
+
+    [Fact]
+    public async Task PatchUserDefaultCastTarget_UnknownName_RejectedWith400NamingValueAndRoute()
+    {
+        var controller = NewController();
+        var config = Plugin.Instance!.Configuration;
+        using var scope = new CastTargetsScope(config);
+        using var userScope = new SingleUserScope(config);
+        config.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.1.60" });
+        config.Users.Single().DefaultCastTarget = "cucina";
+
+        ActionResult result = await controller.UpdateUserSkill(
+            userScope.UserId.ToString(),
+            JObject.Parse("{\"DefaultCastTarget\":\"salotto\"}"));
+
+        JsonResult json = Assert.IsType<JsonResult>(result);
+        Assert.Equal(400, json.StatusCode);
+        Assert.Contains("salotto", json.Value!.ToString(), StringComparison.Ordinal);
+        Assert.Contains("user-skills", json.Value.ToString(), StringComparison.Ordinal);
+        // The rejected name never landed: the previous override survives.
+        Assert.Equal("cucina", config.Users.Single().DefaultCastTarget);
+    }
+
+    [Fact]
+    public async Task PatchUserDefaultCastTarget_SurvivesXmlSerializationRoundTrip()
+    {
+        // The setter's value rides the on-disk XmlSerializer configuration exactly the
+        // way the resolver reads it back: a PATCH-set override must deserialize intact.
+        var controller = NewController();
+        var config = Plugin.Instance!.Configuration;
+        using var scope = new CastTargetsScope(config);
+        using var userScope = new SingleUserScope(config);
+        config.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.1.60" });
+
+        await controller.UpdateUserSkill(userScope.UserId.ToString(), JObject.Parse("{\"DefaultCastTarget\":\"cucina\"}"));
+
+        var serializer = new System.Xml.Serialization.XmlSerializer(typeof(PluginConfiguration));
+        using var ms = new System.IO.MemoryStream();
+        serializer.Serialize(ms, config);
+        ms.Position = 0;
+        var deserialized = (PluginConfiguration)serializer.Deserialize(ms)!;
+
+        Jellyfin.Plugin.AlexaSkill.Entities.User roundTripped = Assert.Single(deserialized.Users);
+        Assert.Equal("cucina", roundTripped.DefaultCastTarget);
     }
 }

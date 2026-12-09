@@ -246,7 +246,7 @@
                             <button is="emby-button" type="button" class="raised button-submit block" id="addCastTargetBtn" style="display:inline-block;">Add named target</button>
                             <div style="margin-top:0.75em;">
                                 <select is="emby-select" id="DefaultCastTarget" name="DefaultCastTarget" label="Default cast target"></select>
-                                <div class="fieldDescription">Default cast target: the named target requests cast to when the device has no row above. A name matching no target is rejected on Save. Devices with no row and no default keep the Echo behavior. (A per-user default exists in the data model but has no settings surface yet.)</div>
+                                <div class="fieldDescription">Default cast target: the named target requests cast to when the device has no row above. A name matching no target is rejected on Save. Devices with no row and no default keep the Echo behavior. A per-user default can be set in each user's row below; a user's own choice outranks this global one.</div>
                             </div>
                     </details>
 
@@ -1134,9 +1134,14 @@
                 return out;
             }
 
-            function refreshDefaultCastTargetOptions() {
-                var sel = document.querySelector("#DefaultCastTarget");
-                if (!sel) { return; }
+            // JF-1015: (re)build ONE cast-target dropdown's options from the named-target
+            // table on screen: (none) first (the empty value that clears the override),
+            // then one option per complete row. The previous selection is restored
+            // case-insensitively, the same rule the global selector saves under
+            // (JF-1014 review N2); a previous name no row matches restores to (none).
+            // One builder for the global selector and the per-user dropdowns so neither
+            // can ever offer a name that is not on screen.
+            function buildCastTargetOptions(sel) {
                 var previous = sel.value;
                 var names = collectCastTargets().map(function (t) { return t.name; });
                 sel.innerHTML = "";
@@ -1150,12 +1155,19 @@
                     opt.textContent = n;
                     sel.appendChild(opt);
                 });
-                // Case-insensitive restore: the server resolves and saves the default
-                // name case-insensitively, so a case-variant stored value must still
-                // select its option instead of reading (none) and silently clearing
-                // on the next Save (review N2).
                 var match = names.filter(function(n) { return n.toLowerCase() === (previous || "").toLowerCase(); })[0];
                 sel.value = match || "";
+            }
+
+            function refreshDefaultCastTargetOptions() {
+                var sel = document.querySelector("#DefaultCastTarget");
+                if (sel) { buildCastTargetOptions(sel); }
+                // The per-user dropdowns (JF-1015) live in each user row's details
+                // panel; they rebuild alongside the global selector so a target add,
+                // rename, or removal is reflected without a page reload. A stored
+                // per-user name the rename killed reads (none) from here on, so the
+                // next Save clears it instead of failing the server's unknown-name 400.
+                document.querySelectorAll('#userTableBody select[data-field="DefaultCastTarget"]').forEach(buildCastTargetOptions);
             }
 
             var _cachedLibraries = null;
@@ -1733,6 +1745,24 @@
                 pbGroup.appendChild(panelField(null, areSel,
                     'When on, "play album X" starts at the first track this user has not finished yet. When off, an album always starts at track 1. Overrides the global default.'));
 
+                // JF-1015: this user's default cast target. Options come from the SAME
+                // on-screen named-target table the global selector resolves against
+                // (the one buildCastTargetOptions builder, so a name not on screen can
+                // never be offered); (none) is the empty value and clears the override
+                // so this user falls back to the global default cast target. A stored
+                // name no row matches (the target was deleted or renamed after this
+                // user saved) reads (none), and the next Save clears it, the same
+                // stale-name rule the global selector documents. Set the stored value
+                // BEFORE the build so its case-insensitive restore picks it up.
+                var dctWrap = panelSelect("DefaultCastTarget", "Default Cast Target", [], "");
+                var dctSelect = dctWrap.querySelector("select");
+                if (dctSelect) {
+                    dctSelect.value = user.DefaultCastTarget || "";
+                    buildCastTargetOptions(dctSelect);
+                }
+                pbGroup.appendChild(panelField(null, dctWrap,
+                    "Where this user's requests cast when the asking Echo has no device binding row. (none) uses the global default cast target."));
+
                 // Announce-position checkbox — emby checkboxContainer pattern
                 var announceField = document.createElement("div");
                 announceField.className = "checkboxContainer checkboxContainer-withDescription";
@@ -2189,6 +2219,12 @@
                                 var announcePos = field("AnnouncePositionOnResume");
                                 var songSync = field("CatalogSongSyncEnabled");
                                 var songSyn = field("CatalogSongSynonymsEnabled");
+                                // JF-1015: the per-user default cast target dropdown. A
+                                // missing control (emby upgrade hiccup) sends the key
+                                // UNDEFINED, which JSON.stringify omits, so the stored
+                                // override survives instead of being silently cleared
+                                // (the same discipline as the triStateReadable guard).
+                                var dctSel = field("DefaultCastTarget");
 
                                 // Map tri-state selects to JSON: inherit -> null (use global), true/false -> bool
                                 function triState(sel) {
@@ -2226,7 +2262,8 @@
                                     "AnnounceNowPlaying": triState(anpSel),
                                     "AnnounceAudioPlays": triState(aapSel),
                                     "DiagnosticInteractionLogging": triState(dilSel),
-                                    "AlbumResumeEnabled": triState(areSel)
+                                    "AlbumResumeEnabled": triState(areSel),
+                                    "DefaultCastTarget": dctSel ? dctSel.value : undefined
                                 };
 
                                 perRowPromises.push(ApiClient.ajax({
