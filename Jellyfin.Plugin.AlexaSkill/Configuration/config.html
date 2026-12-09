@@ -628,6 +628,7 @@
                     // selects (none) and the next Save clears it instead of blocking on
                     // the server's unknown-name 400.
                     renderCastTargets(config.CastTargets || []);
+                    captureStoredCastTargetNames(config.CastTargets || []);
                     var defaultCastTargetSel = document.querySelector("#DefaultCastTarget");
                     if (defaultCastTargetSel) {
                         var dval = (config.DefaultCastTarget || "").toLowerCase();
@@ -1141,9 +1142,15 @@
             // (JF-1014 review N2); a previous name no row matches restores to (none).
             // One builder for the global selector and the per-user dropdowns so neither
             // can ever offer a name that is not on screen.
-            function buildCastTargetOptions(sel) {
-                var previous = sel.value;
-                var names = collectCastTargets().map(function (t) { return t.name; });
+            function buildCastTargetOptions(sel, previousOverride) {
+                buildCastTargetOptionsFromNames(sel, collectCastTargets().map(function (t) { return t.name; }), previousOverride);
+            }
+
+            function buildCastTargetOptionsFromNames(sel, names, previousOverride) {
+                // previousOverride: the caller's stored value when the select is BRAND
+                // NEW (still option-less, where .value assignment is a spec no-op: the
+                // JF-1015 simplify round's finding); existing selects keep their own
+                // current selection as the restore seed.
                 sel.innerHTML = "";
                 var none = document.createElement("option");
                 none.value = "";
@@ -1159,15 +1166,28 @@
                 sel.value = match || "";
             }
 
+            // The names the LAST SAVED config carries (set at load and after every
+            // successful save): the per-user dropdowns seed from THESE, never from the
+            // dirty on-screen table, so a half-typed rename cannot make a user's
+            // select read (none) and silently clear a still-valid override on the next
+            // Save (the JF-1015 review's A1).
+            var storedCastTargetNames = [];
+            function captureStoredCastTargetNames(castTargets) {
+                storedCastTargetNames = (castTargets || []).filter(function (t) { return t && t.name; }).map(function (t) { return t.name; });
+            }
+            function refreshStoredOptionsIntoUserSelects() {
+                document.querySelectorAll('#userTableBody select[data-field="DefaultCastTarget"]').forEach(function (sel) {
+                    buildCastTargetOptionsFromNames(sel, storedCastTargetNames);
+                });
+            }
+
             function refreshDefaultCastTargetOptions() {
                 var sel = document.querySelector("#DefaultCastTarget");
                 if (sel) { buildCastTargetOptions(sel); }
-                // The per-user dropdowns (JF-1015) live in each user row's details
-                // panel; they rebuild alongside the global selector so a target add,
-                // rename, or removal is reflected without a page reload. A stored
-                // per-user name the rename killed reads (none) from here on, so the
-                // next Save clears it instead of failing the server's unknown-name 400.
-                document.querySelectorAll('#userTableBody select[data-field="DefaultCastTarget"]').forEach(buildCastTargetOptions);
+                // The per-user dropdowns (JF-1015) rebuild from the STORED names (the
+                // A1 fix): they only change after a successful save reloads them, so a
+                // mid-edit table never strands a user override into (none).
+                refreshStoredOptionsIntoUserSelects();
             }
 
             var _cachedLibraries = null;
@@ -1752,13 +1772,15 @@
                 // so this user falls back to the global default cast target. A stored
                 // name no row matches (the target was deleted or renamed after this
                 // user saved) reads (none), and the next Save clears it, the same
-                // stale-name rule the global selector documents. Set the stored value
-                // BEFORE the build so its case-insensitive restore picks it up.
+                // stale-name rule the global selector documents. The stored value rides
+                // the builder's previousOverride parameter: assigning .value on the
+                // option-less select the old code created first was a spec no-op, so
+                // every panel Save silently sent the empty clear value and wiped the
+                // override (the JF-1015 simplify round's finding).
                 var dctWrap = panelSelect("DefaultCastTarget", "Default Cast Target", [], "");
                 var dctSelect = dctWrap.querySelector("select");
                 if (dctSelect) {
-                    dctSelect.value = user.DefaultCastTarget || "";
-                    buildCastTargetOptions(dctSelect);
+                    buildCastTargetOptionsFromNames(dctSelect, storedCastTargetNames, user.DefaultCastTarget || "");
                 }
                 pbGroup.appendChild(panelField(null, dctWrap,
                     "Where this user's requests cast when the asking Echo has no device binding row. (none) uses the global default cast target."));
@@ -2134,6 +2156,13 @@
                         data: JSON.stringify(generalConfig),
                         contentType: "application/json"
                     }).then(function () {
+
+                        // The committed target names now match what the server stored:
+                        // re-capture them BEFORE the per-user rows ride, so each user's
+                        // select (and its Save payload) is seeded from the committed
+                        // state, never the dirty table (the A1 fix's save half).
+                        captureStoredCastTargetNames(collectCastTargets());
+                        refreshStoredOptionsIntoUserSelects();
 
                         // Collect each summary row's save promise. JF-365: each user is now
                         // a summary row + details row; only summary rows carry data-id and

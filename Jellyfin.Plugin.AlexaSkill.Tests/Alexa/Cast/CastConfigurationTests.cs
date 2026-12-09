@@ -572,4 +572,39 @@ public class CastConfigurationTests
         Jellyfin.Plugin.AlexaSkill.Entities.User roundTripped = Assert.Single(deserialized.Users);
         Assert.Equal("cucina", roundTripped.DefaultCastTarget);
     }
+
+    [Fact]
+    public void PatchCastTargets_RemovingAUserReferencedTarget_IsRejectedNamingTheUser()
+    {
+        // The JF-1015 review's A2: the stranding guard covers PER-USER references (the
+        // resolver is terminal at an unknown user-tier name, so a stranded override
+        // silently stops that user casting instead of falling back to the global).
+        var controller = NewController();
+        var config = Plugin.Instance!.Configuration;
+        using var scope = new CastTargetsScope(config);
+        var previousUsers = config.Users.ToList();
+        config.Users.Clear();
+        try
+        {
+            config.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "chromecast" });
+            var user = new Jellyfin.Plugin.AlexaSkill.Entities.User { Id = Guid.NewGuid() };
+            user.DefaultCastTarget = "cucina";
+            config.Users.Add(user);
+
+            ActionResult result = controller.UpdateGeneralConfig(JObject.Parse(
+                "{\"CastTargets\":[{\"name\":\"salotto\",\"host\":\"192.168.21.50\",\"targetKind\":\"sonos\"}]}"));
+
+            JsonResult json = Assert.IsType<JsonResult>(result);
+            Assert.Equal(400, json.StatusCode);
+            string body = json.Value!.ToString();
+            Assert.Contains("user(s)", body, StringComparison.Ordinal);
+            // The user override survived the rejection.
+            Assert.Equal("cucina", user.DefaultCastTarget);
+        }
+        finally
+        {
+            config.Users.Clear();
+            previousUsers.ForEach(config.Users.Add);
+        }
+    }
 }

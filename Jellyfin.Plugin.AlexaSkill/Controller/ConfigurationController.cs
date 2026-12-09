@@ -98,7 +98,23 @@ public class ConfigurationController : ControllerBase
         bool invocationNameChanged = false;
 
         // Handle InvocationName (requires UserSkill to exist)
-        if (req.TryGetValue("InvocationName", out var invocationToken)
+// JF-1015 review P3: validate the DefaultCastTarget payload BEFORE any leg
+        // mutates the shared config (a 400 after mutations leaves un-persisted
+        // in-memory state that the next successful save commits incidentally).
+        if (req.TryGetValue("DefaultCastTarget", out var dctToken))
+        {
+            if (dctToken.Type == JTokenType.String)
+            {
+                string dctValue = dctToken.Value<string>()!.Trim();
+                if (dctValue.Length > 0
+                    && PluginConfiguration.FindCastTargetByName(Plugin.Instance!.Configuration.CastTargets, dctValue) == null)
+                {
+                    return new JsonResult(new { error = $"Default cast target '{dctValue}' matches no configured cast target (alexaskill/api/user-skills/{userId})" }) { StatusCode = 400 };
+                }
+            }
+        }
+
+                if (req.TryGetValue("InvocationName", out var invocationToken)
             && invocationToken.Type == JTokenType.String)
         {
             string invocationName = invocationToken.Value<string>()!;
@@ -339,12 +355,12 @@ public class ConfigurationController : ControllerBase
 
         // Handle DefaultCastTarget (JF-1015: the setter surface for the resolver's
         // per-user named-target tier; string or null). An empty string or null clears
-        // the override so this user falls back to the global DefaultCastTarget; a
-        // non-empty value must name a configured CastTargets row (the same
-        // case-insensitive FindCastTargetByName compare the global config PATCH block
-        // validates against) or the request is rejected. The name is checked against
-        // the STORED CastTargets: this route never touches the target list itself, so
-        // no payload-scope parse like the global block's is needed here.
+        // the override so this user falls back to the global DefaultCastTarget. The
+        // VALIDATION ran before any mutating block (the pre-amble at the route head,
+        // the review P3 hoist: this leg's 400 must not leave earlier legs' in-memory
+        // mutations alive); only the assignment lives here. The name is checked
+        // against the STORED CastTargets: this route never touches the target list
+        // itself, so no payload-scope parse like the global block's is needed here.
         if (req.TryGetValue("DefaultCastTarget", out var userCastTargetToken))
         {
             if (userCastTargetToken.Type == JTokenType.Null
@@ -356,13 +372,7 @@ public class ConfigurationController : ControllerBase
             }
             else if (userCastTargetToken.Type == JTokenType.String)
             {
-                string userCastTarget = userCastTargetToken.Value<string>()!.Trim();
-                if (PluginConfiguration.FindCastTargetByName(Plugin.Instance!.Configuration.CastTargets, userCastTarget) == null)
-                {
-                    return new JsonResult(new { error = $"Default cast target '{userCastTarget}' matches no configured cast target (alexaskill/api/user-skills/{userId})" }) { StatusCode = 400 };
-                }
-
-                pluginUser!.DefaultCastTarget = userCastTarget;
+                pluginUser!.DefaultCastTarget = userCastTargetToken.Value<string>()!.Trim();
                 updated = true;
             }
         }
@@ -667,14 +677,35 @@ public class ConfigurationController : ControllerBase
             effectiveCastTargets = parsedCastTargets;
         }
 
-        // The stored default is validated against the EFFECTIVE list (the payload's
+        // The stored defaults are validated against the EFFECTIVE list (the payload's
         // when CastTargets rides the PATCH, else the stored one) even when
-        // DefaultCastTarget is absent: a CastTargets-only PATCH that removes the
-        // default-named target must 400, not save a stranded default (review N5).
-        if (req.ContainsKey("CastTargets") && config.DefaultCastTarget.Trim().Length > 0
-            && PluginConfiguration.FindCastTargetByName(effectiveCastTargets, config.DefaultCastTarget.Trim()) == null)
+        // DefaultCastTarget is absent: a CastTargets-only PATCH that removes a
+        // referenced name must 400, not save a stranded reference (review N5 + the
+        // JF-1015 review's A2: per-user overrides reference the same names, and the
+        // resolver is TERMINAL at an unknown user-tier name, so a stranded user
+        // override silently stops that user casting instead of falling back).
+        if (req.ContainsKey("CastTargets"))
         {
-            return new JsonResult(new { error = $"The stored default cast target '{config.DefaultCastTarget.Trim()}' matches no cast target in the payload" }) { StatusCode = 400 };
+            if (config.DefaultCastTarget.Trim().Length > 0
+                && PluginConfiguration.FindCastTargetByName(effectiveCastTargets, config.DefaultCastTarget.Trim()) == null)
+            {
+                return new JsonResult(new { error = $"The stored default cast target '{config.DefaultCastTarget.Trim()}' matches no cast target in the payload" }) { StatusCode = 400 };
+            }
+
+            var strandedUsers = new List<string>();
+            foreach (User u in config.Users)
+            {
+                string name = (u.DefaultCastTarget ?? string.Empty).Trim();
+                if (name.Length > 0 && PluginConfiguration.FindCastTargetByName(effectiveCastTargets, name) == null)
+                {
+                    strandedUsers.Add(u.Username);
+                }
+            }
+
+            if (strandedUsers.Count > 0)
+            {
+                return new JsonResult(new { error = $"The payload drops a cast target still used as the default of user(s) {string.Join(", ", strandedUsers)}" }) { StatusCode = 400 };
+            }
         }
 
         if (req.TryGetValue("DefaultCastTarget", out var defaultCastTargetToken) && defaultCastTargetToken.Type == JTokenType.String)
