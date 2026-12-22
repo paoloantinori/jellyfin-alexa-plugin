@@ -1378,6 +1378,84 @@ public class VideoAudioControllerPureTests : VideoAudioControllerTestHarness
     }
 
     /// <summary>
+    /// JF-1016: the variant family's floor relation, the twin of the episode/
+    /// audiobook/song pins: the floor listing's last entry must stay hold-reachable
+    /// at the first fetch's worst head, or the entries the listing promises would
+    /// 404 past the JF-503 hold's reach (the tail death the window exists to
+    /// prevent).
+    /// </summary>
+    [Fact]
+    public void VariantPrewriteWindowFloor_RespectsSegmentHoldLookahead()
+    {
+        Assert.True(
+            VideoAudioController.VariantPrewriteWindowFloorSegments <= VideoAudioController.SegmentHoldLookahead,
+            $"variant floor {VideoAudioController.VariantPrewriteWindowFloorSegments} exceeds the hold lookahead {VideoAudioController.SegmentHoldLookahead}");
+    }
+
+    /// <summary>
+    /// JF-1016: the variant writer's rate scaling, the family's own axes. A 993s
+    /// podcast episode at speed 1500 produces a ~662s OUTPUT timeline, so the listing
+    /// must span 67 ten-second segments (the incident's encode produced 100 at rate
+    /// 1000; promising the unscaled 100 at 1.5x would put the live edge past the
+    /// stream's real end).
+    /// </summary>
+    [Fact]
+    public void WriteVariantPlaylist_SpeedRate_ScalesTheOutputTimeline()
+    {
+        string playlistPath = Path.Combine(_tempDir, "variant-speed-listing.m3u8");
+
+        VideoAudioController.WriteVariantPlaylist(
+            playlistPath, "/alexaskill/api/audio-speed/ITEM/1500/segments/0/", TimeSpan.FromSeconds(993.75).Ticks, 1500L, "tk");
+
+        string content = File.ReadAllText(playlistPath);
+        Assert.Contains("#EXT-X-TARGETDURATION:10", content, StringComparison.Ordinal);
+        Assert.Contains("/alexaskill/api/audio-speed/ITEM/1500/segments/0/seg_0000.ts?token=tk", content, StringComparison.Ordinal);
+        Assert.Contains("seg_0066.ts", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("seg_0067.ts", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("#EXT-X-ENDLIST", content, StringComparison.Ordinal);
+        Assert.Equal(67, VideoAudioController.CountSegmentsInPlaylist(content));
+    }
+
+    /// <summary>
+    /// JF-1016: the episode-audio variant (rate 1000) spans the content timeline
+    /// directly: the incident's own numbers (993.75s of content, 100 segments).
+    /// </summary>
+    [Fact]
+    public void WriteVariantPlaylist_IdentityRate_SpansTheContentTimeline()
+    {
+        string playlistPath = Path.Combine(_tempDir, "variant-identity-listing.m3u8");
+
+        VideoAudioController.WriteVariantPlaylist(
+            playlistPath, "/alexaskill/api/video-audio/episode/ITEM/audio-segments/0/", TimeSpan.FromSeconds(993.75).Ticks, 1000L, null);
+
+        string content = File.ReadAllText(playlistPath);
+        Assert.Contains("#EXT-X-TARGETDURATION:10", content, StringComparison.Ordinal);
+        Assert.Contains("seg_0099.ts", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("seg_0100.ts", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("?token=", content, StringComparison.Ordinal);
+        Assert.Equal(100, VideoAudioController.CountSegmentsInPlaylist(content));
+    }
+
+    /// <summary>
+    /// JF-1016: a start-shifted encode's listing spans the REMAINING timeline (the
+    /// served timeline begins at the seek point), the caller-side contract the
+    /// call-site closures implement.
+    /// </summary>
+    [Fact]
+    public void WriteVariantPlaylist_RemainingTimeline_AfterASeek()
+    {
+        string playlistPath = Path.Combine(_tempDir, "variant-remaining-listing.m3u8");
+
+        // 45min item, 5min in: the remaining 40min at rate 1000 = 240 ten-second segments.
+        VideoAudioController.WriteVariantPlaylist(
+            playlistPath, "/alexaskill/api/video-audio/episode/ITEM/audio-segments/30000000000/", TimeSpan.FromMinutes(40).Ticks, 1000L, "tk");
+
+        string content = File.ReadAllText(playlistPath);
+        Assert.Equal(240, VideoAudioController.CountSegmentsInPlaylist(content));
+        Assert.Contains("seg_0239.ts", content, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Real ffmpeg failure lines must classify as errors so the drain logs them
     /// immediately at Warning instead of aggregating them (JF-515).
     /// </summary>
