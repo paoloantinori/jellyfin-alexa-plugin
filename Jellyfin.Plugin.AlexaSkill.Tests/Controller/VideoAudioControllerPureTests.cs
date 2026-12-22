@@ -1378,6 +1378,95 @@ public class VideoAudioControllerPureTests : VideoAudioControllerTestHarness
     }
 
     /// <summary>
+    /// JF-1016 device round 2: the window is anchored to the ENCODE HEAD, never to
+    /// elapsed wall time. The incident's own numbers: a 40x-realtime audio-speed
+    /// encode sat at head 22 eleven seconds in, and the former elapsed pacing cap
+    /// served 4 of 91 entries there (the device starved in pre-roll and never
+    /// started); head-anchoring serves 23. For a realtime encode the two anchors
+    /// coincide (the cap was redundant), so this pins the fix without changing the
+    /// slow families' behavior.
+    /// </summary>
+    [Fact]
+    public void ComputePrewriteWindow_FastEncode_TracksTheHeadNotElapsed()
+    {
+        string dir = Path.Combine(_tempDir, "jf1016-window-fast");
+        Directory.CreateDirectory(dir);
+        string prewrite = Path.Combine(dir, "playlist-full.m3u8");
+        File.WriteAllText(prewrite, "#EXTM3U\n");
+        // 23 segments on disk (head 22), prewrite written 11s ago: the elapsed cap
+        // would have served floor(max) = 4-ish entries; the head anchor serves 23.
+        File.SetLastWriteTimeUtc(prewrite, DateTime.UtcNow.AddSeconds(-11));
+        for (int i = 0; i <= 22; i++)
+        {
+            File.WriteAllText(Path.Combine(dir, $"seg_{i:D4}.ts"), "x");
+        }
+
+        VideoAudioController.PrewriteWindow window = VideoAudioController.ComputePrewriteWindow(prewrite, segmentSeconds: 10, floorSegments: 2, leadSegments: 3, paceToElapsed: false);
+        Assert.Equal(22, window.HeadSegment);
+        Assert.Equal(23, window.WindowSegments);
+    }
+
+    /// <summary>
+    /// JF-1016 device round 2: the family wiring of the pacing axis is PINNED (the
+    /// pure-branch tests cannot see it): the two variant families carry
+    /// PaceWindowToElapsed=false (the audio-speed one via the with-expression
+    /// inheritance) and the three VideoApp/ExoPlayer families keep the default
+    /// true, so a dropped named argument, a reordered record field, or a sixth
+    /// family copied from a paced initializer fails HERE instead of silently
+    /// reverting the variant path to the starving elapsed pacing.
+    /// </summary>
+    [Fact]
+    public void WindowedPrewriteFamilies_PacingAxisWiring_IsPinned()
+    {
+        Assert.False(VideoAudioController.EpisodeAudioWindowedPrewriteServe_PaceToElapsed);
+        Assert.False(VideoAudioController.AudioSpeedWindowedPrewriteServe_PaceToElapsed);
+        Assert.True(VideoAudioController.EpisodeWindowedPrewriteServe_PaceToElapsed);
+        Assert.True(VideoAudioController.SongWindowedPrewriteServe_PaceToElapsed);
+        Assert.True(VideoAudioController.AudiobookWindowedPrewriteServe_PaceToElapsed);
+    }
+
+    /// <summary>
+    /// JF-1016 device round 2: the PACED families (VideoApp/ExoPlayer consumers)
+    /// keep the elapsed cap verbatim: at prewrite age ~0 with head 7 the window is
+    /// the 3-entry lead (the listing's end tracks the playback position so the
+    /// live-edge join starts at segment 0, the JF-778 incident's protection).
+    /// </summary>
+    [Fact]
+    public void ComputePrewriteWindow_PacedFamily_KeepsTheElapsedCap()
+    {
+        string dir = Path.Combine(_tempDir, "jf1016-window-paced");
+        Directory.CreateDirectory(dir);
+        string prewrite = Path.Combine(dir, "playlist-full.m3u8");
+        File.WriteAllText(prewrite, "#EXTM3U\n");
+        File.SetLastWriteTimeUtc(prewrite, DateTime.UtcNow);
+        for (int i = 0; i <= 7; i++)
+        {
+            File.WriteAllText(Path.Combine(dir, $"seg_{i:D4}.ts"), "x");
+        }
+
+        VideoAudioController.PrewriteWindow window = VideoAudioController.ComputePrewriteWindow(prewrite, segmentSeconds: 10, floorSegments: 2, leadSegments: 3, paceToElapsed: true);
+        Assert.Equal(7, window.HeadSegment);
+        Assert.Equal(3, window.WindowSegments);
+    }
+
+    /// <summary>
+    /// JF-1016 device round 2: the floor still binds before the first segment lands
+    /// (head -1), the startup shape the JF-778 floor exists for.
+    /// </summary>
+    [Fact]
+    public void ComputePrewriteWindow_EmptyEncode_ServesTheFloor()
+    {
+        string dir = Path.Combine(_tempDir, "jf1016-window-empty");
+        Directory.CreateDirectory(dir);
+        string prewrite = Path.Combine(dir, "playlist-full.m3u8");
+        File.WriteAllText(prewrite, "#EXTM3U\n");
+
+        VideoAudioController.PrewriteWindow window = VideoAudioController.ComputePrewriteWindow(prewrite, segmentSeconds: 10, floorSegments: 2, leadSegments: 3, paceToElapsed: false);
+        Assert.Equal(-1, window.HeadSegment);
+        Assert.Equal(2, window.WindowSegments);
+    }
+
+    /// <summary>
     /// JF-1016: the variant family's floor relation, the twin of the episode/
     /// audiobook/song pins: the floor listing's last entry must stay hold-reachable
     /// at the first fetch's worst head, or the entries the listing promises would

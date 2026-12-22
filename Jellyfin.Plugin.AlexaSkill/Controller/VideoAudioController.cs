@@ -221,7 +221,11 @@ public class VideoAudioController : ControllerBase
     /// </summary>
     /// <summary>
     /// JF-1016 windowed prewrite serve for the VARIANT paths, the LEAD at their 10s
-    /// segments: 3 entries = 30s of playable headroom over the growing window.
+    /// segments. THREADED BUT INERT for the unpaced family (JF-1016 device round 2:
+    /// the unpaced branch ignores the lead, and the variant serve always starts at
+    /// offset 0 so the honor band, the lead's only other consumer, never reads it):
+    /// the value is kept as the flip-back reserve, so restoring elapsed pacing (a
+    /// future family whose consumer joins at the live edge) needs no new constant.
     /// </summary>
     internal const int VariantPrewriteWindowLeadSegments = 3;
 
@@ -2608,6 +2612,21 @@ public class VideoAudioController : ControllerBase
     /// Read-only.
     /// </summary>
     internal static int EncodeGateConfiguredCapacityForTest => _encodeGateCapacity;
+
+    /// <summary>
+    /// JF-1016 device round 2: the test seam pinning the prewrite families' pacing
+    /// axis wiring (the family records are private; the pure ComputePrewriteWindow
+    /// tests cannot see which family carries which semantics).
+    /// </summary>
+    internal static bool EpisodeAudioWindowedPrewriteServe_PaceToElapsed => EpisodeAudioWindowedPrewriteServe.PaceWindowToElapsed;
+
+    internal static bool AudioSpeedWindowedPrewriteServe_PaceToElapsed => AudioSpeedWindowedPrewriteServe.PaceWindowToElapsed;
+
+    internal static bool EpisodeWindowedPrewriteServe_PaceToElapsed => EpisodeWindowedPrewriteServe.PaceWindowToElapsed;
+
+    internal static bool SongWindowedPrewriteServe_PaceToElapsed => SongWindowedPrewriteServe.PaceWindowToElapsed;
+
+    internal static bool AudiobookWindowedPrewriteServe_PaceToElapsed => AudiobookWindowedPrewriteServe.PaceWindowToElapsed;
 
     /// <summary>
     /// The ONE variant-HLS serve core (JF-637, collapsing the JF-507 episode-audio
@@ -5523,10 +5542,16 @@ public class VideoAudioController : ControllerBase
     /// the JF-817 fix shape, with the registry-threaded real anchor the
     /// trigger's follow-up), and the window
     /// max(floor, min(head + 1, elapsed + lead)) parameterized by the caller
-    /// family's segment seconds and calibrated floor/lead. The window starts
-    /// at the floor, grows one entry per segment-seconds of elapsed (1x
-    /// playback, so the player trails the edge), and the head cap keeps the
-    /// listing inside the encoded region for stalled encodes. Degenerate
+    /// family's segment seconds and calibrated floor/lead, and by the pacing
+    /// axis. PACED (paceToElapsed, the VideoApp/ExoPlayer families whose players
+    /// join a no-ENDLIST listing at its live edge): the window starts at the
+    /// floor, grows one entry per segment-seconds of elapsed (1x playback, so
+    /// the player trails the edge), and the head cap keeps the listing inside
+    /// the encoded region for stalled encodes. UNPACED (the variant family,
+    /// JF-1016 device round 2: the AudioPlayer honors the directive's offset and
+    /// the ~40x-realtime audio encodes starve under the elapsed cap): the window
+    /// is max(floor, head + 1), every encoded segment 0 through the head.
+    /// Degenerate
     /// mtimes degrade BOUNDED, never to the full listing: a future-dated
     /// mtime zeroes the growth term (the lead plus the floor remains), and
     /// the vanished-file 1601 sentinel clamps at int.MaxValue - lead so the
@@ -5537,18 +5562,38 @@ public class VideoAudioController : ControllerBase
     /// <param name="segmentSeconds">The family's segment length (its -hls_time; the elapsed pacing).</param>
     /// <param name="floorSegments">The family's window floor (its calibrated const).</param>
     /// <param name="leadSegments">The family's window lead (its calibrated const).</param>
+    /// <param name="paceToElapsed">Whether the elapsed-time pacing cap applies (the
+    /// VideoApp/ExoPlayer families) or the window tracks the encode head (the
+    /// AudioPlayer variant family, JF-1016 device round 2). Deliberately no
+    /// default: a caller must state the family's semantics.</param>
     /// <returns>The head segment, the window entry count, and the prewrite age (for the callers' logs).</returns>
-    internal static PrewriteWindow ComputePrewriteWindow(string prewritePath, int segmentSeconds, int floorSegments, int leadSegments)
+    internal static PrewriteWindow ComputePrewriteWindow(string prewritePath, int segmentSeconds, int floorSegments, int leadSegments, bool paceToElapsed)
     {
         int head = GetHighestSegmentNumber(Path.GetDirectoryName(prewritePath));
         TimeSpan prewriteAge = DateTime.UtcNow - System.IO.File.GetLastWriteTimeUtc(prewritePath);
+        // JF-1016 device round 2 (2026-12-22 sera): the elapsed pacing cap is a
+        // PER-FAMILY axis. For the VideoApp/ExoPlayer consumers (paceToElapsed, the
+        // episode/song/audiobook families) the cap is load-bearing: ExoPlayer joins a
+        // no-ENDLIST listing at its live edge (end minus 3x TARGETDURATION, the
+        // JF-778 incident), so the listing's end must track the PLAYBACK position,
+        // and elapsed wall time is the realtime-encode proxy for it. For the
+        // AudioPlayer consumers (the variant family, paceToElapsed=false) the
+        // directive's offset 0 is honored (device-verified: the resumed Morning
+        // episode played from its stream start), and the audio-only encodes run at
+        // ~40x realtime, where the elapsed cap STARVED the listing (2..7 of 91
+        // entries while 93 segments existed on disk: the device sat in pre-roll,
+        // never started, and a same-token relaunch replayed its stale buffer and
+        // finished at the buffer's 60s edge): those serve every encoded segment,
+        // 0 through the head (the listing ends AT the highest encoded segment and
+        // never promises an un-encoded one; head + 1 itself stays reachable through
+        // the JF-503 hold when the encode advances).
         long elapsedSegmentsRaw = prewriteAge > TimeSpan.Zero
             ? (long)(prewriteAge.TotalSeconds / segmentSeconds)
             : 0;
         int elapsedSegments = (int)Math.Min(elapsedSegmentsRaw, int.MaxValue - leadSegments);
-        int windowSegments = Math.Max(
-            floorSegments,
-            Math.Min(head + 1, elapsedSegments + leadSegments));
+        int windowSegments = paceToElapsed
+            ? Math.Max(floorSegments, Math.Min(head + 1, elapsedSegments + leadSegments))
+            : Math.Max(floorSegments, head + 1);
         return new PrewriteWindow(head, windowSegments, prewriteAge);
     }
 
@@ -5570,8 +5615,8 @@ public class VideoAudioController : ControllerBase
         => startSegment < windowSegments && windowSegments - startSegment <= leadSegments;
 
     /// <summary>
-    /// The outputs of <see cref="ComputePrewriteWindow"/> the three prewrite
-    /// serve families consume (episode, audiobook, single-item): the encode
+    /// The outputs of <see cref="ComputePrewriteWindow"/> the prewrite serve
+    /// families consume (episode, song, episode-audio, audio-speed, audiobook): the encode
     /// head, the window entry count, and the prewrite age (the callers' logs
     /// name all three).
     /// </summary>
@@ -5583,7 +5628,7 @@ public class VideoAudioController : ControllerBase
     /// <summary>
     /// The per-family calibration AND log identity the ONE windowed-prewrite
     /// serve orchestration (<see cref="ServeWindowedPrewriteAsync"/>) runs
-    /// with (JF-818): the segment/floor/lead calibration
+    /// with (JF-818): the segment/floor/lead/pacing calibration
     /// <see cref="ComputePrewriteWindow"/> consumes plus the family's log
     /// identity. The log fragments exist because per-family exact wording is
     /// this controller's PINNED convention (the JF-677/JF-680/JF-817/JF-819
@@ -5616,6 +5661,11 @@ public class VideoAudioController : ControllerBase
     /// PRODUCTION side of the pairing; the test seams name theirs through the
     /// one selector <see cref="EncodeRegistryFor"/>, the second declaration
     /// the two docs agree on.</param>
+    /// <param name="PaceWindowToElapsed">Whether the serve window carries the
+    /// elapsed-time pacing cap (the VideoApp/ExoPlayer families, default true) or
+    /// tracks the encode head (the AudioPlayer variant family, JF-1016 device
+    /// round 2: the ~40x-realtime audio encodes starve under the elapsed cap, and
+    /// the AudioPlayer honors the directive's offset).</param>
     private readonly record struct WindowedPrewriteServeFamily(
         string LogLabel,
         string EntityNoun,
@@ -5625,7 +5675,8 @@ public class VideoAudioController : ControllerBase
         string DropLogAttribution,
         string WindowedLogRationale,
         string? ServingLogTemplate,
-        ConcurrentDictionary<string, ActiveEncodeGenerations> EncodeRegistry);
+        ConcurrentDictionary<string, ActiveEncodeGenerations> EncodeRegistry,
+        bool PaceWindowToElapsed = true);
 
     private static readonly WindowedPrewriteServeFamily EpisodeWindowedPrewriteServe = new(
         "VideoAudio episode HLS",
@@ -5658,7 +5709,8 @@ public class VideoAudioController : ControllerBase
         "(JF-1016, the JF-778/JF-686 still-growing rule)",
         "a full listing during the encode puts the player's default start on the un-encoded tail, JF-1016",
         "{LogLabel}: serving pre-written full listing for {EntityNoun} {EntityId} (encode in progress, JF-1016; windowed to the encoded region while the encode runs)",
-        _activeEpisodeEncodes);
+        _activeEpisodeEncodes,
+        PaceWindowToElapsed: false);
 
     // The two variant families differ ONLY in the log label (the same registry,
     // segments, floor/lead, and log shapes): one record, a with-expression label.
@@ -5760,7 +5812,8 @@ public class VideoAudioController : ControllerBase
             prewrittenPath,
             family.SegmentSeconds,
             family.FloorSegments,
-            family.LeadSegments);
+            family.LeadSegments,
+            family.PaceWindowToElapsed);
 
         int totalSegments = CountSegmentsInPlaylist(content);
         bool windowed = window.WindowSegments < totalSegments;
