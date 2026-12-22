@@ -1269,7 +1269,7 @@ public class VideoAudioControllerPureTests : VideoAudioControllerTestHarness
     {
         string continuous = Path.Combine(_tempDir, "core-continuous.m3u8");
         VideoAudioController.WritePrewrittenEventPlaylist(
-            continuous, "/alexaskill/api/video-audio/ITEM/segments/", new[] { 4.5 }, 6, 3, false, "tok7");
+            continuous, "/alexaskill/api/video-audio/ITEM/segments/", new[] { 4.5 }, 6, 3, false, false, "tok7");
 
         string content = File.ReadAllText(continuous);
         string[] lines = content.Split('\n');
@@ -1286,7 +1286,7 @@ public class VideoAudioControllerPureTests : VideoAudioControllerTestHarness
         // boundaries), 4-digit naming, no token means no suffix.
         string chaptered = Path.Combine(_tempDir, "core-chaptered.m3u8");
         VideoAudioController.WritePrewrittenEventPlaylist(
-            chaptered, "/base/", new[] { 10.0, 10.0 }, 10, 4, true, null);
+            chaptered, "/base/", new[] { 10.0, 10.0 }, 10, 4, true, false, null);
 
         string chapteredContent = File.ReadAllText(chaptered);
         Assert.Equal(2, chapteredContent.Split("#EXT-X-DISCONTINUITY").Length - 1);
@@ -1306,7 +1306,7 @@ public class VideoAudioControllerPureTests : VideoAudioControllerTestHarness
     {
         string playlistPath = Path.Combine(_tempDir, "core-index-width.m3u8");
         VideoAudioController.WritePrewrittenEventPlaylist(
-            playlistPath, "/base/", Enumerable.Repeat(1.0, 1001).ToArray(), 1, 3, false, null);
+            playlistPath, "/base/", Enumerable.Repeat(1.0, 1001).ToArray(), 1, 3, false, false, null);
 
         string content = File.ReadAllText(playlistPath);
         Assert.Contains("/base/seg_000.ts\n", content, StringComparison.Ordinal);

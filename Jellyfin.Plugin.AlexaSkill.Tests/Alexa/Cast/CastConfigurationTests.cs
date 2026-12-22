@@ -596,10 +596,10 @@ public class CastConfigurationTests
 
             JsonResult json = Assert.IsType<JsonResult>(result);
             Assert.Equal(400, json.StatusCode);
-            string body = json.Value!.ToString();
+            string body = json.Value!.ToString()!;
             Assert.Contains("user(s)", body, StringComparison.Ordinal);
             // The user override survived the rejection.
-            Assert.Equal("cucina", user.DefaultCastTarget);
+            Assert.Equal("cucina", user.DefaultCastTarget!);
         }
         finally
         {

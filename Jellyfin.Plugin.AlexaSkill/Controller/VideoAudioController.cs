@@ -2667,9 +2667,19 @@ public class VideoAudioController : ControllerBase
         HlsCacheProbe fastProbe = await GetCachedHlsPlaylistLiveAwareAsync(_activeEpisodeEncodes, spec.CacheKey, spec.ArtModifiedTicks).ConfigureAwait(false);
         if (fastProbe.Playlist != null)
         {
-            // JF-1016 own-live prewrite gate: the row and its rationale live on
-            // ServeVariantOwnLivePrewrite (the helper sits before this scope).
-            ActionResult? fastPrewrite = await ServeVariantOwnLivePrewrite(spec).ConfigureAwait(false);
+            // JF-1016 device round 4: UNGATED. The own-live gate released to the
+            // ENDLIST cache-hit at encode completion, and the mid-play flip to an
+            // ENDLIST listing kills the AudioPlayer ~49s in (device-proven twice:
+            // the morning raw listing and round 3's prewrite). The variant family
+            // now serves the pre-written EVENT listing (no ENDLIST) whenever it
+            // exists, before AND after completion: the listing grows 2..N during
+            // the encode and then stays a stable full no-ENDLIST listing, so the
+            // device never sees a shape flip; it plays the available segments and
+            // finishes at the true end (the audiobook family's standing policy).
+            // Short content (the JF-625 skip) has no prewrite: null here, and the
+            // ENDLIST cache-hit serves a listing that was complete at the FIRST
+            // fetch, the no-flip shape by construction.
+            ActionResult? fastPrewrite = await TryServePrewrittenVariantPlaylist(spec).ConfigureAwait(false);
             if (fastPrewrite != null)
             {
                 return fastPrewrite;
@@ -2705,7 +2715,7 @@ public class VideoAudioController : ControllerBase
             if (inLockProbe.Playlist != null)
             {
                 // JF-1016: the in-lock twin of the fast-path gate above.
-                ActionResult? inLockPrewrite = await ServeVariantOwnLivePrewrite(spec).ConfigureAwait(false);
+                ActionResult? inLockPrewrite = await TryServePrewrittenVariantPlaylist(spec).ConfigureAwait(false);
                 if (inLockPrewrite != null)
                 {
                     return inLockPrewrite;
@@ -2867,30 +2877,6 @@ public class VideoAudioController : ControllerBase
             return await ServePlaylistWithTokenAsync(playlistPath).ConfigureAwait(false);
 #pragma warning restore CA3003
         }
-    }
-
-    /// <summary>
-    /// The variant path's own-live prewrite gate (JF-1016), the song family's JF-679
-    /// placement: on the STRICT predicate (OwnTicksGenerationLive, deliberately NOT
-    /// the LiveOrRegistering form the verdict consumes, the same deliberate row split
-    /// the song family documents at TryServeOwnLiveVideoAudioPrewriteAsync) the
-    /// device's repeated playlist polls get the WINDOWED PREWRITE, never ffmpeg's
-    /// growing no-ENDLIST listing. The strictness is load-bearing BEYOND the row
-    /// split: a COMPLETED encode clears its generation, so this gate goes false after
-    /// completion and the verdict serves the ENDLIST cache hit; an unconditional
-    /// prewrite serve here would replace the VOD cache hit with the no-ENDLIST full
-    /// listing forever (the /simplify round's finding 1: the same termination shape
-    /// the incident died of, persisted post-completion). Null on any miss (including
-    /// the pre-prewrite race: the caller falls through to its verdict).
-    /// </summary>
-    private async Task<ActionResult?> ServeVariantOwnLivePrewrite(VariantHlsSpec spec)
-    {
-        if (!OwnTicksGenerationLive(_activeEpisodeEncodes, spec.CacheKey, spec.ArtModifiedTicks))
-        {
-            return null;
-        }
-
-        return await TryServePrewrittenVariantPlaylist(spec).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -7726,6 +7712,7 @@ public class VideoAudioController : ControllerBase
             AudiobookHlsSegmentSeconds,
             segmentIndexDigits: 4,
             discontinuityPerSegment: true,
+            leadingDiscontinuity: false,
             token);
     }
 
@@ -7763,6 +7750,7 @@ public class VideoAudioController : ControllerBase
             EpisodeHlsSegmentSeconds,
             segmentIndexDigits: 4,
             discontinuityPerSegment: false,
+            leadingDiscontinuity: false,
             token);
 
     /// <summary>
@@ -7799,6 +7787,11 @@ public class VideoAudioController : ControllerBase
             VariantHlsSegmentSeconds,
             segmentIndexDigits: 4,
             discontinuityPerSegment: false,
+            // The leading marker: the variant encodes are -ss-sought exactly like the
+            // raw listing the devices demonstrably start on (the round-3 bisection:
+            // the old DLL's raw serve started the Flex at 18:53:38; the marker is the
+            // raw shape's head tag the prewrite lacked).
+            leadingDiscontinuity: true,
             token);
     }
 
@@ -7829,6 +7822,7 @@ public class VideoAudioController : ControllerBase
             SongHlsSegmentSeconds,
             segmentIndexDigits: 3,
             discontinuityPerSegment: false,
+            leadingDiscontinuity: false,
             token);
 
     /// <summary>
@@ -7859,6 +7853,11 @@ public class VideoAudioController : ControllerBase
     /// <param name="discontinuityPerSegment">Emit #EXT-X-DISCONTINUITY before every
     /// segment (the audiobook concat's chapter boundaries) or none (single continuous
     /// encodes).</param>
+    /// <param name="leadingDiscontinuity">Emit ONE #EXT-X-DISCONTINUITY before the
+    /// first entry only (JF-1016 device round 3: the -ss-sought variant encodes'
+    /// raw listings carry the marker at their head, and the devices' two-segment
+    /// probe-and-refuse signature on the prewrite without it names the missing tag
+    /// as the start blocker; no default: a caller states the axis).</param>
     /// <param name="token">Stream token to embed in segment URLs (JF-309), or null.</param>
     internal static void WritePrewrittenEventPlaylist(
         string playlistPath,
@@ -7867,6 +7866,7 @@ public class VideoAudioController : ControllerBase
         int targetDurationSeconds,
         int segmentIndexDigits,
         bool discontinuityPerSegment,
+        bool leadingDiscontinuity,
         string? token)
     {
         string segmentSuffix = string.IsNullOrEmpty(token) ? string.Empty : $"?token={token}";
@@ -7878,6 +7878,11 @@ public class VideoAudioController : ControllerBase
             System.Globalization.CultureInfo.InvariantCulture,
             $"#EXT-X-TARGETDURATION:{targetDurationSeconds}"));
         writer.WriteLine("#EXT-X-MEDIA-SEQUENCE:0");
+
+        if (leadingDiscontinuity && segmentDurations.Count > 0)
+        {
+            writer.WriteLine("#EXT-X-DISCONTINUITY");
+        }
 
         for (int i = 0; i < segmentDurations.Count; i++)
         {
