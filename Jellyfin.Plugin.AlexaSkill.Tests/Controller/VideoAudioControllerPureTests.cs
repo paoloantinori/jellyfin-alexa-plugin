@@ -1378,51 +1378,29 @@ public class VideoAudioControllerPureTests : VideoAudioControllerTestHarness
     }
 
     /// <summary>
-    /// JF-1016 device round 2: the window is anchored to the ENCODE HEAD, never to
-    /// elapsed wall time. The incident's own numbers: a 40x-realtime audio-speed
-    /// encode sat at head 22 eleven seconds in, and the former elapsed pacing cap
-    /// served 4 of 91 entries there (the device starved in pre-roll and never
-    /// started); head-anchoring serves 23. For a realtime encode the two anchors
-    /// coincide (the cap was redundant), so this pins the fix without changing the
-    /// slow families' behavior.
+    /// JF-1016 device round 5: the window's elapsed pacing is UNIVERSAL (every
+    /// no-ENDLIST consumer joins at the listing's live edge, so the edge must walk
+    /// at 1x even against a ~40x-realtime encode; the head-chasing axis of round 2
+    /// was built on the false premise that the AudioPlayer honors the offset). The
+    /// incident's own numbers: head 22 eleven seconds in serves 4 entries (the 1x
+    /// edge), NOT 23 (the racing edge the device could not follow).
     /// </summary>
     [Fact]
-    public void ComputePrewriteWindow_FastEncode_TracksTheHeadNotElapsed()
+    public void ComputePrewriteWindow_FastEncode_KeepsThe1xElapsedEdge()
     {
         string dir = Path.Combine(_tempDir, "jf1016-window-fast");
         Directory.CreateDirectory(dir);
         string prewrite = Path.Combine(dir, "playlist-full.m3u8");
         File.WriteAllText(prewrite, "#EXTM3U\n");
-        // 23 segments on disk (head 22), prewrite written 11s ago: the elapsed cap
-        // would have served floor(max) = 4-ish entries; the head anchor serves 23.
         File.SetLastWriteTimeUtc(prewrite, DateTime.UtcNow.AddSeconds(-11));
         for (int i = 0; i <= 22; i++)
         {
             File.WriteAllText(Path.Combine(dir, $"seg_{i:D4}.ts"), "x");
         }
 
-        VideoAudioController.PrewriteWindow window = VideoAudioController.ComputePrewriteWindow(prewrite, segmentSeconds: 10, floorSegments: 2, leadSegments: 3, paceToElapsed: false);
+        VideoAudioController.PrewriteWindow window = VideoAudioController.ComputePrewriteWindow(prewrite, segmentSeconds: 10, floorSegments: 2, leadSegments: 3);
         Assert.Equal(22, window.HeadSegment);
-        Assert.Equal(23, window.WindowSegments);
-    }
-
-    /// <summary>
-    /// JF-1016 device round 2: the family wiring of the pacing axis is PINNED (the
-    /// pure-branch tests cannot see it): the two variant families carry
-    /// PaceWindowToElapsed=false (the audio-speed one via the with-expression
-    /// inheritance) and the three VideoApp/ExoPlayer families keep the default
-    /// true, so a dropped named argument, a reordered record field, or a sixth
-    /// family copied from a paced initializer fails HERE instead of silently
-    /// reverting the variant path to the starving elapsed pacing.
-    /// </summary>
-    [Fact]
-    public void WindowedPrewriteFamilies_PacingAxisWiring_IsPinned()
-    {
-        Assert.False(VideoAudioController.EpisodeAudioWindowedPrewriteServe_PaceToElapsed);
-        Assert.False(VideoAudioController.AudioSpeedWindowedPrewriteServe_PaceToElapsed);
-        Assert.True(VideoAudioController.EpisodeWindowedPrewriteServe_PaceToElapsed);
-        Assert.True(VideoAudioController.SongWindowedPrewriteServe_PaceToElapsed);
-        Assert.True(VideoAudioController.AudiobookWindowedPrewriteServe_PaceToElapsed);
+        Assert.Equal(4, window.WindowSegments);
     }
 
     /// <summary>
@@ -1444,7 +1422,7 @@ public class VideoAudioControllerPureTests : VideoAudioControllerTestHarness
             File.WriteAllText(Path.Combine(dir, $"seg_{i:D4}.ts"), "x");
         }
 
-        VideoAudioController.PrewriteWindow window = VideoAudioController.ComputePrewriteWindow(prewrite, segmentSeconds: 10, floorSegments: 2, leadSegments: 3, paceToElapsed: true);
+        VideoAudioController.PrewriteWindow window = VideoAudioController.ComputePrewriteWindow(prewrite, segmentSeconds: 10, floorSegments: 2, leadSegments: 3);
         Assert.Equal(7, window.HeadSegment);
         Assert.Equal(3, window.WindowSegments);
     }
@@ -1461,7 +1439,7 @@ public class VideoAudioControllerPureTests : VideoAudioControllerTestHarness
         string prewrite = Path.Combine(dir, "playlist-full.m3u8");
         File.WriteAllText(prewrite, "#EXTM3U\n");
 
-        VideoAudioController.PrewriteWindow window = VideoAudioController.ComputePrewriteWindow(prewrite, segmentSeconds: 10, floorSegments: 2, leadSegments: 3, paceToElapsed: false);
+        VideoAudioController.PrewriteWindow window = VideoAudioController.ComputePrewriteWindow(prewrite, segmentSeconds: 10, floorSegments: 2, leadSegments: 3);
         Assert.Equal(-1, window.HeadSegment);
         Assert.Equal(2, window.WindowSegments);
     }
