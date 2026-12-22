@@ -2652,18 +2652,20 @@ public class VideoAudioController : ControllerBase
         HlsCacheProbe fastProbe = await GetCachedHlsPlaylistLiveAwareAsync(_activeEpisodeEncodes, spec.CacheKey, spec.ArtModifiedTicks).ConfigureAwait(false);
         if (fastProbe.Playlist != null)
         {
-            // JF-1016 device round 4: UNGATED. The own-live gate released to the
-            // ENDLIST cache-hit at encode completion, and the mid-play flip to an
-            // ENDLIST listing kills the AudioPlayer ~49s in (device-proven twice:
-            // the morning raw listing and round 3's prewrite). The variant family
-            // now serves the pre-written EVENT listing (no ENDLIST) whenever it
-            // exists, before AND after completion: the listing grows 2..N during
-            // the encode and then stays a stable full no-ENDLIST listing, so the
-            // device never sees a shape flip; it plays the available segments and
-            // finishes at the true end (the audiobook family's standing policy).
-            // Short content (the JF-625 skip) has no prewrite: null here, and the
-            // ENDLIST cache-hit serves a listing that was complete at the FIRST
-            // fetch, the no-flip shape by construction.
+            // JF-1016 device rounds 4-7: UNGATED, the never-flip event policy,
+            // and the round-5 commit message's "gate restored" claim was wrong
+            // (the gate-restoration edit never landed; this ungated serve is what
+            // rounds 5-7 actually tested). The full evidence: the mid-play ENDLIST
+            // flip kills the AudioPlayer (round 3's death at 49s happened exactly
+            // at the flip), the sender-teardown of the delegated TextCommand
+            // harness stops playback remotely (rounds 4-5's "deaths" were the
+            // harness kill: PlaybackStopped, never a natural finish), and with the
+            // 1x-paced window + the leading marker + no flip the round-7 run
+            // (sender left alive) played SEQUENTIALLY (segments 0..10 fetched in
+            // order, the first sequential pattern of the day) until an external
+            // AMAZON.PauseIntent stopped it at 86s. The relaunch-of-completed-cache
+            // residual (an old prewrite mtime opens the full window; the
+            // far-edge join plays from the end) is recorded on the task.
             ActionResult? fastPrewrite = await TryServePrewrittenVariantPlaylist(spec).ConfigureAwait(false);
             if (fastPrewrite != null)
             {
