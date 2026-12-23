@@ -98,6 +98,14 @@ explicit_intents:
       - metti la velocità {speed}
       - riproduci a velocità {speed}
       - "vai {speed}"
+      # The bare slot row (JF-1016 round 8, maintainer ask 2026-12-23): makes the
+      # natural bare forms reachable; they resolve through the value synonyms
+      # ("rallenta"/"rallentare" already sit on the più-lentamente value, "accelera"
+      # on più-veloce, "velocità normale" on 1000). The wrapper tail form ("di
+      # rallentare", from "chiedi a mia collezione di rallentare") lands here too;
+      # add "di rallentare" as a further synonym of più lentamente below so ER
+      # catches the infinitive shape as well.
+      - "{speed}"
     slots:
       - name: speed
         type: SpeedRate
@@ -1148,7 +1156,7 @@ types:
         synonyms: [accelera, velocizza, "più rapidamente"]
       - value: più lentamente
         id: slower
-        synonyms: [rallenta, "più lento", "più piano"]
+        synonyms: [rallenta, rallentare, "più lento", "più piano"]
   Mood:
     values:
       - rilassante

@@ -65,7 +65,8 @@
           "imposta la velocità {speed}",
           "metti la velocità {speed}",
           "riproduci a velocità {speed}",
-          "vai {speed}"
+          "vai {speed}",
+          "{speed}"
         ],
         "slots": [
           {
@@ -2675,6 +2676,7 @@
               "value": "più lentamente",
               "synonyms": [
                 "rallenta",
+                "rallentare",
                 "più lento",
                 "più piano"
               ]

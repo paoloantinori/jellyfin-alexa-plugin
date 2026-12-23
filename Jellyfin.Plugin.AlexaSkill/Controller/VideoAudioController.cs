@@ -244,6 +244,80 @@ public class VideoAudioController : ControllerBase
     internal const int AudiobookPrewriteWindowLeadSegments = 3;
 
     /// <summary>
+    /// Parses ffprobe's duration output (the <c>format=duration</c> entry, seconds
+    /// with decimals) into ticks; null on anything unparsable. Internal static so
+    /// the unit suite pins the parse without a process.
+    /// </summary>
+    /// <param name="ffprobeStdout">The raw ffprobe stdout (one line, e.g. "1420.253000").</param>
+    /// <returns>Duration in .NET ticks, or null.</returns>
+    internal static long? ParseProbeDurationTicks(string? ffprobeStdout)
+    {
+        if (!double.TryParse((ffprobeStdout ?? string.Empty).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double seconds)
+            || seconds <= 0
+            || double.IsNaN(seconds)
+            || double.IsInfinity(seconds))
+        {
+            return null;
+        }
+
+        return (long)(seconds * TimeSpan.TicksPerSecond);
+    }
+
+    /// <summary>
+    /// Derives the media duration with ffprobe when the item's metadata lacks it
+    /// (JF-1016 device round 8, live 2026-12-23: a freshly published podcast
+    /// episode carried no RunTimeTicks for 40+ minutes after publication, and
+    /// without a duration the variant core's ENTIRE prewrite architecture is
+    /// bypassed by the no-runtime skip, serving the raw racing-edge listing the
+    /// incident died of). Bounded to 2 seconds and only invoked when the metadata
+    /// has no runtime (the library's async duration pass stays the primary
+    /// source); null on any failure keeps the documented skip path unchanged.
+    /// </summary>
+    /// <param name="ffmpegPath">The resolved ffmpeg binary path (ffprobe is its sibling).</param>
+    /// <param name="mediaPath">The item's media path.</param>
+    /// <returns>Duration in .NET ticks, or null when the probe cannot answer.</returns>
+    internal static async Task<long?> ProbeMediaDurationTicksAsync(string ffmpegPath, string mediaPath)
+    {
+        if (string.IsNullOrEmpty(ffmpegPath) || string.IsNullOrEmpty(mediaPath))
+        {
+            return null;
+        }
+
+        string ffprobePath = Path.Combine(Path.GetDirectoryName(ffmpegPath) ?? string.Empty, "ffprobe");
+        if (!System.IO.File.Exists(ffprobePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = ffprobePath,
+                Arguments = $"-v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 \"{mediaPath}\"",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using var process = System.Diagnostics.Process.Start(psi);
+            if (process == null)
+            {
+                return null;
+            }
+
+            string stdout = await process.StandardOutput.ReadToEndAsync(cts.Token).ConfigureAwait(false);
+            await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+            return ParseProbeDurationTicks(stdout);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// The VARIANT HLS paths' <c>-hls_time</c> in seconds (episode-audio and audio-speed,
     /// JF-1016). LOAD-BEARING COUPLING, same shape as every sibling: the bare
     /// <c>-hls_time 10</c> literals in <see cref="BuildEpisodeAudioHlsFfmpegArguments"/>
@@ -2202,6 +2276,18 @@ public class VideoAudioController : ControllerBase
         }
 
         long remainingTicks = Math.Max(0, (validation.Item.RunTimeTicks ?? 0) - startTicks);
+        if (remainingTicks == 0)
+        {
+            // JF-1016 device round 8: a fresh episode may carry no runtime yet
+            // (the library's duration pass lags publication); ffprobe answers from
+            // the file itself so the prewrite architecture still engages.
+            long? probed = await ProbeMediaDurationTicksAsync(validation.FfmpegPath, validation.Item.Path).ConfigureAwait(false);
+            if (probed is > 0)
+            {
+                remainingTicks = Math.Max(0, probed.Value - startTicks);
+                _logger.LogInformation("VideoAudio episode AUDIO HLS: item {ItemId} has no runtime metadata; ffprobe-derived duration {Seconds:F1}s feeds the pre-write listing", itemId, remainingTicks / 10000000.0);
+            }
+        }
         // ONE base URL feeds both ffmpeg's -hls_base_url and the prewrite's segment
         // references (the code-review N3 hoist: two literals could drift and point the
         // during-encode prewrite serve at a different route than the post-completion
@@ -2410,6 +2496,17 @@ public class VideoAudioController : ControllerBase
 
         string cacheKey = AudioSpeedCacheKey(itemId, ratePerMille, startTicks);
         long remainingTicks = Math.Max(0, (validation.Item.RunTimeTicks ?? 0) - startTicks);
+        if (remainingTicks == 0)
+        {
+            // The fresh-episode probe, same as the episode-audio twin (JF-1016
+            // device round 8).
+            long? probed = await ProbeMediaDurationTicksAsync(validation.FfmpegPath, validation.Item.Path).ConfigureAwait(false);
+            if (probed is > 0)
+            {
+                remainingTicks = Math.Max(0, probed.Value - startTicks);
+                _logger.LogInformation("VideoAudio audio-speed HLS: item {ItemId} has no runtime metadata; ffprobe-derived duration {Seconds:F1}s feeds the pre-write listing", itemId, remainingTicks / 10000000.0);
+            }
+        }
         // ONE base URL for ffmpeg and the prewrite (the N3 hoist, same as the episode
         // twin).
         string hlsBaseUrl = $"/alexaskill/api/audio-speed/{itemId}/{ratePerMille}/segments/{startTicks}/";

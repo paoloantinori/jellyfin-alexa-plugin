@@ -2027,6 +2027,18 @@ tests:
     expected_slots:
       speed: {}
 
+  # JF-1016 round 8: the bare speed forms (the bare {speed} sample row + the
+  # value synonyms). Tails only, never headed forms.
+  - utterance: "rallenta"
+    expected_intent: SetPlaybackSpeedIntent
+    expected_slots:
+      speed: {}
+
+  - utterance: "di rallentare"
+    expected_intent: SetPlaybackSpeedIntent
+    expected_slots:
+      speed: {}
+
   - utterance: "velocità normale"
     expected_intent: SetPlaybackSpeedIntent
     expected_slots:
