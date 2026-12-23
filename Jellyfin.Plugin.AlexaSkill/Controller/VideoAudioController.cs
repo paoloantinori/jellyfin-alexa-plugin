@@ -227,7 +227,7 @@ public class VideoAudioController : ControllerBase
     /// the value is kept as the flip-back reserve, so restoring elapsed pacing (a
     /// future family whose consumer joins at the live edge) needs no new constant.
     /// </summary>
-    internal const int VariantPrewriteWindowLeadSegments = 3;
+    internal const int VariantPrewriteWindowLeadSegments = 6;
 
     internal const int AudiobookPrewriteWindowFloorSegments = 2;
 

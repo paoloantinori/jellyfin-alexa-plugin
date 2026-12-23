@@ -1382,8 +1382,9 @@ public class VideoAudioControllerPureTests : VideoAudioControllerTestHarness
     /// no-ENDLIST consumer joins at the listing's live edge, so the edge must walk
     /// at 1x even against a ~40x-realtime encode; the head-chasing axis of round 2
     /// was built on the false premise that the AudioPlayer honors the offset). The
-    /// incident's own numbers: head 22 eleven seconds in serves 4 entries (the 1x
-    /// edge), NOT 23 (the racing edge the device could not follow).
+    /// incident's own numbers: head 22 eleven seconds in serves 7 entries with the
+    /// variant lead 6 (the edge 60s ahead of the 1x player, the margin round 6
+    /// gave it), NOT 23 (the racing edge the device could not follow).
     /// </summary>
     [Fact]
     public void ComputePrewriteWindow_FastEncode_KeepsThe1xElapsedEdge()
@@ -1398,9 +1399,9 @@ public class VideoAudioControllerPureTests : VideoAudioControllerTestHarness
             File.WriteAllText(Path.Combine(dir, $"seg_{i:D4}.ts"), "x");
         }
 
-        VideoAudioController.PrewriteWindow window = VideoAudioController.ComputePrewriteWindow(prewrite, segmentSeconds: 10, floorSegments: 2, leadSegments: 3);
+        VideoAudioController.PrewriteWindow window = VideoAudioController.ComputePrewriteWindow(prewrite, segmentSeconds: 10, floorSegments: 2, leadSegments: 6);
         Assert.Equal(22, window.HeadSegment);
-        Assert.Equal(4, window.WindowSegments);
+        Assert.Equal(7, window.WindowSegments);
     }
 
     /// <summary>
@@ -1422,6 +1423,9 @@ public class VideoAudioControllerPureTests : VideoAudioControllerTestHarness
             File.WriteAllText(Path.Combine(dir, $"seg_{i:D4}.ts"), "x");
         }
 
+        // The paced family still carries its own lead 3 (VideoApp/ExoPlayer: the
+        // listing's end tracks the playback position; only the VARIANT family was
+        // retuned to 6 in device round 6).
         VideoAudioController.PrewriteWindow window = VideoAudioController.ComputePrewriteWindow(prewrite, segmentSeconds: 10, floorSegments: 2, leadSegments: 3);
         Assert.Equal(7, window.HeadSegment);
         Assert.Equal(3, window.WindowSegments);
@@ -1439,7 +1443,7 @@ public class VideoAudioControllerPureTests : VideoAudioControllerTestHarness
         string prewrite = Path.Combine(dir, "playlist-full.m3u8");
         File.WriteAllText(prewrite, "#EXTM3U\n");
 
-        VideoAudioController.PrewriteWindow window = VideoAudioController.ComputePrewriteWindow(prewrite, segmentSeconds: 10, floorSegments: 2, leadSegments: 3);
+        VideoAudioController.PrewriteWindow window = VideoAudioController.ComputePrewriteWindow(prewrite, segmentSeconds: 10, floorSegments: 2, leadSegments: 6);
         Assert.Equal(-1, window.HeadSegment);
         Assert.Equal(2, window.WindowSegments);
     }
