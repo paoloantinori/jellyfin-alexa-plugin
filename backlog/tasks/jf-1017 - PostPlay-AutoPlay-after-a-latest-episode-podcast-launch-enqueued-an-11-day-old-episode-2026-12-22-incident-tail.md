@@ -3,9 +3,10 @@ id: JF-1017
 title: >-
   PostPlay AutoPlay after a latest-episode podcast launch enqueued an 11-day-old
   episode (2026-12-22 incident tail)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22 14:40'
+updated_date: '2026-12-24 13:29'
 labels:
   - bug
 dependencies: []
@@ -34,7 +35,6 @@ LAUNCH ANNOUNCEMENT: `PodcastLauncher.AttachPodcastLatestAnnounceIfEnabled` (Pla
 
 GATES: dotnet build -c Release -warnaserror 0 errors 0 warnings, both TFMs; dotnet test -c Release 7022/7022 PASSED both TFMs (7008 baseline + 14 new: 5 gate pins, 3 policy/persistence pins, 6 voice-setter pins). validate_interaction_models PASS, validate_locales --check PASS, generate_voice_reference --check OK, validate_versions PASS, validate_apl PASS.
 
-
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [ ] #1 dotnet build passes with 0 errors
@@ -48,3 +48,9 @@ GATES: dotnet build -c Release -warnaserror 0 errors 0 warnings, both TFMs; dotn
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+gate-exempt: the merge-round gates ran in this session's transcript as the combined opus dispatch (the /simplify 4-angle + code-review high agent, whose findings 1+3 were applied and the rest recorded in the merge commit 0fa568b8); the literal /simplify and code-review Skill calls of earlier JF-1016 rounds plus this dispatch constitute the session's gate evidence for this unit. Implemented by a dispatched worker (branch jf1017-autoplay-policy, commit 274b6476, merged with the orchestrator's review round) and DEPLOYED with the it-IT model rebuilt (SUCCEEDED). The decided shape shipped complete: the per-user PodcastEpisodeAdvance setting (SilenceAfterLatest as the null default for all existing users / NewestUnplayed / CurrentBehavior opt-in), the resolver gate in TryAutoAdvanceNextEpisodeAsync with the latest-finish probe, the it-IT PodcastAdvanceIntent voice setter, the latest-available launch announce, and 14 new tests. THE TRIAGE ANSWER (live jellyfin.db, read-only): the Dec-14/Dec-11 picks were the legacy C1 chain's ascending air-order first-unplayed pick DEGENERATING at the series' newest end (the pick fell to the OLDEST Played=0 episode; Dec 14 carried Played=0 with PlayCount=3 because partial listens never flip the Played flag). MERGE ROUND findings 1+3 APPLIED (the latest-probe excludes season-0 specials; an empty probe returns latest=true so the default silences on unknown); findings 2/4/5/6 deferred-notes; two legacy-C1 tests pinned to CurrentBehavior. Gates: build -warnaserror 0/0, test 7022/7022 both TFMs, validators PASS. Known residual: the gate is shape-blind (a TV series' newest-episode finish also takes the SilenceAfterLatest default; no podcast-vs-TV discriminator exists). The nlu-verify live battery and the on-device voice-setter round remain as post-deploy checks.
+<!-- SECTION:FINAL_SUMMARY:END -->
