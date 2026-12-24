@@ -180,6 +180,9 @@ GROUPS = [
         ("SkipForwardBackIntent", "Skip forward or back", False),
         ("JumpToPositionIntent", "Jump to a position", False),
         ("SetPlaybackSpeedIntent", "Change the playback speed", False),
+        # JF-1017: deliberately it-IT-only (maintainer-facing setting); the
+        # generator renders per-locale rows only where the model declares it.
+        ("PodcastAdvanceIntent", "Turn podcast auto-advance on or off", False),
         ("FollowMeIntent", "Follow me (move playback here)", False),
         ("AMAZON.PauseIntent", "Pause", True),
         ("AMAZON.ResumeIntent", "Resume", True),
@@ -275,6 +278,7 @@ SLOT_HINTS = {
         "seek_unit": "secondi o minuti", "position_hours": "ore",
         "position_minutes": "minuti", "position_seconds": "secondi",
             "speed": "velocità (normale, uno e mezzo, doppia, più veloce)",
+            "advance": "attiva o disattiva",
             "sleep_duration": "durata (5 minuti, 30 secondi, mezz'ora)"
     },
     "de": {

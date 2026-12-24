@@ -76,6 +76,21 @@
         ]
       },
       {
+        "name": "PodcastAdvanceIntent",
+        "samples": [
+          "di {advance} l'avanzamento automatico dei podcast",
+          "{advance} l'avanzamento automatico dei podcast",
+          "di {advance} l'avanzamento dei podcast",
+          "{advance} l'avanzamento dei podcast"
+        ],
+        "slots": [
+          {
+            "name": "advance",
+            "type": "PodcastAdvanceMode"
+          }
+        ]
+      },
+      {
         "name": "AMAZON.StopIntent",
         "samples": [
           "ferma",
@@ -2587,6 +2602,35 @@
         ]
       },
       {
+        "name": "PodcastAdvanceMode",
+        "values": [
+          {
+            "name": {
+              "value": "attivare",
+              "synonyms": [
+                "attiva",
+                "attivazione",
+                "accendi",
+                "accendere"
+              ]
+            },
+            "id": "on"
+          },
+          {
+            "name": {
+              "value": "disattivare",
+              "synonyms": [
+                "disattiva",
+                "disattivazione",
+                "spegni",
+                "spegnere"
+              ]
+            },
+            "id": "off"
+          }
+        ]
+      },
+      {
         "name": "SpeedRate",
         "values": [
           {
@@ -3739,6 +3783,18 @@
           {
             "name": "speed",
             "type": "SpeedRate",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "PodcastAdvanceIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "advance",
+            "type": "PodcastAdvanceMode",
             "confirmationRequired": false,
             "elicitationRequired": false
           }

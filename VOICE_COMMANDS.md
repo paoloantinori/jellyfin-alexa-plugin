@@ -869,6 +869,7 @@ Invocation name: **"mia collezione"**
 | Play Random | `Riproduci {media_type} casuali` · `Riproduci {media_type} a caso` · `Suona {media_type} casuali` · `Suona {media_type} a caso` · `Metti {media_type} casuali` · `Metti {media_type} a caso` |
 | Play Song | `Riproduci {song} di {musician}` · `riprodurre {song}` · `Riproduci {song} dei {musician}` · `Riproduci {song} degli {musician}` · `Riproduci {song} delle {musician}` · `Suona {song} di {musician}` |
 | Play Video | `Riproduci {title}` · `Riproduci un film` · `Suona {title}` · `Metti {title}` · `Pleia {title}` · `Riproduci un video` |
+| Podcast Advance | `di {advance} l'avanzamento automatico dei podcast` · `{advance} l'avanzamento automatico dei podcast` · `di {advance} l'avanzamento dei podcast` · `{advance} l'avanzamento dei podcast` |
 | Query Artist Library | `Quali brani abbiamo di {musician}` · `Quali {query_type} abbiamo di {musician}` · `Quali canzoni abbiamo di {musician}` · `Che brani abbiamo di {musician}` · `Che canzoni abbiamo di {musician}` · `Quali album abbiamo di {musician}` |
 | Query Recently Added | `cosa c'è di nuovo` · `cosa è stato aggiunto di recente` · `quali novità ci sono` · `mostra le novità` · `mostrami gli ultimi aggiunti` · `ci sono novità` |
 | Rate Item | `Metti {star_rating} stelle` · `Dai {star_rating} stelle` · `Metti {star_rating} stelle a questa canzone` · `Dai {star_rating} stelle a questa canzone` · `Metti {star_rating} stelle a questo` · `Dai {star_rating} stelle a questo` |

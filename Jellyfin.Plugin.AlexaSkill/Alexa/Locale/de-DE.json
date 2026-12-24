@@ -338,5 +338,9 @@
   "LyricsNoSynced": "Dieses Lied hat keinen zeitlich markierten Text, ich kann ihn nicht synchronisieren.",
   "CastLaunchedOnSpeaker": "Wiedergabe auf {0}.",
   "CastPausedOnSpeaker": "Pausiert auf {0}.",
-  "CastResumedOnSpeaker": "Wiedergabe auf {0} fortgesetzt."
+  "CastResumedOnSpeaker": "Wiedergabe auf {0} fortgesetzt.",
+  "PodcastAdvanceOn": "Automatisches Podcast-Weiterschalten ist aktiviert: nach der neuesten Folge wird die neueste ungehörte Folge abgespielt.",
+  "PodcastAdvanceOff": "Automatisches Podcast-Weiterschalten ist deaktiviert: nach der neuesten Folge stoppt die Wiedergabe.",
+  "PodcastAdvanceNotUnderstood": "Das habe ich nicht verstanden. Du kannst sagen: Podcast-Weiterschalten aktivieren oder deaktivieren.",
+  "PodcastLatestAvailableAnnounce": "{0}, die neueste verfügbare Folge"
 }

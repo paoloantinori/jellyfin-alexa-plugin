@@ -338,5 +338,9 @@
   "LyricsNoSynced": "Dit nummer heeft geen tijdgemarkeerde tekst, ik kan hem niet synchroniseren.",
   "CastLaunchedOnSpeaker": "Spelen op {0}.",
   "CastPausedOnSpeaker": "Gepauzeerd op {0}.",
-  "CastResumedOnSpeaker": "Hervatten op {0}."
+  "CastResumedOnSpeaker": "Hervatten op {0}.",
+  "PodcastAdvanceOn": "Automatisch verdergaan met podcasts is ingeschakeld: na de laatste aflevering wordt de nieuwste onbeluisterde aflevering afgespeeld.",
+  "PodcastAdvanceOff": "Automatisch verdergaan met podcasts is uitgeschakeld: na de laatste aflevering stopt het afspelen.",
+  "PodcastAdvanceNotUnderstood": "Dat heb ik niet begrepen. Je kunt zeggen: schakel het automatisch verdergaan met podcasts in of uit.",
+  "PodcastLatestAvailableAnnounce": "{0}, de nieuwste beschikbare aflevering"
 }

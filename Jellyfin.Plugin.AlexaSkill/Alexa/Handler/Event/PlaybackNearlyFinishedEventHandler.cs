@@ -887,6 +887,83 @@ public class PlaybackNearlyFinishedEventHandler : BaseHandler
             return null;
         }
 
+        // JF-1017 latest-finish gate: the policy applies ONLY when the finishing
+        // item is the series' newest episode by DateCreated (the launcher's own
+        // recency shape, PodcastEpisodeResolver.IsLatestEpisodeOfSeriesAsync).
+        // A non-latest finish (mid-series binge) is untouched under every
+        // policy value; CurrentBehavior additionally skips the probe entirely,
+        // so its chain costs no extra query and stays byte-identical.
+        Configuration.PodcastEpisodeAdvance policy = PodcastEpisodeResolver.ResolveAdvancePolicy(user);
+        if (policy != Configuration.PodcastEpisodeAdvance.CurrentBehavior)
+        {
+            // The probe carries its own request-budget retry inside the resolver
+            // (RetryHelper.ExecuteWithRequestBudgetAsync), so no outer RetryAsync
+            // here: a double budget would only extend the stall on failure.
+            bool isLatest = await PodcastEpisodeResolver.IsLatestEpisodeOfSeriesAsync(
+                _libraryManager, jellyfinUser, episode, Logger, cancellationToken).ConfigureAwait(false);
+            if (!isLatest)
+            {
+                Logger.LogDebug(
+                    "Episode auto-advance: '{EpisodeName}' is not the series' latest episode, JF-1017 policy {Policy} does not apply",
+                    episode.Name, policy);
+            }
+            else if (policy == Configuration.PodcastEpisodeAdvance.SilenceAfterLatest)
+            {
+                Logger.LogInformation(
+                    "Episode auto-advance: '{EpisodeName}' is the series' latest episode and the user's policy is SilenceAfterLatest, skipping the advance",
+                    episode.Name);
+                return null;
+            }
+            else
+            {
+                // NewestUnplayed: walk BACKWARDS over the series' unplayed
+                // episodes (newest first, DateCreated-desc, the launcher's
+                // recency axis). The unplayed idiom is the resolver's own
+                // IsPlayed=false server filter (UserData.Played only, so the
+                // just-finished episode is usually in the set and the
+                // skip-set below removes it plus anything already queued).
+                // No unplayed episode outside the skip-set -> silence, the
+                // walk's documented stop condition.
+                var newestUnplayedQuery = new InternalItemsQuery
+                {
+                    User = jellyfinUser,
+                    Recursive = true,
+                    AncestorIds = new[] { seriesId },
+                    IncludeItemTypes = new[] { BaseItemKind.Episode },
+                    IsPlayed = false,
+                    IsVirtualItem = false,
+                    ParentIndexNumberNotEquals = 0,
+                    OrderBy = new[] { (ItemSortBy.DateCreated, SortOrder.Descending) },
+                    Limit = EpisodeCandidateQueryLimit,
+                    DtoOptions = new DtoOptions(true)
+                };
+                IReadOnlyList<BaseItem> newestFirst = await RetryAsync(
+                    () => _libraryManager.GetItemList(newestUnplayedQuery),
+                    "GetNewestUnplayedEpisodes",
+                    cancellationToken).ConfigureAwait(false);
+
+                var skipNewest = SessionQueue.IdSet(session);
+                skipNewest.Add(episode.Id);
+                BaseItem? newestUnplayed = newestFirst.FirstOrDefault(c => !skipNewest.Contains(c.Id));
+                if (newestUnplayed == null)
+                {
+                    Logger.LogInformation(
+                        "Episode auto-advance: '{EpisodeName}' is the series' latest, policy NewestUnplayed found no unplayed older episode, skipping the advance",
+                        episode.Name);
+                    return null;
+                }
+
+                Logger.LogInformation(
+                    "Episode auto-advance: resolved newest unplayed episode '{NextEpisodeName}' after latest '{EpisodeName}' (JF-1017 NewestUnplayed)",
+                    newestUnplayed.Name,
+                    episode.Name);
+                return new PendingContinuation(
+                    "Episode auto-advance (JF-1017 NewestUnplayed)",
+                    new List<QueueItem> { new() { Id = newestUnplayed.Id } },
+                    ArmRadioMode: false);
+            }
+        }
+
         // Direct unplayed-episodes query (C1, see the doc comment): ordered
         // season-then-episode so cross-season succession and partially-watched
         // series both resolve to the first unplayed episode after the skip-set.

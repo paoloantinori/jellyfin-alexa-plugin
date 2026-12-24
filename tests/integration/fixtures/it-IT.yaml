@@ -2083,3 +2083,29 @@ tests:
     expected_intent: ShowLyricsIntent
     expected_slots: {}
 
+
+  # -------------------------------------------------------------------------
+  # PodcastAdvanceIntent (JF-1017, it-IT-only intent, PodcastAdvanceMode slot).
+  # Tails only, never headed forms (the profile-nlu domain rule): the wrapper
+  # tail "di attivare..." IS the one-shot "chiedi a mia collezione di
+  # attivare l'avanzamento automatico dei podcast" minus its head.
+  # -------------------------------------------------------------------------
+  - utterance: "di attivare l'avanzamento automatico dei podcast"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots:
+      advance: {}
+
+  - utterance: "di disattivare l'avanzamento automatico dei podcast"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots:
+      advance: {}
+
+  - utterance: "attiva l'avanzamento automatico dei podcast"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots:
+      advance: {}
+
+  - utterance: "disattiva l'avanzamento dei podcast"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots:
+      advance: {}

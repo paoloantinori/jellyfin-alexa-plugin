@@ -42,6 +42,77 @@ public static class PodcastEpisodeResolver
     public static bool IsSeriesShape(BaseItem podcast)
         => podcast is MediaBrowser.Controller.Entities.TV.Series;
 
+    /// <summary>
+    /// Resolves the effective JF-1017 episode-advance policy for a user: the
+    /// per-user setting when explicitly set, the
+    /// <see cref="Jellyfin.Plugin.AlexaSkill.Configuration.PodcastEpisodeAdvance.SilenceAfterLatest"/> default otherwise
+    /// (null means an existing user who never touched the setting, and the
+    /// 2026-12-22 incident is the argument for the default).
+    /// </summary>
+    /// <param name="user">The plugin user.</param>
+    /// <returns>The effective policy value.</returns>
+    public static Jellyfin.Plugin.AlexaSkill.Configuration.PodcastEpisodeAdvance ResolveAdvancePolicy(Entities.User? user)
+        => user?.PodcastEpisodeAdvance ?? Jellyfin.Plugin.AlexaSkill.Configuration.PodcastEpisodeAdvance.SilenceAfterLatest;
+
+    /// <summary>
+    /// The ONE series-latest probe (JF-1017), the same query shape the launcher
+    /// uses (<see cref="BuildLatestEpisodeQuery"/>: newest by DateCreated,
+    /// Episode-typed, ancestor-scoped, virtual items skipped) scoped by series
+    /// id instead of a matched container. Answers whether <paramref name="episode"/>
+    /// IS that newest item; false on any query/shape failure so the callers'
+    /// non-latest fall-through stays the conservative default. No type-level
+    /// podcast-vs-TV discriminator exists (the PlayPodcast matching doc records
+    /// why), so the probe is deliberately shape-blind: a real TV series whose
+    /// newest episode finishes takes the same gate.
+    /// </summary>
+    /// <param name="libraryManager">The library manager for the probe query.</param>
+    /// <param name="jellyfinUser">The Jellyfin user (scopes the query).</param>
+    /// <param name="episode">The finishing episode candidate.</param>
+    /// <param name="logger">The caller's logger (probe triage lines).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>True when the episode is the series' newest by DateCreated.</returns>
+    public static async Task<bool> IsLatestEpisodeOfSeriesAsync(
+        ILibraryManager libraryManager,
+        Jellyfin.Database.Implementations.Entities.User jellyfinUser,
+        BaseItem episode,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        Guid seriesId = episode switch
+        {
+            MediaBrowser.Controller.Entities.TV.Episode tvEpisode => tvEpisode.SeriesId,
+            _ => Guid.Empty
+        };
+        if (seriesId == Guid.Empty)
+        {
+            return false;
+        }
+
+        var query = new InternalItemsQuery
+        {
+            User = jellyfinUser,
+            Recursive = true,
+            AncestorIds = new[] { seriesId },
+            IncludeItemTypes = new[] { BaseItemKind.Episode },
+            Limit = 1,
+            IsVirtualItem = false,
+            OrderBy = new[] { (ItemSortBy.DateCreated, SortOrder.Descending) },
+            DtoOptions = new DtoOptions(true)
+        };
+
+        IReadOnlyList<BaseItem> newest = await RetryHelper.ExecuteWithRequestBudgetAsync(
+            () => libraryManager.GetItemList(query),
+            logger,
+            "PodcastAdvanceLatestProbe",
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        bool isLatest = newest is { Count: > 0 } && newest[0].Id == episode.Id;
+        logger.LogDebug(
+            "PodcastAdvanceLatestProbe: seriesId={SeriesId} episode={EpisodeId} newest={NewestId} isLatest={IsLatest}",
+            seriesId, episode.Id, newest is { Count: > 0 } ? newest[0].Id.ToString() : "none", isLatest);
+        return isLatest;
+    }
+
     /// <summary>Gets the storage-shape tag for debug logs ("series" or "album").</summary>
     /// <param name="podcast">The matched podcast container.</param>
     /// <returns>The shape name.</returns>
@@ -125,6 +196,16 @@ public static class PodcastEpisodeResolver
             episode, itemId, user, offsetMs, ratePerMille: PlaybackSpeed.ResolveStandingRate(user));
         SkillResponse response = launch.BuildAudioPlayerResponse(
             PlayBehavior.ReplaceAll, source, itemId, episode, user, context);
+
+        // JF-1017 (the task's decided bonus): the podcast launcher ALWAYS
+        // resolves the series' newest episode, so when the user opted into the
+        // audio announces the launch says so ("title, l'ultimo disponibile")
+        // instead of the generic now-playing line. Attached before the
+        // AttachNowPlayingIfLaunched verdict below; the sibling now-playing
+        // path is not wired for this response (BuildAudioPlayerResponse's
+        // internal announce only fires when announceLocale was passed, which
+        // this call site does not), so no double speech can occur.
+        launch.AttachPodcastLatestAnnounceIfEnabled(response, episode, user, locale);
 
         // JF-699 item 1: the builder either threw the StreamTokenNotConfigured
         // refusal (RequestPipeline answers it; nothing below runs) or delivered the

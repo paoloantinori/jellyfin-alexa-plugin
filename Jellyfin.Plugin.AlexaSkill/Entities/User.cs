@@ -227,6 +227,18 @@ public class User
     public string? DefaultCastTarget { get; set; }
 
     /// <summary>
+    /// Gets or sets the user's episode auto-advance policy when the finishing
+    /// item is the LATEST episode of a dated series (JF-1017, see
+    /// <see cref="Configuration.PodcastEpisodeAdvance"/> for the three values).
+    /// When null (not explicitly set, i.e. every existing user) the
+    /// <see cref="Configuration.PodcastEpisodeAdvance.SilenceAfterLatest"/>
+    /// default applies. Set by voice through PodcastAdvanceIntent; a mid-series
+    /// (non-latest) finish is governed by no value of this setting and keeps
+    /// the resolver's current behavior.
+    /// </summary>
+    public PodcastEpisodeAdvance? PodcastEpisodeAdvance { get; set; }
+
+    /// <summary>
     /// Transitions skill status from AccountLinkPending to Ready if the user
     /// has completed account linking (a usable JellyfinToken is stored).
     /// </summary>

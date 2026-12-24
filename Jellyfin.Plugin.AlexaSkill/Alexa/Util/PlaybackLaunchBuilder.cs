@@ -2601,6 +2601,35 @@ public sealed class PlaybackLaunchBuilder
     }
 
     /// <summary>
+    /// Attach the gated JF-1017 latest-available announce to a podcast launch
+    /// response: the resolved episode of the podcast launcher IS always the
+    /// series' newest (the launcher's Limit-1 DateCreated-desc query), so the
+    /// announce says so ("title, latest available episode" with the it-IT
+    /// date-title formatter when the locale carries one). Same gate as the
+    /// music plays (<see cref="GetAnnounceAudioPlays"/>, opt-in, default
+    /// false): a user who muted the audio announces stays muted here, and an
+    /// OutputSpeech already present (the no-episodes Tell can never reach this
+    /// site; the guard is the same idempotency shape as the sibling above)
+    /// wins.
+    /// </summary>
+    internal void AttachPodcastLatestAnnounceIfEnabled(SkillResponse response, MediaBrowser.Controller.Entities.BaseItem? episode, Entities.User? user, string? announceLocale)
+    {
+        if (string.IsNullOrEmpty(announceLocale) || episode is null || response.Response.OutputSpeech is not null)
+        {
+            return;
+        }
+
+        if (!GetAnnounceAudioPlays(user))
+        {
+            return;
+        }
+
+        string title = SpeechBuilder.FormatEpisodeAnnounceTitle(episode, announceLocale) ?? episode.Name;
+        response.Response.OutputSpeech = new PlainTextOutputSpeech(
+            ResponseStrings.Get("PodcastLatestAvailableAnnounce", announceLocale, title));
+    }
+
+    /// <summary>
     /// Gets the effective "speak the now-playing announce on MUSIC plays" preference for a user,
     /// falling back to the global <see cref="Configuration.PluginConfiguration.AnnounceAudioPlays"/>
     /// default (false, i.e. audio plays are silent by default, JF-352.4). Per-user setting takes

@@ -338,5 +338,9 @@
   "LyricsNoSynced": "لا توجد كلمات مُزامَنة بالوقت لهذه الأغنية، لا يمكنني مزامنتها.",
   "CastLaunchedOnSpeaker": "جارٍ التشغيل على {0}.",
   "CastPausedOnSpeaker": "تم الإيقاف المؤقت على {0}.",
-  "CastResumedOnSpeaker": "متابعة التشغيل على {0}."
+  "CastResumedOnSpeaker": "متابعة التشغيل على {0}.",
+  "PodcastAdvanceOn": "تم تفعيل التقديم التلقائي للبودكاست: بعد الحلقة الأخيرة سيتم تشغيل أحدث حلقة لم تسمعها بعد.",
+  "PodcastAdvanceOff": "تم إيقاف التقديم التلقائي للبودكاست: بعد الحلقة الأخيرة سيتوقف التشغيل.",
+  "PodcastAdvanceNotUnderstood": "لم أفهم. يمكنك القول: فعّل أو أوقف التقديم التلقائي للبودكاست.",
+  "PodcastLatestAvailableAnnounce": "{0}، الحلقة الأخيرة المتاحة"
 }

@@ -125,6 +125,16 @@ internal static class IntentNames
     /// <summary>JF-926: the opt-in burned-in lyrics view (option 3 of the JF-925 decision).</summary>
     public const string ShowLyricsIntent = "ShowLyricsIntent";
     public const string SetPlaybackSpeed = "SetPlaybackSpeedIntent";
+
+    /// <summary>
+    /// JF-1017: the per-user podcast episode-advance policy setter
+    /// (SilenceAfterLatest/NewestUnplayed, see
+    /// <see cref="Jellyfin.Plugin.AlexaSkill.Configuration.PodcastEpisodeAdvance"/>). DELIBERATELY
+    /// SINGLE-LOCALE: declared in the it-IT model only (maintainer-facing
+    /// setting, the maintainer asked for the it-IT formula; the 16-locale
+    /// gap is tracked on the task, not silently shipped as a broken model).
+    /// </summary>
+    public const string PodcastAdvance = "PodcastAdvanceIntent";
     public const string ShowPhotoAlbum = "ShowPhotoAlbumIntent";
 
     public const string AmazonFallback = "AMAZON.FallbackIntent";
@@ -231,6 +241,9 @@ internal static class IntentNames
 
         /// <summary>JF-636: the SpeedRate slot on SetPlaybackSpeedIntent.</summary>
         public const string Speed = "speed";
+
+        /// <summary>JF-1017: the on/off slot on PodcastAdvanceIntent (it-IT only).</summary>
+        public const string PodcastAdvanceAction = "advance";
 
         /// <summary>
         /// Playlist-name slot on AddSongToPlaylistIntent. Named differently from

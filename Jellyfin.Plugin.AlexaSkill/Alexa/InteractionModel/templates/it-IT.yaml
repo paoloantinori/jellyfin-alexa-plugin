@@ -109,6 +109,24 @@ explicit_intents:
     slots:
       - name: speed
         type: SpeedRate
+  # JF-1017, DELIBERATELY SINGLE-LOCALE (this template only; the 16-locale gap
+  # is tracked on the task): the per-user podcast episode-advance policy setter.
+  # Slotted samples ONLY (anti-pattern #1): both the wrapper tail ("di
+  # attivare...", the one-shot "chiedi a mia collezione di attivare
+  # l'avanzamento automatico dei podcast") and the imperative twin land on the
+  # same slot, the JF-965 twin rule satisfied by construction since the tail IS
+  # the sample with the infinitive value. "attivare" resolves to
+  # PodcastEpisodeAdvance.NewestUnplayed, "disattivare" to
+  # SilenceAfterLatest (the default); CurrentBehavior is not voice-reachable.
+  PodcastAdvanceIntent:
+    samples:
+      - "di {advance} l'avanzamento automatico dei podcast"
+      - "{advance} l'avanzamento automatico dei podcast"
+      - "di {advance} l'avanzamento dei podcast"
+      - "{advance} l'avanzamento dei podcast"
+    slots:
+      - name: advance
+        type: PodcastAdvanceMode
   # DELIBERATE EXCEPTION to anti-pattern #5 ("never add custom samples to AMAZON.*
   # built-ins", see CLAUDE.md): these it-IT samples make the imperative "ferma" route
   # one-shot to StopIntent on Italian Echos. Added in the early template era (May 2026,
@@ -1131,6 +1149,18 @@ types:
   # restricted custom type so only speed phrases match). Ids are the shared
   # cross-locale key space the handler's entity resolution reads (per-mille
   # strings + faster/slower); PlaybackSpeed.cs is the consuming half.
+  # JF-1017: the it-IT on/off vocabulary for the podcast episode-advance
+  # policy setter (PodcastAdvanceIntent). Ids are the handler's routing truth
+  # ("on"/"off"); the infinitive VALUE names make the wrapper-tail shapes
+  # ("di attivare ...") resolve, the imperative synonyms the bare forms.
+  PodcastAdvanceMode:
+    values:
+      - value: attivare
+        id: "on"
+        synonyms: [attiva, attivazione, accendi, accendere]
+      - value: disattivare
+        id: "off"
+        synonyms: [disattiva, disattivazione, spegni, spegnere]
   SpeedRate:
     values:
       - value: tre quarti
@@ -1856,6 +1886,17 @@ dialog:
       slots:
         - name: speed
           type: SpeedRate
+          confirmationRequired: false
+          elicitationRequired: false
+    # JF-1017: the handler never sends Dialog.ElicitSlot for this intent, but
+    # the elicit-registration contract (anti-pattern #9, Phase 8 validator)
+    # demands the entry for any intent whose handler COULD elicit; declared
+    # with elicitationRequired false to keep dialog manual from code.
+    - name: PodcastAdvanceIntent
+      confirmationRequired: false
+      slots:
+        - name: advance
+          type: PodcastAdvanceMode
           confirmationRequired: false
           elicitationRequired: false
     - name: RateItemIntent

@@ -338,5 +338,9 @@
   "LyricsNoSynced": "この曲にはタイムスタンプ付きの歌詞がないため、同期できません。",
   "CastLaunchedOnSpeaker": "{0} で再生しています。",
   "CastPausedOnSpeaker": "{0}で一時停止しました。",
-  "CastResumedOnSpeaker": "{0}で再生を再開します。"
+  "CastResumedOnSpeaker": "{0}で再生を再開します。",
+  "PodcastAdvanceOn": "ポッドキャストの自動送りを有効にしました。最新エピソードの後、まだ再生していない最新のエピソードを再生します。",
+  "PodcastAdvanceOff": "ポッドキャストの自動送りを無効にしました。最新エピソードの後、再生は終了します。",
+  "PodcastAdvanceNotUnderstood": "よく聞き取れませんでした。ポッドキャストの自動送りを有効にする、または無効にすると言えます。",
+  "PodcastLatestAvailableAnnounce": "{0}、最新のエピソードです"
 }

@@ -8506,6 +8506,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<attiva o disattiva>` | `{advance}` |
 | `<titolo dell'album>` | `{album}` |
 | `<titolo dell'audiolibro>` | `{book}` |
 | `<categoria (artisti, album, film)>` | `{browse_category}` |
@@ -8546,7 +8547,7 @@ Placeholder legend:
 | `<titolo del video o del film>` | `{title}` |
 | `<parole del titolo del brano>` | `{titleKeywords}` |
 
-Complete phrase list (1868 phrases across 76 commands):
+Complete phrase list (1873 phrases across 77 commands):
 
 #### Play music
 
@@ -10572,6 +10573,14 @@ Complete phrase list (1868 phrases across 76 commands):
 - `metti la velocità <velocità (normale, uno e mezzo, doppia, più veloce)>`
 - `riproduci a velocità <velocità (normale, uno e mezzo, doppia, più veloce)>`
 - `vai <velocità (normale, uno e mezzo, doppia, più veloce)>`
+- `<velocità (normale, uno e mezzo, doppia, più veloce)>`
+
+**Turn podcast auto-advance on or off**
+
+- `di <attiva o disattiva> l'avanzamento automatico dei podcast`
+- `<attiva o disattiva> l'avanzamento automatico dei podcast`
+- `di <attiva o disattiva> l'avanzamento dei podcast`
+- `<attiva o disattiva> l'avanzamento dei podcast`
 
 **Follow me (move playback here)**
 
@@ -14181,6 +14190,7 @@ The body above is user-facing and never names intents or handlers. This table ma
 | Playback control | Skip forward or back | `SkipForwardBackIntent` |
 | Playback control | Jump to a position | `JumpToPositionIntent` |
 | Playback control | Change the playback speed | `SetPlaybackSpeedIntent` |
+| Playback control | Turn podcast auto-advance on or off | `PodcastAdvanceIntent` |
 | Playback control | Follow me (move playback here) | `FollowMeIntent` |
 | Playback control | Pause | `AMAZON.PauseIntent` |
 | Playback control | Resume | `AMAZON.ResumeIntent` |

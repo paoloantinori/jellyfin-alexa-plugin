@@ -338,5 +338,9 @@
   "LyricsNoSynced": "Esta música não tem letra com marcação de tempo, não consigo sincronizar.",
   "CastLaunchedOnSpeaker": "Reproduzindo em {0}.",
   "CastPausedOnSpeaker": "Pausado em {0}.",
-  "CastResumedOnSpeaker": "Retomando em {0}."
+  "CastResumedOnSpeaker": "Retomando em {0}.",
+  "PodcastAdvanceOn": "O avanço automático de podcasts está ativado: depois do último episódio, o mais recente ainda não ouvido será reproduzido.",
+  "PodcastAdvanceOff": "O avanço automático de podcasts está desativado: depois do último episódio, a reprodução será interrompida.",
+  "PodcastAdvanceNotUnderstood": "Não entendi. Você pode dizer: ativa ou desativa o avanço automático de podcasts.",
+  "PodcastLatestAvailableAnnounce": "{0}, o último episódio disponível"
 }
