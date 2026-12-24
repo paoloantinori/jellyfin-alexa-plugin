@@ -454,22 +454,14 @@ public partial class VideoAudioController
     }
 
     /// <summary>
-    /// The writer-liveness predicate over a live speed encode's process: a
-    /// disposed process (the monitor's finally, long after the serve started)
-    /// reads as done instead of throwing.
+    /// The writer-liveness predicate over a live speed encode's process. The
+    /// guarded read is <see cref="SafeProcessRunning"/> (the ONE definition,
+    /// the JF-1018 live handle-race finding): a disposed or handle-released
+    /// process (the monitor's finally, long after the serve started) reads as
+    /// done instead of throwing.
     /// </summary>
     private static Func<bool> LiveWriterAlive(Process process)
-        => () =>
-        {
-            try
-            {
-                return !process.HasExited;
-            }
-            catch (InvalidOperationException)
-            {
-                return false;
-            }
-        };
+        => () => SafeProcessRunning(process);
 
     /// <summary>
     /// Bridge the launcher's first-frames window for a concurrent same-key
@@ -526,7 +518,7 @@ public partial class VideoAudioController
             Process? registered = LiveSpeedEncodeProcess(cacheKey);
             if (registered != null)
             {
-                return LiveWriterAlive(registered)();
+                return SafeProcessRunning(registered);
             }
 
             try

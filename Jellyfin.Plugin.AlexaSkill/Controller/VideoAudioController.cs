@@ -2656,14 +2656,22 @@ public partial class VideoAudioController : ControllerBase
         {
             try
             {
-                while (!ffmpegProcess.HasExited)
+                // The GUARDED HasExited read (JF-1018 live finding): the owning
+                // monitor disposes the process on completion, and this
+                // watcher's 1s poll can land on the released handle AFTER that
+                // disposal (the live 2026-12-24 deploy journaled the
+                // InvalidOperationException once per speed-encode completion).
+                // SafeProcessRunning reads the release as not-running, so the
+                // normal completion path ends the loop cleanly instead of
+                // taking the catch below.
+                while (SafeProcessRunning(ffmpegProcess))
                 {
                     await Task.Delay(1000, CancellationToken.None).ConfigureAwait(false);
                 }
             }
             catch (Exception ex)
             {
-                logger.LogDebug(ex, "VideoAudio audio-speed HLS: exit watcher raced the disposal of {CacheKey}", cacheKey);
+                logger.LogDebug(ex, "VideoAudio audio-speed HLS: exit watcher failed while polling {CacheKey}", cacheKey);
             }
 
             // Compare-and-remove (JF-647): a same-key re-register (the variant's
@@ -8513,6 +8521,40 @@ public partial class VideoAudioController : ControllerBase
     /// <param name="process">The ffmpeg process being waited on.</param>
     internal static int SafeExitCode(Process process)
         => process.HasExited ? process.ExitCode : -1;
+
+    /// <summary>
+    /// The guarded <see cref="Process.HasExited"/> read (JF-1018 live
+    /// post-deploy finding, minix journal 2026-12-24 18:23:48): once the
+    /// owning monitor disposes the process, any LATER poll of HasExited on
+    /// the same instance throws InvalidOperationException ("No process is
+    /// associated with this object") because the handle is released. The
+    /// live speed-encode exit watcher polls on a 1s cadence while the
+    /// monitor's finally disposes on completion, so the race fired on every
+    /// speed-encode completion and surfaced in the journal once per
+    /// completion. The SAFE verdict for an unreadable handle is NOT RUNNING:
+    /// a process whose handle the monitor already released has by definition
+    /// exited (the monitor's disposal is post-exit), so every post-disposal
+    /// consumer (the exit watcher's poll, the paced serve's writer-liveness
+    /// predicates) reads writer-done instead of throwing. One definition so
+    /// the guarded read cannot drift from the predicates.
+    /// </summary>
+    /// <param name="process">The ffmpeg process; a disposed or
+    /// handle-released instance answers false instead of throwing.</param>
+    /// <returns>True while the process verifiably runs; false when exited,
+    /// disposed, or handle-released.</returns>
+    internal static bool SafeProcessRunning(Process process)
+    {
+        try
+        {
+            return !process.HasExited;
+        }
+        catch (InvalidOperationException)
+        {
+            // Disposed (ObjectDisposedException derives from this) or handle
+            // released: the writer is gone.
+            return false;
+        }
+    }
 
     /// <param name="ffmpegPath">Path to ffmpeg binary.</param>
     /// <param name="arguments">ffmpeg command-line arguments as individual tokens.</param>
