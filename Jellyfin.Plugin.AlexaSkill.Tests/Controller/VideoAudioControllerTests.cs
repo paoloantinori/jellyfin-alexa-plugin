@@ -5250,6 +5250,95 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
     }
 
     /// <summary>
+    /// The live post-deploy handle-race pin (JF-1018, minix journal
+    /// 2026-12-24 18:23:48): once the owning monitor disposes the process, a
+    /// later HasExited poll on the same instance throws InvalidOperationException
+    /// ("No process is associated with this object"). The guarded read
+    /// answers NOT-ALIVE for both shapes (a never-started instance and a
+    /// disposed one) without throwing, so the exit watcher's post-disposal
+    /// poll and every writer-liveness predicate end cleanly.
+    /// </summary>
+    [Fact]
+    public void SafeProcessRunning_ReleasedHandle_AnswersNotAliveWithoutThrowing()
+    {
+        // A never-started Process: HasExited throws the exact observed
+        // exception even before any disposal (no handle was ever associated).
+        using (var neverStarted = new Process())
+        {
+            Assert.False(VideoAudioController.SafeProcessRunning(neverStarted));
+        }
+
+        // A disposed instance: the post-monitor-disposal shape the live deploy
+        // raced (the handle released under the watcher's poll).
+        var disposed = new Process();
+        disposed.Dispose();
+        Assert.False(VideoAudioController.SafeProcessRunning(disposed));
+
+        // And a genuinely RUNNING process still answers alive (the verdict
+        // must not degrade to always-false): the test's own shell is a live
+        // process.
+        using (var self = Process.GetCurrentProcess())
+        {
+            Assert.True(VideoAudioController.SafeProcessRunning(self));
+        }
+    }
+
+    /// <summary>
+    /// The end-to-end arm of the handle-race pin: a full speed-encode
+    /// completion (the recording fake exits 0, the monitor renames and
+    /// disposes) leaves NO exception record from the live-encode exit
+    /// watcher, whose 1s poll can land on the released handle after the
+    /// monitor's finally. Pre-fix, that poll journaled the
+    /// InvalidOperationException once per completion.
+    /// </summary>
+    [Fact]
+    public async Task SpeedEncodeCompletion_ExitWatcher_HandleRelease_PollsCleanly()
+    {
+        var episode = new MediaBrowser.Controller.Entities.Audio.Audio
+        {
+            Name = "Completion race episode",
+            Id = Guid.NewGuid(),
+            RunTimeTicks = TimeSpan.FromMinutes(45).Ticks
+        };
+        _libraryManagerMock.Setup(m => m.GetItemById(episode.Id)).Returns(episode);
+
+        string fakeFfmpegPath = WriteFakeFfmpeg("fake-ffmpeg-audio-speed-mp3-race",
+            "for last_arg in \"$@\"; do :; done\n" +
+            "dir=$(dirname \"$last_arg\")\n" +
+            "printf '%s\\n' \"$@\" > \"$dir/audio-speed-mp3-args.txt\"\n" +
+            "dd if=/dev/zero bs=1024 count=16 of=\"$last_arg\" 2>/dev/null\n" +
+            "exit 0\n");
+
+        var records = new List<(LogLevel Level, string Message)>();
+        var captureFactory = TestCaptureLogger.CreateCaptureLoggerFactory(records);
+
+        var controller = CreateController(episode.Id.ToString(), captureFactory, ffmpegPath: fakeFfmpegPath);
+        ActionResult result = await controller.StreamAudioSpeedProgressive(episode.Id.ToString(), 1500);
+        Assert.IsType<PacedProgressiveMp3Result>(result);
+
+        await FenceTempDirEncodesDeadAsync();
+
+        // The completion marker: the monitor renamed the finished encode.
+        string hlsDir = _cache.GetHlsDirectoryPath(VideoAudioController.AudioSpeedCacheKey(episode.Id.ToString(), 1500, 0), 0);
+        string completedPath = Path.Combine(hlsDir, "speed.mp3");
+        bool renamed = await WaitUntilAsync(() => File.Exists(completedPath), TimeSpan.FromSeconds(5));
+        Assert.True(renamed, "the completion monitor never renamed the finished encode");
+
+        // The watcher's 1s poll window past the monitor's disposal: the poll
+        // that previously threw on the released handle lands within a second
+        // of the exit, so wait one full poll past the rename before reading
+        // the captured records (a bounded coordination wait, not a latency
+        // assert).
+        await Task.Delay(1200);
+
+        // With the guarded read, the completion path never reaches the
+        // watcher's catch: no watcher-failure record exists at any level.
+        Assert.DoesNotContain(
+            TestCaptureLogger.Snapshot(records),
+            r => r.Message.Contains("exit watcher", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// The new route wires the SAME same-device supersede kills as the
     /// legacy variant (JF-636): a parked 1.5x encode dies when the SAME
     /// device launches a different rate through the progressive route. The
