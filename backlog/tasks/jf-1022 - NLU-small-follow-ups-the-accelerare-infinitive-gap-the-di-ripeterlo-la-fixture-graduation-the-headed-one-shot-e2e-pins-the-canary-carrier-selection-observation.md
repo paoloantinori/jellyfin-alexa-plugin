@@ -1,0 +1,35 @@
+---
+id: JF-1022
+title: >-
+  NLU small follow-ups: the accelerare infinitive gap, the di-ripeterlo/la
+  fixture graduation, the headed one-shot e2e pins, the canary carrier-selection
+  observation
+status: To Do
+assignee: []
+created_date: '2026-12-24 21:05'
+labels:
+  - nlu
+  - tech-debt
+dependencies: []
+priority: low
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Four small NLU guard gaps surfaced by the 2026-12-24 evening workers, recorded per the same-turn rule; each is a one-file-to-few-lines follow-up, none blocking. (1) THE ACCELERARE INFINITIVE GAP (from the JF-1020 worker's lab arms, pre-existing since round 8 and now more visible): with the new explicit 'di {speed}' row, 'di accelerare' SELECTS SetPlaybackSpeedIntent but resolves nowhere (accelerare is not a synonym on the più-veloce value; the handler answers the graceful DidNotCatchSpeed elicit). Fix shape: one template synonym line on the più-veloce value + regen, when wanted. (2) THE DI RIPETERLO/LA FIXTURE GRADUATION (from the JF-1020 review): the 2-token di-compositions 'di ripeterlo'/'di ripeterla' (RepeatSingleOnIntent) have no permanent fixture pin; their workingset pin was task-scoped while the 2-token arbitration hazard the new row entered is permanent. Fix shape: graduate them to tests/integration/fixtures/it-IT.yaml. (3) THE HEADED ONE-SHOT E2E PINS (from both the JF-1009 review residual and the JF-1020 review): converting the headed fixture rows to tails left two headed one-shots with zero automated coverage: 'chiedi a mia collezione di suonare musica dei pink floyd' (probe-verified routing today, run 20261224-191050) and 'chiedi a mia collezione di rallentare' (2/2 Fallback live, device-probe candidate). Gate 3 keeps headed forms out of profile-nlu fixtures by design; the instrument that CAN verify them is simulate-skill (e2e) per the nlu-debug-protocol. Fix shape: e2e_it-IT simulate-skill rows for both. (4) THE CANARY FIXED-CARRIER OBSERVATION (from the JF-1000 worker's Gate-2): five of six canary-picker probes failed because their FIXED carriers ('Riproduci l'album X', 'riproduci il libro di X' etc.) did not select their expected intents on the live skill, so the armed endcaps systematically under-report catalog liveness (the probe measures carrier selection, not catalog death). Fix shape: the picker should also verify its carrier row routes on the live model before arming, or use a carrier-verified set.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 dotnet build passes with 0 errors
+- [ ] #2 dotnet test passes
+- [ ] #3 No new compiler warnings introduced
+- [ ] #4 Session attributes use proper DTOs not raw ValueTuples for serialization
+- [ ] #5 HttpClient instances are not shared across calls that modify BaseAddress
+- [ ] #6 NLU test fixtures updated if interaction model changed
+- [ ] #7 E2E test added for new intent or handler logic
+- [ ] #8 Locale response strings added to all 17 locales
+- [ ] #9 /simplify passed (no blocking cleanups remaining)
+- [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
+<!-- DOD:END -->

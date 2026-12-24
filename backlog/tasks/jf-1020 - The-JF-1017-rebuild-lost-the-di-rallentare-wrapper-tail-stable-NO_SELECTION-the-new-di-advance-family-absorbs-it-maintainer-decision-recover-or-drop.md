@@ -4,9 +4,10 @@ title: >-
   The JF-1017 rebuild lost the "di rallentare" wrapper tail (stable
   NO_SELECTION; the new "di {advance}" family absorbs it); maintainer decision:
   recover or drop
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-24 16:02'
+updated_date: '2026-12-24 21:05'
 labels:
   - nlu
   - regression
@@ -33,3 +34,9 @@ Verified regression (2026-12-24 triage, all observed unless labeled). The it-IT 
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+RECOVER IMPLEMENTED AND MERGED (2026-12-24 evening, maintainer-approved): commit 5586320a on the branch, merged as 7055754c. The explicit 'di {speed}' row on SetPlaybackSpeedIntent, single-locale with the exposure marker; the anchor routes 6/6 across two independent lab builds with zero sentinel steals; control-first/last + A/A clean. CAUSATION VERDICT: REBUILD-COINCIDENT (the pre-JF-1017 content fails the anchor identically: the round-8 tail rode trainer generalization that does not survive rebuilds; the PodcastAdvance family measurably perturbs the same 2-token di-region, the 'di attivare' flip on pre content proves the mechanism, but it does not explain the anchor's loss). Two honesty bounds recorded: one build per content arm weakens rather than refutes the PodcastAdvance-caused hypothesis (the JF-877 identical-content-rebuild flip class stands), and the bare tail's pre-rebuild profile-nlu state was never recorded (round 8 verified the HEADED one-shot on device, not the bare tail). PENDING the batched deploy wave (with JF-1000's landing): the DLL deploy + it-IT custom-model rebuild turns the fixture row 'di rallentare' green (RED-UNTIL-DEPLOY), then the nlu-verify live wrapper battery, then the maintainer's device probe of 'chiedi a mia collezione di rallentare' (Gate 3 keeps headed forms outside profile-nlu; 2/2 headed Fallback live is not evidence either way). Follow-up candidates filed as their own task (the accelerare gap, the di-ripeterlo graduation, the headed e2e pins, the canary carrier observation).
+<!-- SECTION:NOTES:END -->

@@ -459,10 +459,22 @@ tests:
     expected_intent: PlayRadioIntent
     expected_slots: {}
 
+  # Re-pinned 2026-12-24 per the JF-864 'suona matrix' precedent (maintainer
+  # call): the library holds nothing matching 'pulp fiction' (the artist
+  # 'Pulp' exists; no album, audio, or movie match, live Jellyfin queries),
+  # so the JellyfinArtist catalog authority reads ER_SUCCESS_NO_MATCH and
+  # the JF-684 selection gate deterministically kills the whole family
+  # ('suona/pleia pulp fiction' read NO_SELECTION too, lab run
+  # 20261224-162456). NOT a JF-1017 regression: green on the live skill
+  # Dec 4-7 (last 20261207-225113-jf1007-postdeploy-live), death point
+  # inside the Dec 7-24 window unknowable from disk evidence. The pin stays
+  # as the record of the shape this row used to guard; profile-nlu cannot
+  # express a no-selection expectation, hence the skip.
   - utterance: "metti pulp fiction"
     expected_intent: PlayArtistSongsIntent
     expected_slots:
       musician: {}
+    skip_reason: "library holds no 'pulp fiction' content: the JellyfinArtist catalog gate reads ER_SUCCESS_NO_MATCH and JF-684 kills selection deterministically (re-pinned per the JF-864 precedent, maintainer call 2026-12-24)"
 
   # Re-pinned 2026-09-18 as a documented skip (JF-585 rebuild battery): the
   # bare "pleia matrix" ask now yields NO_SELECTION deterministically (5/5

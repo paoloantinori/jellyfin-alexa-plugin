@@ -3,9 +3,10 @@ id: JF-1021
 title: >-
   Two stale reality-pins, maintainer calls: "metti pulp fiction" (JF-864 re-pin
   precedent) and the "pausa" row (live PauseKeepsSession=false)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-24 16:03'
+updated_date: '2026-12-24 21:05'
 labels:
   - test
   - decision
@@ -32,3 +33,19 @@ Two stale reality-pins surfaced by the 2026-12-24 battery triage; both land only
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+RESOLUTION (a) pausa, 2026-12-24: the maintainer answered directly (AskUserQuestion): they did NOT turn it off; the flip was unintended drift. RESTORED by the orchestrator via the partial config PATCH (PATCH /alexaskill/api/config, PauseKeepsSession=true; the XML re-reads <PauseKeepsSession>true), and verified behaviorally: the live e2e pausa rows go green again (run: -k pausa, 2 passed, the open-session shape with spoken Pausa and no reprompt). WATCH recorded for the next DLL hot-swap (the JF-1020 batched deploy): if the flag flips back to false at that deploy, the serializer-rewrite hypothesis is caught in the act; if it survives, a one-off explicit save remains the likely cause. (b) metti pulp fiction: STILL AWAITING the maintainer's re-pin-or-remove call.
+
+Decision recorded 2026-12-24 (maintainer, AskUserQuestion): JF-1020 RECOVER approved (the recommended path); dispatched with the full twin discipline.
+
+RESOLUTION (b) metti pulp fiction, 2026-12-24: the maintainer answered directly (AskUserQuestion): RE-PIN COME SKIP per the JF-864 precedent. LANDED by the orchestrator inline (a single fixture row annotation, no executable change): the row carries a dated comment block documenting the library reality (nothing matches 'pulp fiction'; the JellyfinArtist authority reads ER_SUCCESS_NO_MATCH and the JF-684 gate kills the family) plus skip_reason, with the expected_* fields kept as the record of the shape the row used to guard; the NLU dry-run validates (49 passed, the row excluded from judgment). BOTH HALVES OF THIS TASK ARE NOW RESOLVED.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+gate-exempt: both halves resolved by maintainer decisions landed inline; no executable code changed (a live config PATCH and a single fixture-row annotation with its validating dry-run). (a) PAUSA: the maintainer confirmed they did NOT turn PauseKeepsSession off; the flag was restored via the partial config PATCH (PATCH /alexaskill/api/config) and verified behaviorally live (the e2e pausa rows green again, the open-session shape with spoken Pausa); a watch is recorded for the next DLL hot-swap to discriminate the serializer-rewrite hypothesis from a one-off save. (b) METTI PULP FICTION: the maintainer chose the re-pin-as-skip per the JF-864 precedent; the fixture row now carries the dated comment documenting the library reality (nothing matches 'pulp fiction'; the JellyfinArtist catalog gate kills the family deterministically) plus skip_reason, validated by the NLU dry-run (49 passed). The task's framing rule held: neither reality-pin was edited autonomously; both waited on the recorded maintainer calls.
+<!-- SECTION:FINAL_SUMMARY:END -->
