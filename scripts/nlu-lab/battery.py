@@ -35,6 +35,13 @@ class BatteryRow:
     utterance: str
     source: str  # SOURCE_FIXTURE | SOURCE_WORKINGSET
     expected_intent: str | None  # None = observation row; may carry "A|B" alternatives
+    # JF-1010: a non-empty fixture skip_reason is a tracked, documented
+    # non-passing state (the e2e/NLU pytest path skips the row, keeping the
+    # reason as the durable record). The lab battery carries it through and
+    # the judgment layer excludes the row from expectation judgment instead
+    # of counting it as a permanent expectation failure (the 'pleia matrix'
+    # class). None on ordinary rows and in workingsets that omit the key.
+    skip_reason: str | None = None
 
 
 def _battery_row(case, path: Path, source: str, index: int) -> BatteryRow:
@@ -65,10 +72,24 @@ def _battery_row(case, path: Path, source: str, index: int) -> BatteryRow:
             f"{source} {path} row #{index + 1} expected_intent is "
             f"{type(expected_intent).__name__}, expected a string (alternatives "
             "are the documented 'A|B' pipe form); fix the row")
+    # JF-1010: the skip_reason semantics mirror the pytest battery path
+    # (tests/integration/test_nlu.py / test_e2e.py): a truthy skip_reason
+    # must be a non-empty string (whitespace-only and non-string values
+    # refuse, same as the pytest assertion), and the row is then excluded
+    # from expectation judgment. A None or empty value behaves as absent
+    # (the pytest `if skip_reason:` guard), not as a refusal.
+    skip_reason = case.get("skip_reason") or None
+    if skip_reason is not None and (
+            not isinstance(skip_reason, str) or not skip_reason.strip()):
+        raise WorkingsetRefused(
+            f"{source} {path} row #{index + 1} skip_reason must be a "
+            "non-empty string when present (the documented non-passing "
+            "state's evidence); fix the row")
     return BatteryRow(
         utterance=case["utterance"],
         source=source,
         expected_intent=expected_intent,
+        skip_reason=skip_reason,
     )
 
 

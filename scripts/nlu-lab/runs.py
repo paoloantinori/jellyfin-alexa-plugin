@@ -51,6 +51,12 @@ class RowResult:
     # and a new status value would make new files unreadable by older
     # loaders (load_run's RowStatus(value) rejects unknown values).
     error: str | None = None
+    # JF-1010: the fixture row's skip_reason carried through verbatim (a
+    # tracked, documented non-passing state, mirroring the pytest battery's
+    # skip). Such a row is excluded from expectation_failure_count and diffs
+    # as amber, like an observation row; the reason itself is the durable
+    # record. None on ordinary rows and in run files written before the field.
+    skip_reason: str | None = None
 
     @property
     def expectation_alternatives(self) -> list[str] | None:
@@ -106,11 +112,23 @@ class RunRecord:
     @property
     def expectation_failure_count(self) -> int:
         """Non-ERROR rows with a non-null expectation they violate. NO_SELECTION with an
-        expectation counts as a failure; only ERROR rows are excluded."""
+        expectation counts as a failure; ERROR rows and skip_reason rows are
+        excluded (a skip_reason row is the documented non-passing state, not
+        a failure to judge; JF-1010)."""
         return sum(1 for r in self.results
                    if r.status is not RowStatus.ERROR
+                   and not r.skip_reason
                    and r.expectation_alternatives is not None
                    and not r.satisfies_expectation())
+
+    @property
+    def skipped_count(self) -> int:
+        """Non-ERROR rows carrying a skip_reason (JF-1010): tracked, documented
+        non-passing states, reported separately from the failure count. An
+        ERROR row stays in the error bucket even when its fixture row carries
+        a skip_reason, so the summary's buckets partition the rows."""
+        return sum(1 for r in self.results
+                   if r.skip_reason and r.status is not RowStatus.ERROR)
 
     def diff_against(self, old: "RunRecord") -> list[RowDiff]:
         """Change-driven judgment table. Both sides' ERROR rows map to "error" regardless of
@@ -136,6 +154,13 @@ class RunRecord:
                 continue
             elif prev.selected_intent == new.selected_intent:
                 kind = "same"
+            elif new.skip_reason:
+                # JF-1010: a skip_reason row's expectation is not asserted
+                # (the documented non-passing state), so a selection change
+                # on it diffs as amber, like an observation row, never red.
+                # An unchanged selection stays "same" (checked above): an
+                # A/A pair must not count the skipped row as changed.
+                kind = "amber"
             elif new.expectation_alternatives is None:
                 kind = "amber"
             elif new.satisfies_expectation():
@@ -161,6 +186,7 @@ def _row_to_dict(r: RowResult) -> dict:
         "raw": r.raw,
         "considered_hypotheses": r.considered_hypotheses,
         "error": r.error,
+        "skip_reason": r.skip_reason,
     }
 
 
@@ -212,6 +238,7 @@ def load_run(path: Path) -> RunRecord:
                 raw=r.get("raw") or {},
                 considered_hypotheses=r.get("considered_hypotheses") or [],
                 error=r.get("error"),
+                skip_reason=r.get("skip_reason"),
             )
             for r in data.get("results", [])
         ]

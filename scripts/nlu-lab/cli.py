@@ -108,6 +108,32 @@ def _print_catalog_endcap(phase: str, block: dict) -> None:
           + (f" ({block.get('reason')})" if block.get("reason") else ""))
 
 
+def _capture_deployed_build(run: RunRecord, locale: str) -> None:
+    """Record the ALREADY-deployed build's identity on the run (JF-978): the
+    eTag rides run.build_etag so the JF-941 post-battery taint bracket and
+    compare's different-builds refusal work on both arms that probe a
+    pre-deployed model (--live and --skip-deploy), and the JF-942 build-status
+    guard warns before probing a non-SUCCEEDED build. This helper makes ONE
+    read-only get_build_entry call at run start; a run that probes a
+    pre-deployed model makes TWO in total, this one plus the JF-941
+    post-battery bracket's second read (the approved JF-978 trade states the
+    real number: two read-only get-skill-status reads per --live run,
+    softening JF-944's documented profile-nlu-only live shape). A SmapiError
+    degrades to build_etag=None (the sha guard still applies), matching the
+    skip-deploy arm's original shape."""
+    try:
+        live = smapi_ops.get_build_entry(run.skill_id, locale)
+        if live is not None:
+            run.build_etag = live.get("eTag")
+            status = (live.get("lastUpdateRequest") or {}).get("status")
+            if status and status != "SUCCEEDED":
+                print(f"WARNING: deployed build status is {status} (not SUCCEEDED); "
+                      "results may reflect a partially built or failed model",
+                      file=sys.stderr)
+    except smapi_ops.SmapiError:
+        pass  # degraded identity: the sha guard still applies
+
+
 def _resolve_model(args) -> tuple[dict, str]:
     if args.template:
         try:
@@ -292,6 +318,16 @@ def cmd_run(args, *, lab_dir: Path | None = None,
     try:
         if getattr(args, "live", False):
             print(f"live: profiling the REAL skill {run.skill_id} (read-only, catalog wiring active)")
+            # JF-978: the live arm captures the deployed build's identity
+            # (the same read-only get_build_entry call the --skip-deploy arm
+            # makes) so the JF-941 post-battery taint bracket and compare's
+            # eTag gate apply to live A/A pairs. The approved trade, with the
+            # real number: TWO read-only get-skill-status reads per --live
+            # run (this start capture plus the JF-941 post-battery bracket's
+            # second read), softening JF-944's "profile-nlu only" live shape;
+            # a read failure degrades to build_etag=None and the sha guard
+            # still applies.
+            _capture_deployed_build(run, args.locale)
             # JF-971: the ER canary brackets the battery, start and end, so
             # the run file records the catalog state the rows ran under
             # (the 2026-11-25 catalog deletion was invisible to sha+eTag).
@@ -305,18 +341,7 @@ def cmd_run(args, *, lab_dir: Path | None = None,
         elif args.skip_deploy:
             print(f"skip-deploy: profiling the ALREADY-deployed model (sha {run.model_sha256[:12]}) "
                   "for the A/A noise control")
-            try:
-                live = smapi_ops.get_build_entry(run.skill_id, args.locale)
-                if live is not None:
-                    run.build_etag = live.get("eTag")
-                    # JF-942: verify the build is in a good state before probing
-                    status = (live.get("lastUpdateRequest") or {}).get("status")
-                    if status and status != "SUCCEEDED":
-                        print(f"WARNING: deployed build status is {status} (not SUCCEEDED); "
-                              "results may reflect a partially built or failed model",
-                              file=sys.stderr)
-            except smapi_ops.SmapiError:
-                pass  # degraded identity: the sha guard still applies
+            _capture_deployed_build(run, args.locale)
         else:
             # JF-942 auto-skip hint: if the most recent ok run against this skill
             # carried the same sha, the redeploy will mint no new eTag and time out
@@ -412,6 +437,8 @@ def cmd_run(args, *, lab_dir: Path | None = None,
         error_rows = [r for r in run.results if r.status is RowStatus.ERROR]
         summary = (f"run ok: {len(run.results)} rows, "
                    f"expectation failures: {run.expectation_failure_count}")
+        if run.skipped_count:
+            summary += f", skipped: {run.skipped_count}"
         if error_rows:
             summary += f", error rows: {len(error_rows)}"
             print(f"first error row ({error_rows[0].utterance}): "
@@ -442,6 +469,7 @@ def _to_row_result(row, row_dict: dict, raws: dict) -> RowResult:
         raw=raws.get(row.utterance) or {},
         considered_hypotheses=row_dict["considered_hypotheses"],
         error=row_dict["error"],
+        skip_reason=row.skip_reason,
     )
 
 
@@ -638,6 +666,18 @@ def cmd_compare(args, *, lab_dir: Path | None = None) -> int:
             print(f"refusing to compare: {msg_etag} (an A/A gate requires the same build)", file=sys.stderr)
             return 1
         print(f"*** WARNING *** {msg_etag}", file=sys.stderr)
+    elif (run_old.build_etag is None) != (run_new.build_etag is None):
+        # JF-978 (Fable consult condition b): a null-vs-valued eTag pair is
+        # UNKNOWN build identity, never same-build: the run without the
+        # capture predates the JF-978 identity capture (or its read failed),
+        # so this comparison cannot certify that both sides probed the same
+        # build. Reported loudly in BOTH compare modes; only the confirmed
+        # different-builds shape above refuses the A/A gate, and a both-null
+        # pair (two legacy run files) stays silent because there is nothing
+        # to name and the sha gate still applies.
+        missing = run_old.id if run_old.build_etag is None else run_new.id
+        print(f"*** WARNING *** build identity unknown: run {missing} has no captured "
+              "eTag; this comparison cannot certify same-build", file=sys.stderr)
     if run_old.model_sha256 != run_new.model_sha256:
         msg = (f"model sha mismatch: {args.run_a} probed {run_old.model_sha256[:12]}, "
                f"{args.run_b} probed {run_new.model_sha256[:12]}")
@@ -705,9 +745,11 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--workingset", type=Path, default=None,
                      help="optional workingset YAML in the fixture format (its locale must match)")
     run.add_argument("--live", action="store_true",
-                     help="probe the LIVE skill (read-only, profile-nlu only, no deploy, no "
+                     help="probe the LIVE skill (read-only: profile-nlu plus build-status "
+                          "reads for the taint bracket and compare gate, no deploy, no "
                           "lab.json guard): ground-truth routing with catalog wiring, the "
-                          "divergence check the lab skill cannot provide (JF-944)")
+                          "divergence check the lab skill cannot provide (JF-944; the "
+                          "build-status reads are the JF-978 identity capture)")
     run.add_argument("--skip-deploy", action="store_true",
                      help="probe the ALREADY-deployed model (A/A noise control: deploy once, "
                           "probe twice; an identical redeploy mints no new eTag and would "

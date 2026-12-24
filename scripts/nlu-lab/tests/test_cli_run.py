@@ -541,8 +541,9 @@ def test_run_threads_pre_deploy_baseline_into_wait(tmp_path, monkeypatch):
 
 def test_run_skip_deploy_never_deploys_nor_waits(tmp_path, monkeypatch, capsys):
     """--skip-deploy is the A/A instrument: probe the already-deployed model;
-    deploy and build-wait must be skipped (the one build-entry read at start
-    is the identity capture, not a baseline witness)."""
+    deploy and build-wait must be skipped (the build-entry reads are the
+    start identity capture plus the post-battery bracket: two read-only
+    calls per run, the JF-978 trade's real number)."""
     monkeypatch.setenv("SMAPI_DELAY", "0")
     lab = _lab_dir(tmp_path)
     fx = _fixtures(tmp_path, [FX_ROW_A, FX_ROW_B])
@@ -618,11 +619,16 @@ def test_run_live_probes_real_skill_no_lab_guard(tmp_path, monkeypatch, capsys, 
     out = capsys.readouterr().out
     assert "live:" in out and "LIVE-001" in out
     kinds = [e[0] for e in log]
-    assert "deploy" not in kinds and "wait" not in kinds and "baseline" not in kinds
+    assert "deploy" not in kinds and "wait" not in kinds
+    # JF-978: the live arm's build-entry reads are the identity capture
+    # (before the battery, the same read-only call --skip-deploy makes)
+    # plus the JF-941 post-battery bracket, which is now ACTIVE on live runs.
+    assert kinds.count("baseline") == 2 and kinds[0] == "baseline"
     assert kinds.count("profile") == 2  # one per battery row, ONE pass (JF-973)
     run = _single_run(lab)
     assert run.skill_id == "amzn1.ask.skill.LIVE-001"
     assert run.model_source.startswith("live:")
+    assert run.build_etag == "A1"  # JF-978: the live arm records the deployed build's eTag
     assert run.status == "ok"
     assert len(run.results) == 2  # the two fixture rows
 
@@ -773,3 +779,108 @@ def test_run_live_battery_runs_once_and_records_that_pass(tmp_path, monkeypatch,
     # the sha attests the local artifact, not the deployed one
     _, expected_sha, _ = models.prepare_payload(_valid_model(), "live")
     assert run.model_sha256 == expected_sha
+
+
+# --- JF-978: the --live arm's build-identity capture ---
+
+def test_run_live_marks_tainted_when_etag_changes_mid_battery(tmp_path, monkeypatch, capsys, live_probe_isolation):
+    """JF-978 AC #2: the JF-941 post-battery taint bracket is ACTIVE on --live
+    runs now that the arm captures the deployed build's eTag at start; a
+    concurrent redeploy of the LIVE skill mid-battery taints the run."""
+    monkeypatch.setenv("SMAPI_DELAY", "0")
+    lab = _lab_dir(tmp_path)
+    fx = _fixtures(tmp_path, [FX_ROW_A, FX_ROW_B])
+    monkeypatch.setattr(cli, "_discover_live_skill_id",
+                        lambda: "amzn1.ask.skill.LIVE-978")
+    monkeypatch.setattr(smapi_ops, "get_skill_name", lambda sid: LAB_NAME)
+    # the --live arm's two build-entry reads: start capture, post-battery bracket
+    etags = iter(["E-LIVE-1", "E-LIVE-2"])
+    monkeypatch.setattr(smapi_ops, "get_build_entry",
+                        lambda sid, loc: {"eTag": next(etags),
+                                          "lastUpdateRequest": {"status": "SUCCEEDED"}})
+    monkeypatch.setattr(smapi_ops, "profile_row",
+                        lambda sid, loc, u: _ok_response())
+
+    args = cli.build_parser().parse_args(
+        ["run", "--locale", "de-DE", "--model", str(_model_file(tmp_path, _valid_model())),
+         "--label", "live-taint", "--live"])
+    rc = cli.cmd_run(args, lab_dir=lab, fixtures_dir=fx)
+    assert rc == 1
+    run = _single_run(lab)
+    assert run.status == "tainted"
+    assert "E-LIVE-1" in run.error and "E-LIVE-2" in run.error
+
+
+def test_run_live_degrades_when_build_entry_read_fails(tmp_path, monkeypatch, capsys, live_probe_isolation):
+    """JF-978 AC #1's degraded shape: a SmapiError on the live arm's
+    build-entry read degrades to build_etag=None (the run still profiles)."""
+    monkeypatch.setenv("SMAPI_DELAY", "0")
+    lab = _lab_dir(tmp_path)
+    fx = _fixtures(tmp_path, [FX_ROW_A, FX_ROW_B])
+    monkeypatch.setattr(cli, "_discover_live_skill_id",
+                        lambda: "amzn1.ask.skill.LIVE-DEG")
+    monkeypatch.setattr(smapi_ops, "get_skill_name", lambda sid: LAB_NAME)
+
+    def _boom(sid, loc):
+        raise SmapiError("no auth")
+    monkeypatch.setattr(smapi_ops, "get_build_entry", _boom)
+    monkeypatch.setattr(smapi_ops, "profile_row",
+                        lambda sid, loc, u: _ok_response())
+
+    args = cli.build_parser().parse_args(
+        ["run", "--locale", "de-DE", "--model", str(_model_file(tmp_path, _valid_model())),
+         "--label", "live-degraded", "--live"])
+    rc = cli.cmd_run(args, lab_dir=lab, fixtures_dir=fx)
+    assert rc == 0
+    run = _single_run(lab)
+    assert run.status == "ok" and run.build_etag is None
+
+
+def test_run_live_warns_on_non_succeeded_build_status(tmp_path, monkeypatch, capsys, live_probe_isolation):
+    """JF-978 AC #4: the JF-942 build-status guard rides the live arm's
+    identity capture the way it rides --skip-deploy."""
+    monkeypatch.setenv("SMAPI_DELAY", "0")
+    lab = _lab_dir(tmp_path)
+    fx = _fixtures(tmp_path, [FX_ROW_A, FX_ROW_B])
+    monkeypatch.setattr(cli, "_discover_live_skill_id",
+                        lambda: "amzn1.ask.skill.LIVE-BUILD")
+    monkeypatch.setattr(smapi_ops, "get_skill_name", lambda sid: LAB_NAME)
+    entries = iter([
+        {"eTag": "E-B1", "lastUpdateRequest": {"status": "FAILED"}},
+        {"eTag": "E-B1", "lastUpdateRequest": {"status": "FAILED"}},
+    ])
+    monkeypatch.setattr(smapi_ops, "get_build_entry",
+                        lambda sid, loc: next(entries))
+    monkeypatch.setattr(smapi_ops, "profile_row",
+                        lambda sid, loc, u: _ok_response())
+
+    args = cli.build_parser().parse_args(
+        ["run", "--locale", "de-DE", "--model", str(_model_file(tmp_path, _valid_model())),
+         "--label", "live-build-status", "--live"])
+    rc = cli.cmd_run(args, lab_dir=lab, fixtures_dir=fx)
+    assert rc == 0  # a warning, not a refusal (the skip-deploy arm's shape)
+    err = capsys.readouterr().err
+    assert "deployed build status is FAILED" in err
+
+
+# --- JF-1010: skip_reason rows are skipped, not failed ---
+
+def test_run_skip_reason_row_excluded_from_failure_count_and_reported(tmp_path, monkeypatch, capsys):
+    """JF-1010: a fixture row with a skip_reason is excluded from the
+    expectation-failure count and reported in the summary as skipped; a
+    genuinely red row on the same battery still counts."""
+    monkeypatch.setenv("SMAPI_DELAY", "0")
+    lab = _lab_dir(tmp_path)
+    fx = _fixtures(tmp_path, [
+        {"utterance": "pleia matrix", "expected_intent": "FallbackIntent",
+         "skip_reason": "documented NO_SELECTION (JF-585)"},
+        FX_ROW_B,  # expectation LoopAllOffIntent, profiled as PlaySongIntent -> red
+    ])
+    log = _happy_smapi(monkeypatch)
+    rc = _cmd(lab, fx, _model_file(tmp_path, _valid_model()), label="skipped")
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "expectation failures: 1" in out and "skipped: 1" in out
+    run = _single_run(lab)
+    assert run.expectation_failure_count == 1 and run.skipped_count == 1
+    assert run.results[0].skip_reason == "documented NO_SELECTION (JF-585)"
