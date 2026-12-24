@@ -241,3 +241,47 @@ def test_fixture_non_utf8_refuses(tmp_path):
     (fixtures / "de-DE.yaml").write_bytes(b"\xff\x00binary not utf-8")
     with pytest.raises(WorkingsetRefused, match="not valid UTF-8"):
         battery.load_battery("de-DE", fixtures, None, None)
+
+
+# --- JF-1010: skip_reason rows ---
+
+def test_skip_reason_row_loaded_with_reason(tmp_path):
+    """A skip_reason row loads with the reason carried through (the judgment
+    layer, not the loader, decides what to do with it)."""
+    _write(tmp_path, "de-DE.yaml", _doc(tests=[
+        {"utterance": "pleia matrix", "expected_intent": "FallbackIntent",
+         "skip_reason": "documented NO_SELECTION (JF-585)"},
+        {"utterance": "normal row", "expected_intent": "A"}]))
+    rows = load_battery("de-DE", tmp_path, None, None)
+    assert rows[0].skip_reason == "documented NO_SELECTION (JF-585)"
+    assert rows[1].skip_reason is None
+
+
+def test_workingset_skip_reason_row_loaded_with_reason(tmp_path):
+    ws = _write(tmp_path, "ws.yaml", _doc(tests=[
+        {"utterance": "pleia matrix", "skip_reason": "tracked non-passing state"}]))
+    rows = load_battery("de-DE", tmp_path, ws, None)
+    assert rows[0].skip_reason == "tracked non-passing state"
+
+
+@pytest.mark.parametrize("bad", ["   ", 5])
+def test_invalid_skip_reason_refuses(tmp_path, bad):
+    """The pytest battery path asserts skip_reason is a non-empty string
+    (tests/integration/test_nlu.py); the lab loader refuses the same shapes
+    at preflight instead of judging a row the pytest suite would skip."""
+    _write(tmp_path, "de-DE.yaml", _doc(tests=[
+        {"utterance": "pleia matrix", "expected_intent": "FallbackIntent",
+         "skip_reason": bad}]))
+    with pytest.raises(WorkingsetRefused, match="skip_reason must be a non-empty string"):
+        load_battery("de-DE", tmp_path, None, None)
+
+
+@pytest.mark.parametrize("absent", [None, ""])
+def test_falsy_skip_reason_behaves_as_absent(tmp_path, absent):
+    """A None or empty skip_reason is falsy exactly like the pytest guard
+    (`if skip_reason:`): the row is an ordinary judged row, not a refusal."""
+    _write(tmp_path, "de-DE.yaml", _doc(tests=[
+        {"utterance": "pleia matrix", "expected_intent": "FallbackIntent",
+         "skip_reason": absent}]))
+    rows = load_battery("de-DE", tmp_path, None, None)
+    assert rows[0].skip_reason is None

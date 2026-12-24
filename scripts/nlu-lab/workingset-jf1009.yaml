@@ -1,0 +1,25 @@
+# scripts/nlu-lab/workingset-jf1009.yaml
+# scripts/nlu-lab/workingset-jf1009.yaml
+# JF-1009 probe battery (Gate 5 card battery): the headed it-IT fixture row
+# "chiedi a mia collezione di suonare musica dei pink floyd" (tests/
+# integration/fixtures/it-IT.yaml, the JF-1007 code-review F1 sibling-surface
+# pin) violated the tails-never-headed rule. This workingset established what
+# the BARE TAIL routes on the live model before the fixture edit, so the
+# converted row pins an observed routing rather than a guess (recorded run
+# 20261224-191050-jf1009-headed-vs-tail: all three rows PlayArtistSongsIntent,
+# musician='pink floyd'). The bare tail and the Di-infinitive twin are the two
+# legitimate pin shapes per JF-844/JF-912. The headed row is an observation
+# row (no expected_intent, the workingset-jf1017tails convention): the headed
+# form is OUTSIDE profile-nlu's domain in both directions; the trainer's
+# generalization over the head tokens flips without any model change, so a
+# judged expectation here would be a permanent false red.
+locale: it-IT
+tests:
+  # the row being converted (the bare tail the fixture edit pins)
+  - utterance: "suonare musica dei pink floyd"
+    expected_intent: PlayArtistSongsIntent
+  # the Di-infinitive twin shape (the converted fixture row)
+  - utterance: "di suonare musica dei pink floyd"
+    expected_intent: PlayArtistSongsIntent
+  # the headed form, observation-only (see header)
+  - utterance: "chiedi a mia collezione di suonare musica dei pink floyd"

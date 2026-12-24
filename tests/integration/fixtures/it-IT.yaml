@@ -1526,7 +1526,20 @@ tests:
   # load-bearing under documented trainer flips, so the verb surface (suonare)
   # and the plural-article surface (dei) get one wrapper twin each beyond the
   # incident's mettere/di pair.
-  - utterance: "chiedi a mia collezione di suonare musica dei pink floyd"
+  # JF-1009 conversion (tails-never-headed rule): this row WAS the headed
+  # one-shot "chiedi a mia collezione di suonare musica dei pink floyd",
+  # which is OUTSIDE profile-nlu's domain in both directions (the trainer's
+  # generalization over the head tokens flips without any model change), so
+  # the pin now carries the row's Di-infinitive BARE TAIL (the tail a headed
+  # one-shot actually presents; the JF-844/JF-912 legitimate twin shape).
+  # Probe run 20261224-191050-jf1009-headed-vs-tail (live, --live):
+  # suonare/di suonare/chiedi-a-mia-collezione-di-suonare "musica dei pink
+  # floyd" ALL route PlayArtistSongsIntent musician='pink floyd' (3/3, no
+  # different winner), so the bare-tail pin records today's observed
+  # routing. The bare-infinitive (di-less) tail is pinned verbatim in the
+  # row below; headed one-shot verification stays with simulate-skill per
+  # the nlu-debug-protocol Gate 3 rules.
+  - utterance: "di suonare musica dei pink floyd"
     expected_intent: PlayArtistSongsIntent
     expected_slots:
       musician: {}

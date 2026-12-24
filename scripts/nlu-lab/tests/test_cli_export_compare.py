@@ -264,3 +264,23 @@ def test_compare_resolves_labels_to_stems(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "resolved 'stock-aa-1' -> 20261121-100000-stock-aa-1" in out
     assert "resolved 'stock-aa-2' -> 20261121-110000-stock-aa-2" in out
+
+
+def test_compare_etag_gate_fires_for_live_aa_pair(tmp_path, capsys):
+    """JF-978 AC #3: the documented live A/A procedure is two --live runs;
+    both run files now carry the deployed build's eTag, so a build drift
+    between them refuses the --expect-zero-changes gate (previously inert:
+    both etags were None)."""
+    row = RowResult(utterance="u", source="fixture", status=RowStatus.OK,
+                    expected_intent="X", selected_intent="X", slots={},
+                    considered_intents=["X"], raw={})
+    (tmp_path / "runs").mkdir()
+    for rid, etag in (("live1", "E-LIVE-1"), ("live2", "E-LIVE-2")):
+        rec = RunRecord(id=rid, timestamp="t", locale="it-IT", label=rid,
+                        model_source="live:template:it-IT", model_sha256="a" * 64,
+                        skill_id="amzn1.ask.skill.LIVE", status="ok",
+                        intent_roster=[], results=[row], build_etag=etag)
+        save_run(tmp_path / "runs", rec)
+    args = cli.build_parser().parse_args(["compare", "live1", "live2", "--expect-zero-changes"])
+    assert cli.cmd_compare(args, lab_dir=tmp_path) == 1
+    assert "different builds" in capsys.readouterr().err

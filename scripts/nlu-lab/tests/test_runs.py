@@ -224,3 +224,69 @@ def test_diff_error_rows_carry_the_failure_text(tmp_path):
     assert diff["gone-error"].error == "still failing differently"  # new side preferred
     assert diff["healthy"].kind == "same"
     assert diff["healthy"].error is None
+
+
+# --- JF-1010: skip_reason judgment ---
+
+def test_skip_reason_row_excluded_from_expectation_failures():
+    run = RunRecord(id="r", timestamp="t", locale="l", label="x", model_source="m",
+                    model_sha256="0" * 64, skill_id="s", status="ok", intent_roster=[],
+                    results=[
+                        # a genuinely red row
+                        make_row(utterance="red", selected_intent="PlayRadioIntent"),
+                        # the documented non-passing state: same violation, but skipped
+                        make_row(utterance="pleia matrix", expected_intent="FallbackIntent",
+                                 selected_intent=None, status=RowStatus.NO_SELECTION,
+                                 skip_reason="documented NO_SELECTION (JF-585)"),
+                        # a satisfied row with a skip_reason still counts as skipped
+                        make_row(utterance="skipped-green", skip_reason="tracked"),
+                    ])
+    assert run.expectation_failure_count == 1
+    assert run.skipped_count == 2
+
+
+def test_skip_reason_row_diffs_as_amber():
+    run = RunRecord(id="b", timestamp="t", locale="l", label="b", model_source="m",
+                    model_sha256="0" * 64, skill_id="s", status="ok", intent_roster=[],
+                    results=[make_row(utterance="pleia matrix",
+                                      expected_intent="FallbackIntent",
+                                      selected_intent=None,
+                                      status=RowStatus.NO_SELECTION,
+                                      skip_reason="documented")])
+    old = RunRecord(id="a", timestamp="t", locale="l", label="a", model_source="m",
+                    model_sha256="0" * 64, skill_id="s", status="ok", intent_roster=[],
+                    results=[make_row(utterance="pleia matrix",
+                                      expected_intent="FallbackIntent",
+                                      selected_intent="PlaySongIntent",
+                                      skip_reason="documented")])
+    diffs = run.diff_against(old)
+    assert len(diffs) == 1 and diffs[0].kind == "amber"
+
+
+def test_skip_reason_roundtrip(tmp_path):
+    run = RunRecord(id="r9", timestamp="t", locale="l", label="x", model_source="m",
+                    model_sha256="0" * 64, skill_id="s", status="ok", intent_roster=[],
+                    results=[make_row(utterance="u", skip_reason="tracked non-passing state")])
+    back = load_run(save_run(tmp_path, run))
+    assert back.results[0].skip_reason == "tracked non-passing state"
+    # files written before the field load with skip_reason None
+    old_style = json.loads((tmp_path / "r9.json").read_text())
+    old_style["results"][0].pop("skip_reason")
+    (tmp_path / "old.json").write_text(json.dumps(old_style))
+    assert load_run(tmp_path / "old.json").results[0].skip_reason is None
+
+
+def test_errored_skip_reason_row_stays_in_the_error_bucket():
+    """An ERROR row carrying a skip_reason counts as an error row, not as a
+    skipped row, so the summary buckets partition the rows (code-review nit,
+    JF-1010 round)."""
+    run = RunRecord(id="r", timestamp="t", locale="l", label="x", model_source="m",
+                    model_sha256="0" * 64, skill_id="s", status="ok", intent_roster=[],
+                    results=[
+                        make_row(utterance="err-skip", selected_intent=None,
+                                 status=RowStatus.ERROR, error="boom",
+                                 skip_reason="tracked"),
+                        make_row(utterance="skipped", skip_reason="tracked"),
+                    ])
+    assert run.skipped_count == 1
+    assert run.expectation_failure_count == 0
