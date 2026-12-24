@@ -35,6 +35,10 @@ LAUNCH ANNOUNCEMENT: `PodcastLauncher.AttachPodcastLatestAnnounceIfEnabled` (Pla
 
 GATES: dotnet build -c Release -warnaserror 0 errors 0 warnings, both TFMs; dotnet test -c Release 7022/7022 PASSED both TFMs (7008 baseline + 14 new: 5 gate pins, 3 policy/persistence pins, 6 voice-setter pins). validate_interaction_models PASS, validate_locales --check PASS, generate_voice_reference --check OK, validate_versions PASS, validate_apl PASS.
 
+## Post-deploy battery (2026-12-24)
+
+The four new PodcastAdvance rows ALL PASS live on the deployed rebuilt model (targeted rerun: 4 passed / 2 failed). The 2 red rows recorded as follow-ups: di rallentare (the JF-1016 round-8 speed row, previously passing: possible JF-877-class flip from this rebuild adding an intent, needs a ledger check + 6-10 probe battery) and metti pulp fiction (a pre-existing fixture row, pre-rebuild state unknown). The full it-IT battery (346 passed / 13 failed) lost its failure names to a tail-3 pipe: the 11 unnamed failures need a full re-run with proper output capture to triage against the flaky-row ledger.
+
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [ ] #1 dotnet build passes with 0 errors
