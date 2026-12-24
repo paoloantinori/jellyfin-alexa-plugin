@@ -1,0 +1,48 @@
+# JF-1020 workingset: the "di rallentare" wrapper-tail recovery battery.
+# Descends from the JF-1017 tails battery's tail-a probe (tail b is
+# JF-1021's): the podcast sentinels now ride the fixture's own rows, the
+# headed form stays out per the Gate 3 rule, and the Gate-1 collision set
+# plus the exposure row are new. The anchor row also lives in the it-IT
+# fixture, so -k rallenta probes it twice (fixture + workingset) for a free
+# per-run A/A read. Each run is filtered so only its rows probe:
+#   -k rallenta     -> the anchor (x2) + the bare "rallenta" + the absorb probe
+#   -k avanzament   -> the four PodcastAdvance fixture sentinels + the absorb probe
+#   -k vai          -> "vai più veloce" / "vai più lentamente" + the skip-row neighbor
+#   -k velocità     -> the three noun-carrier speed forms
+#   -k ripeterl     -> the Gate-1 collision set: the ONLY other 2-token "di X"
+#                      rows in it-IT (RepeatSingleOnIntent literal rows); the
+#                      new "di {speed}" row must not steal them
+#   -k ripeter      -> the repeat family's own di-compositions ("ripetere la
+#                      coda", "di ripetere la coda", the headed form) ride
+#                      with the 2-token rows: the broader steal surface the
+#                      code-review round demanded probed on the fix build
+#   -k attivare     -> 18 rows: "attivare" substrings "disattivare", so the
+#                      whole attivare/disattivare loop+shuffle fixture family
+#                      rides along as free steal sentinels, plus the two
+#                      slotted PodcastAdvance fixture rows, plus the 2-token
+#                      "di attivare" exposure row (observation only: what the
+#                      new 2-token slotted row could absorb outside the
+#                      SpeedRate vocabulary)
+# The lab harness judges intent only; slots are recorded verbatim for reading.
+locale: it-IT
+tests:
+  # --- the anchor: the JF-1016 round-8 wrapper tail lost at the JF-1017
+  # rebuild (stable NO_SELECTION 6/6, ER still resolving rallentare) ---
+  - utterance: "di rallentare"
+    expected_intent: SetPlaybackSpeedIntent
+  # --- the absorb probe (the triage H1 discriminator): the new "di {advance}"
+  # family generalizes over the rallentare infinitive when the podcast tail
+  # is present. Observation only; on post-JF-1017 arms it must stay
+  # PodcastAdvanceIntent (a flip to SetPlaybackSpeedIntent here would mean
+  # the new row changed the long-form arbitration too). ---
+  - utterance: "di rallentare l'avanzamento automatico dei podcast"
+  # --- the Gate-1 collision set: the only other 2-token "di X" rows in the
+  # locale; the fix must leave them on RepeatSingleOnIntent ---
+  - utterance: "di ripeterlo"
+    expected_intent: RepeatSingleOnIntent
+  - utterance: "di ripeterla"
+    expected_intent: RepeatSingleOnIntent
+  # --- the exposure check: a 2-token "di <infinitive>" OUTSIDE the SpeedRate
+  # vocabulary. Observation only (no row covers it on any arm; its pre-fix
+  # state is probed live before the card is finalized). ---
+  - utterance: "di attivare"

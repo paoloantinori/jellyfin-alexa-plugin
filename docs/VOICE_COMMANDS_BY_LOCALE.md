@@ -8547,7 +8547,7 @@ Placeholder legend:
 | `<titolo del video o del film>` | `{title}` |
 | `<parole del titolo del brano>` | `{titleKeywords}` |
 
-Complete phrase list (1873 phrases across 77 commands):
+Complete phrase list (1874 phrases across 77 commands):
 
 #### Play music
 
@@ -10574,6 +10574,7 @@ Complete phrase list (1873 phrases across 77 commands):
 - `riproduci a velocità <velocità (normale, uno e mezzo, doppia, più veloce)>`
 - `vai <velocità (normale, uno e mezzo, doppia, più veloce)>`
 - `<velocità (normale, uno e mezzo, doppia, più veloce)>`
+- `di <velocità (normale, uno e mezzo, doppia, più veloce)>`
 
 **Turn podcast auto-advance on or off**
 
