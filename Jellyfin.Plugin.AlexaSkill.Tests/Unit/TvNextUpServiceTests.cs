@@ -112,8 +112,15 @@ public class TvNextUpServiceTests : PluginTestBase
             user: user);
 
         var directive = Assert.IsType<global::Alexa.NET.Response.Directive.AudioPlayerPlayDirective>(Assert.Single(response.Response.Directives));
-        Assert.Contains($"/alexaskill/api/audio-speed/{episodeId}/1500/stream.m3u8?token=", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
-        Assert.Equal(episodeId.ToString(), directive.AudioItem.Stream.Token);
+        Assert.Contains($"/alexaskill/api/audio-speed/{episodeId}/1500/audio.mp3?token=", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        // JF-1018 (consult change 6): a standing-rate launch carries a FRESH
+        // launch generation even with nothing actively playing (the JF-655
+        // conditional mint was closed here, and the AudioPlayer's
+        // bare-item-id-token dedupe replayed a stale pre-roll buffer with zero
+        // plugin fetches, JF-1016 device round 1). The item identity still
+        // parses through the composite shape.
+        Assert.True(StreamTokenCodec.NamesItem(directive.AudioItem.Stream.Token, episodeId.ToString()));
+        Assert.True(StreamTokenCodec.TryGetLaunchGeneration(directive.AudioItem.Stream.Token, out _));
         Assert.True(response.Response.ShouldEndSession, "JF-299: the AudioPlayer play ends the session");
     }
 
@@ -178,7 +185,7 @@ public class TvNextUpServiceTests : PluginTestBase
             user: user);
 
         var directive = Assert.IsType<global::Alexa.NET.Response.Directive.AudioPlayerPlayDirective>(Assert.Single(response.Response.Directives));
-        Assert.Contains($"/alexaskill/api/audio-speed/{episodeId}/1250/stream.m3u8?start={resumeTicks}&token=", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{episodeId}/1250/audio.mp3?start={resumeTicks}&token=", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
         Assert.Equal(0, directive.AudioItem.Stream.OffsetInMilliseconds);
     }
 
@@ -210,7 +217,7 @@ public class TvNextUpServiceTests : PluginTestBase
             user: user);
 
         var directive = Assert.IsType<global::Alexa.NET.Response.Directive.AudioPlayerPlayDirective>(Assert.Single(response.Response.Directives));
-        Assert.Contains($"/alexaskill/api/audio-speed/{episodeId}/1750/stream.m3u8?token=", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{episodeId}/1750/audio.mp3?token=", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
         Assert.DoesNotContain(response.Response.Directives, d => d is VideoAppLaunchDirective);
     }
 

@@ -251,7 +251,7 @@ public class PlayPodcastIntentHandlerTests : PluginTestBase
         SkillResponse response = await handler.HandleAsync(request, context, user, session, CancellationToken.None);
 
         var directive = response.Response.Directives.OfType<AudioPlayerPlayDirective>().Single();
-        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/1500/stream.m3u8", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/1500/audio.mp3", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
         Assert.DoesNotContain("start=", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
         Assert.Equal(0, directive.AudioItem.Stream.OffsetInMilliseconds);
     }

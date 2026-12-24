@@ -1340,4 +1340,90 @@ public class VideoAudioCacheTests : PluginTestBase, IDisposable
         Assert.False(Directory.Exists(dir2), "the key-wide wipe deletes both generations' directories");
         Assert.Equal(0, _cache.HlsGenerationRegistrationCount);
     }
+
+    // --- JF-1018 Architecture B: the progressive speed-MP3 cache entries ---
+
+    /// <summary>
+    /// The eviction sweep counts a variant directory whose only cache artifact
+    /// is the COMPLETED progressive speed MP3 (JF-1018): without the
+    /// sweep-extension, a completed speed encode's bytes would live under the
+    /// cap's radar forever (the directory-validity check used to require a
+    /// stream.m3u8 playlist, which the progressive generation never writes).
+    /// </summary>
+    [Fact]
+    public async Task EvictIfNeeded_CountsCompletedProgressiveMp3Directories()
+    {
+        Plugin.Instance!.Configuration.VideoAudioCacheSizeMB = 1;
+
+        string completedDir = _cache.GetHlsDirectoryPath("speed-item-1", 0);
+        Directory.CreateDirectory(completedDir);
+        // 1.5MB completed encode: over the 1MB cap alone, so its eviction is
+        // the sweep's only way under the limit.
+        await File.WriteAllTextAsync(Path.Combine(completedDir, VideoAudioCache.SpeedMp3FileName), new string('x', 1536 * 1024));
+        File.SetLastAccessTimeUtc(completedDir, DateTime.UtcNow.AddHours(-2));
+
+        await _cache.EvictIfNeeded();
+
+        Assert.False(Directory.Exists(completedDir), "a completed progressive speed MP3 directory must count toward the cap and evict");
+    }
+
+    /// <summary>
+    /// The mid-encode progressive generation (a directory holding only the
+    /// growing .part) deliberately stays INVISIBLE to the sweep (JF-1018,
+    /// mirroring the transient-root philosophy: in-flight bytes never evict
+    /// cold entries), and the stub cleanup NEVER deletes it (the coexistence
+    /// guard: the legacy HLS route's no-playlist stub rule must not kill a
+    /// live progressive writer of the same key).
+    /// </summary>
+    [Fact]
+    public async Task CleanupHlsStub_SparesProgressiveSpeedMp3Generations()
+    {
+        string itemId = "abababab-abab-abab-abab-abababababab";
+
+        // The LIVE shape: only the growing partial.
+        string liveDir = _cache.GetHlsDirectoryPath(itemId, 0);
+        Directory.CreateDirectory(liveDir);
+        await File.WriteAllTextAsync(Path.Combine(liveDir, VideoAudioCache.SpeedMp3PartialFileName), new string('x', 4096));
+
+        // The COMPLETED shape: only the renamed file.
+        string completedDir = _cache.GetHlsDirectoryPath(itemId, 5);
+        Directory.CreateDirectory(completedDir);
+        await File.WriteAllTextAsync(Path.Combine(completedDir, VideoAudioCache.SpeedMp3FileName), new string('y', 4096));
+
+        // The legacy stub rule would see BOTH as "no playlist" debris.
+        _cache.CleanupHlsStub(itemId, 0);
+        _cache.CleanupHlsStub(itemId, 5);
+
+        Assert.True(Directory.Exists(liveDir), "the stub cleanup must spare a live progressive generation (its .part is not debris)");
+        Assert.True(Directory.Exists(completedDir), "the stub cleanup must spare a completed progressive generation");
+
+        // And the sweep does not count the mid-encode generation: a
+        // 1.5MB .part under a 1MB cap evicts nothing (the in-flight bytes are
+        // pinned by the encode's pin protocol, not by sweep visibility).
+        Plugin.Instance!.Configuration.VideoAudioCacheSizeMB = 1;
+        await _cache.EvictIfNeeded();
+        Assert.True(Directory.Exists(liveDir), "the sweep must not count (or delete) a mid-encode progressive generation");
+    }
+
+    /// <summary>
+    /// The completed-progressive probe (JF-1018): a hit returns the renamed
+    /// file and records the directory serve (the playback-pin recency the
+    /// eviction exemption reads); a miss (only the .part) returns null.
+    /// </summary>
+    [Fact]
+    public async Task GetCompletedProgressiveMp3_HitReturnsFile_MissOnPartialOnly()
+    {
+        string key = "cdcdcdcd-cdcd-cdcd-cdcd-cdcdcdcdcdcd";
+        Assert.Null(_cache.GetCompletedProgressiveMp3(key, 0));
+
+        string dir = _cache.GetHlsDirectoryPath(key, 0);
+        Directory.CreateDirectory(dir);
+        await File.WriteAllTextAsync(Path.Combine(dir, VideoAudioCache.SpeedMp3PartialFileName), new string('x', 1024));
+        Assert.Null(_cache.GetCompletedProgressiveMp3(key, 0));
+
+        await File.WriteAllTextAsync(Path.Combine(dir, VideoAudioCache.SpeedMp3FileName), new string('y', 2048));
+        FileInfo? hit = _cache.GetCompletedProgressiveMp3(key, 0);
+        Assert.NotNull(hit);
+        Assert.Equal(2048, hit!.Length);
+    }
 }

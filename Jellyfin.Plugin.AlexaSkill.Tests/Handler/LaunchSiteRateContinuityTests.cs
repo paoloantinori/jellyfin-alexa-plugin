@@ -120,7 +120,7 @@ public class LaunchSiteRateContinuityTests : PluginTestBase, IDisposable
         // device hint (?d=) the endpoint's supersede-kill reads.
         var directive = PlayDirective(response);
         Assert.Equal(PlayBehavior.Enqueue, directive.PlayBehavior);
-        Assert.Contains($"/alexaskill/api/audio-speed/{next.Id}/1500/stream.m3u8", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{next.Id}/1500/audio.mp3", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
         Assert.Contains($"d={DeviceId}", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
         Assert.DoesNotContain("start=", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
     }
@@ -175,7 +175,7 @@ public class LaunchSiteRateContinuityTests : PluginTestBase, IDisposable
             DeviceId, current.Id.ToString(), out Guid cachedId, out _, out string? cachedUrl, out int cachedRate));
         Assert.Equal(next.Id, cachedId);
         Assert.Equal(1500, cachedRate);
-        Assert.Contains($"/alexaskill/api/audio-speed/{next.Id}/1500/stream.m3u8", cachedUrl, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{next.Id}/1500/audio.mp3", cachedUrl, StringComparison.Ordinal);
 
         NextTrackPrecomputeCache.Invalidate(DeviceId);
     }
@@ -208,7 +208,7 @@ public class LaunchSiteRateContinuityTests : PluginTestBase, IDisposable
         SkillResponse response = await handler.HandleAsync(request, ContextFor(item, 0), TestHelpers.CreateTestUser(), session, CancellationToken.None);
 
         var directive = PlayDirective(response);
-        Assert.Contains($"/alexaskill/api/audio-speed/{item.Id}/1500/stream.m3u8", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{item.Id}/1500/audio.mp3", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
         Assert.Contains($"?start={TimeSpan.FromMinutes(10).Ticks}&", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
         Assert.Equal(0, directive.AudioItem.Stream.OffsetInMilliseconds);
     }
@@ -246,7 +246,7 @@ public class LaunchSiteRateContinuityTests : PluginTestBase, IDisposable
         SkillResponse response = await handler.HandleAsync(request, ContextFor(item, 0), TestHelpers.CreateTestUser(), session, CancellationToken.None);
 
         var directive = PlayDirective(response);
-        Assert.Contains($"/alexaskill/api/audio-speed/{item.Id}/1500/stream.m3u8", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{item.Id}/1500/audio.mp3", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
         // 10:00 content + 30s skip = 10:30 content, carried as the ?start=.
         Assert.Contains($"?start={TimeSpan.FromMinutes(10.5).Ticks}&", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
     }

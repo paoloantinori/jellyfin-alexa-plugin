@@ -43,6 +43,27 @@ public class VideoAudioCache
     /// </summary>
     internal const int DefaultCacheCapMB = 4096;
 
+    /// <summary>
+    /// The completed progressive speed-MP3 encode's file name inside a variant
+    /// cache directory (JF-1018 Architecture B, consult change 5): ffmpeg
+    /// writes <see cref="SpeedMp3PartialFileName"/> and the completion
+    /// monitor renames it on a successful exit, so this name EXISTS only
+    /// complete. The cache layout's single definition home (the eviction
+    /// sweep's directory-validity check and the stub cleanup's
+    /// never-delete rule read it here; the controller's speed-MP3 partial
+    /// references it).
+    /// </summary>
+    internal const string SpeedMp3FileName = "speed.mp3";
+
+    /// <summary>
+    /// The GROWING output file of an in-flight progressive speed-MP3 encode
+    /// (JF-1018): served paced while it grows, debris when its writer died
+    /// without the completion rename. A directory holding it is a LIVE (or
+    /// crashed-but-uncleaned) progressive generation, never
+    /// playlist-shaped stub debris.
+    /// </summary>
+    internal const string SpeedMp3PartialFileName = "speed.mp3.part";
+
     private readonly ILogger<VideoAudioCache> _logger;
     private readonly string _cacheDir;
     private readonly string _transientDir;
@@ -449,7 +470,12 @@ public class VideoAudioCache
     /// same key can sit in the cache root (a previous under-cap encode) or the
     /// transient root (a previous oversize encode), and a stub in either is debris.
     /// Safe by contract against valid entries of either root: a non-empty playlist
-    /// is never touched here.
+    /// is never touched here, and since JF-1018 a directory holding either
+    /// progressive speed-MP3 artifact (the completed <see cref="SpeedMp3FileName"/>
+    /// or the in-flight <see cref="SpeedMp3PartialFileName"/>) is never
+    /// playlist-shaped debris either, so the legacy HLS route's stub cleanup
+    /// cannot delete a live or completed progressive generation of the same
+    /// key during the routes' coexistence window.
     /// </summary>
     /// <param name="itemId">The Jellyfin item ID.</param>
     /// <param name="artModifiedTicks">Ticks from the album art's DateModified.</param>
@@ -479,6 +505,17 @@ public class VideoAudioCache
     {
 #pragma warning disable CA3003
         if (!Directory.Exists(dirPath))
+        {
+            return;
+        }
+
+        // JF-1018: a progressive speed-MP3 generation (live partial or
+        // completed rename target) is never playlist-shaped stub debris;
+        // without this guard the legacy HLS route's stub cleanup would
+        // delete the coexisting progressive generation of the same key
+        // during the two transports' coexistence window.
+        if (File.Exists(Path.Combine(dirPath, SpeedMp3FileName))
+            || File.Exists(Path.Combine(dirPath, SpeedMp3PartialFileName)))
         {
             return;
         }
@@ -686,9 +723,17 @@ public class VideoAudioCache
                     continue;
                 }
 
-                // Only count directories that contain an HLS playlist
+                // Only count directories that contain an HLS playlist or a
+                // completed progressive speed-MP3 encode (JF-1018: the
+                // completed file is a full cache citizen whose bytes must
+                // count toward the cap; the in-flight partial deliberately
+                // does not, mirroring the transient-root philosophy, and the
+                // JF-428 pin plus this check's completion gate keep a
+                // mid-write directory from being both swept and invisible
+                // at completion).
                 string playlistPath = Path.Combine(dir.FullName, "stream.m3u8");
-                if (!File.Exists(playlistPath))
+                string progressivePath = Path.Combine(dir.FullName, SpeedMp3FileName);
+                if (!File.Exists(playlistPath) && !File.Exists(progressivePath))
                 {
                     continue;
                 }
@@ -1342,6 +1387,34 @@ public class VideoAudioCache
             generationDirs.Length,
             generationDirs[0]);
         return Task.FromResult<FileInfo?>(null);
+    }
+
+    /// <summary>
+    /// The completed progressive speed-MP3 encode of a (variant key, art
+    /// ticks) generation (JF-1018): the renamed <see cref="SpeedMp3FileName"/>
+    /// when it exists, else null. Cache-root only, like every variant-family
+    /// generation (the variant paths never qualify for the transient root).
+    /// Records a serve of the DIRECTORY (the playback-recency source the
+    /// eviction exemption reads), matching <see cref="ProbeHlsPlaylist"/>'s
+    /// recency contract.
+    /// </summary>
+    /// <param name="cacheKey">The variant cache key (GUID-derived by the caller).</param>
+    /// <param name="artModifiedTicks">Art ticks of the generation (0 for the art-irrelevant speed variant).</param>
+    /// <returns>The completed MP3's FileInfo on a hit, null on a miss.</returns>
+    public FileInfo? GetCompletedProgressiveMp3(string cacheKey, long artModifiedTicks)
+    {
+#pragma warning disable CA3003 // path derived from GUID-validated cache key upstream
+        string dirPath = GetHlsDirectoryPath(cacheKey, artModifiedTicks);
+        var fi = new FileInfo(Path.Combine(dirPath, SpeedMp3FileName));
+        if (fi.Exists && fi.Length > 0)
+        {
+            _logger.LogDebug("VideoAudio progressive MP3 cache hit: {Path} ({Size} bytes)", fi.FullName, fi.Length);
+            RecordAccess(dirPath);
+            return fi;
+        }
+
+        return null;
+#pragma warning restore CA3003
     }
 
     /// <summary>
