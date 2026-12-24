@@ -3,10 +3,10 @@ id: JF-1009
 title: >-
   Convert the headed it-IT fixture row (chiedi a mia collezione di suonare
   musica dei pink floyd) to its bare tail per the tails-never-headed rule
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-07 22:17'
-updated_date: '2026-12-24 18:05'
+updated_date: '2026-12-24 21:07'
 labels: []
 dependencies: []
 references:
@@ -44,3 +44,9 @@ THE FIX: convert the row to its bare tail ('suonare musica dei pink floyd' or 'd
 <!-- SECTION:NOTES:BEGIN -->
 Dispatched 2026-12-24 to the tooling-trio worker (worktree, branch jf-tooling-trio, together with JF-978 and JF-1010): probe FIRST (a recorded lab run establishing what the bare tail routes today), then the fixture conversion with the run id documented in the row comment; STOP and report if the probe shows a different winner than the headed row's pinned intent.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+gate-exempt: no C# changed; the unit's gates are the branch's (the worker's /simplify + code-review high in its transcript plus the orchestrator's independent combined review in this session's transcript, with all findings addressed across the consult round). IMPLEMENTED and MERGED (branch jf-tooling-trio, merged as 70a4b4b2): the headed it-IT fixture row 'chiedi a mia collezione di suonare musica dei pink floyd' converted to its Di-infinitive bare tail 'di suonare musica dei pink floyd' per the tails-never-headed rule, PROBE-FIRST (recorded live run 20261224-191050-jf1009-headed-vs-tail, 299 rows: the bare tail, the Di-infinitive tail, AND the headed form all route PlayArtistSongsIntent with musician='pink floyd' 3/3, so the pin records observed routing, no winner change). The Di-infinitive tail was the faithful choice (it is the tail the headed one-shot presents) and avoided a degenerate duplicate: the di-less bare tail was already pinned 8 lines below. The row comment documents the conversion and the run id; the evidence workingset is committed (its headed row kept observation-only per the jf1017tails convention). The NLU dry-run validates the merged fixture (49 passed). The residual (the headed one-shot surface lost its only automated NLU guard) is tracked as JF-1022, deliberately not expanded in this branch.
+<!-- SECTION:FINAL_SUMMARY:END -->

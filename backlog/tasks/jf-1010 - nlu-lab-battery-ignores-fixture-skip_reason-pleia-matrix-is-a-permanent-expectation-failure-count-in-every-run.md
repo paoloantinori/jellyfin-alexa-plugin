@@ -3,10 +3,10 @@ id: JF-1010
 title: >-
   nlu-lab battery ignores fixture skip_reason: 'pleia matrix' is a permanent
   expectation-failure count in every run
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-08 08:23'
-updated_date: '2026-12-24 18:05'
+updated_date: '2026-12-24 21:07'
 labels:
   - nlu-tooling
   - tech-debt
@@ -43,3 +43,9 @@ Fix shape: when loading fixture rows into the battery, treat a row carrying a no
 <!-- SECTION:NOTES:BEGIN -->
 Dispatched 2026-12-24 to the tooling-trio worker (worktree, branch jf-tooling-trio, with JF-1009 and JF-978): battery.load_battery honors skip_reason mirroring the pytest path's semantics, with a unit test pinning that a skip_reason row is excluded from the expectation-failure count and reported as skipped.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+gate-exempt: no C# changed (lab-harness Python only); the unit's gates are the branch's (the worker's /simplify + code-review high in its transcript plus the orchestrator's independent combined review in this session's transcript, all findings addressed across the consult round). IMPLEMENTED and MERGED (branch jf-tooling-trio, merged as 70a4b4b2): the nlu-lab battery honors the fixture skip_reason field with the exact pytest battery semantics (truthy non-string or whitespace-only refuses at preflight via WorkingsetRefused; falsy behaves as absent), carries skip_reason through BatteryRow -> RowResult -> the run-file schema (backward-compatible load for old files), excludes such rows from expectation_failure_count (a separate skipped: N summary bucket partitioned from the error rows), and diffs a skip_reason row with a changed selection as amber while an unchanged one stays same (an A/A pair never counts the skipped row as changed). LIVE PROOF: the recorded 299-row run reads 'expectation failures: 2, skipped: 3' with 'pleia matrix' out of the failure count for the first time (the two remaining failures are the known maintainer-gated rows, since resolved or tracked). Nine new tests pin the semantics across battery loading, run records, the failure-count exclusion, the amber diff, the roundtrip, and the error-bucket partition.
+<!-- SECTION:FINAL_SUMMARY:END -->

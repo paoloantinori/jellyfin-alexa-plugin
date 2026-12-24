@@ -4,10 +4,10 @@ title: >-
   nlu-lab --live runs record no build_etag: the JF-941 taint bracket and
   compare's eTag gate are inert for live A/A pairs (--live --skip-deploy also
   silently drops the JF-942 build-status guard)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-28 15:10'
-updated_date: '2026-12-24 18:05'
+updated_date: '2026-12-24 21:07'
 labels:
   - nlu-tooling
   - bug
@@ -47,6 +47,12 @@ Dispatched 2026-12-24 to the tooling-trio worker (worktree, branch jf-tooling-tr
 
 ORCHESTRATOR MERGE GATE (added 2026-12-24, after dispatching): the task's own NOTE THE TRADE stands unresolved and gates the MERGE, not the implementation: the worker lands the code in the worktree branch (nothing deploys), but the trade (one read-only get-skill-status call on every --live run, softening the JF-944 documented profile-nlu-only live shape, plus the updated live-path test expectations) needs the maintainer's sign-off before the branch merges to main. The acceptance criteria #1-5 in the description are the implementation bar; criterion #4 (--live --skip-deploy defined semantics: refused-with-message or documented) must be explicitly resolved in the branch, not left implicit.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+gate-exempt: no C# changed (Python NLU tooling only); the gates ran twice over this unit: the worker's own /simplify 4-angle pass + code-review high (6 findings, 5 applied) in its transcript, and the orchestrator's independent combined review dispatch in this session's transcript (6 findings, all addressed across the consult round). IMPLEMENTED and MERGED (branch jf-tooling-trio commits 465a2a48 + 968a83f7, merged as 70a4b4b2): the --live arm captures the deployed build's identity via the shared _capture_deployed_build helper (the JF-941 post-battery taint bracket and compare's different-builds refusal are live for A/A pairs; the JF-942 build-status guard rides the same read; SmapiError degrades to build_etag null without aborting). The maintainer routed the trade through a Fable consultation: APPROVED with three conditions, all satisfied on the branch: (a) the trade prose states the real count, TWO read-only get-skill-status reads per --live run (the start capture plus the post-battery bracket; fixed in three places incl. a stale test docstring), (b) cmd_compare treats a null-vs-valued eTag pair as UNKNOWN build identity (a loud warning naming the run without the capture, both compare modes; both-null legacy pairs stay silent under the sha gate; +2 pins), (c) the --live --skip-deploy refusal verified already-explicit (untouched). Suites: nlu-lab 199 + tests/scripts 594, combined 793 passed. The de-DE musik spot rerun stays owed while the JF-919 simulate outage persists (clean skip recorded). The headed-one-shot e2e residual is tracked as JF-1022.
+<!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
