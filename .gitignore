@@ -72,3 +72,4 @@ tests/integration/results/
 .claude/pw-server-registry/
 .claude/pw-mcp.sh
 .nlu_checkpoint.json
+.venv/
