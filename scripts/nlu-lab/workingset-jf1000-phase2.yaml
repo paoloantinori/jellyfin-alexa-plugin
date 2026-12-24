@@ -71,7 +71,7 @@ tests:
   - utterance: "suona pink floyd"
     expected_intent: PlayArtistSongsIntent
   - utterance: "suona il film ada"
-    expected_intent: PlayVideoIntent
+    expected_intent: PlayMovieIntent
   - utterance: "metti genere jazz"
     expected_intent: PlayByGenreIntent
   - utterance: "riproduci genere jazz"

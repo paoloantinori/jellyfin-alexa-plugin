@@ -21,7 +21,7 @@ Static predictions (nlu_static matcher, run before the arms): each arm adds Play
 
 ## Battery
 
-scripts/nlu-lab/workingset-jf1000-phase2.yaml (26 rows: 18 candidate probes, 6 sentinels: PlayMoodMusic "musica rilassante", PlaySong "mettere magnolia", PlayArtistSongs "suona pink floyd", PlayVideo "suona il film ada", and the two EXISTING PlayByGenre anchored rows "metti genere jazz"/"riproduci genere jazz" the arms must not dislodge; 2 observation rows "suona jazz"/"metti blues" judged on stability only) + the full it-IT fixture corpus (297 rows) rides every run as additional sentinels.
+scripts/nlu-lab/workingset-jf1000-phase2.yaml (26 rows: 18 candidate probes, 6 sentinels: PlayMoodMusic "musica rilassante", PlaySong "mettere magnolia", PlayArtistSongs "suona pink floyd", PlayMovie "suona il film ada", and the two EXISTING PlayByGenre anchored rows "metti genere jazz"/"riproduci genere jazz" the arms must not dislodge; 2 observation rows "suona jazz"/"metti blues" judged on stability only) + the full it-IT fixture corpus (296 rows) rides every run as additional sentinels.
 
 ## Run order (Gate 5: control FIRST and LAST; Gate 4: A/A on the same deployed model before attributing)
 
@@ -37,7 +37,7 @@ R1 control deploy + battery; R2 control A/A (--skip-deploy, same model, expect-z
 
 ## Results (filled in after the runs; predicted vs observed per arm)
 
-- R1 control-first (20261224-220216): the lab reproduces all three live failure families on the core shapes (A tails PlaySongIntent steal; 'musica del genere jazz' no_selection; all six C rows no_selection). Lab-vs-live divergences recorded, not armed: 'metti blues' no_selection on lab (live: PlayArtistSongsIntent raw fill; the artist catalog is absent on the lab skill) and 'mettere magnolia' no_selection on lab (live: PlaySongIntent).
+- R1 control-first (20261224-220216; supersedes the first attempt 20261224-194305, TAINTED by the concurrent JF-1020 card's mid-battery eTag flip and correctly refused by the JF-978 bracket): the lab reproduces all three live failure families on the core shapes (A tails: 'mettere/riprodurre/suonare/di suonare genere jazz' PlaySongIntent steal, 'di mettere genere jazz' no_selection; 'musica del genere jazz' no_selection; all six C rows no_selection). Lab-vs-live divergences recorded, not armed: 'metti blues' no_selection on lab (live: PlayArtistSongsIntent raw fill; the artist catalog is absent on the lab skill) and 'mettere magnolia' no_selection on lab (a workingset-authored sentinel row: no live artifact exists for it; the earlier 'live: PlaySongIntent' attribution was unsourced and is withdrawn per the merge-round review).
 - R2 control A/A (20261224-222455): 0 changed of 322 rows. Noise floor zero; every row is usable evidence.
 - R3 arm A (20261224-224432): observed = H1's prediction exactly. All 5 A probes flipped green with genre="jazz" filled; every routed row outside the family identical to control; one corpus-riding row ('Riproduci il podcast serial') errored on a transient SMAPI 500 (transport class, JF-406; not a routing change; investigated before arm B per the surprise rule). H2 refuted for A: the anchored bare-infinitive rows DID beat PlaySongIntent's free-text row.
 - R4 arm B (20261224-230506): observed = H1's prediction. All 7 B probes green ('di suonare musica del genere jazz' flipped from the PlayMoodMusicIntent steal on control); zero rows outside the family changed.
