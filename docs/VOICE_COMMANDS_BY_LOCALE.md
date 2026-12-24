@@ -8547,7 +8547,7 @@ Placeholder legend:
 | `<titolo del video o del film>` | `{title}` |
 | `<parole del titolo del brano>` | `{titleKeywords}` |
 
-Complete phrase list (1873 phrases across 77 commands):
+Complete phrase list (1878 phrases across 77 commands):
 
 #### Play music
 
@@ -9257,6 +9257,11 @@ Complete phrase list (1873 phrases across 77 commands):
 - `Riproduci genere <genere musicale>`
 - `Suona genere <genere musicale>`
 - `Metti genere <genere musicale>`
+- `Riprodurre genere <genere musicale>`
+- `Suonare genere <genere musicale>`
+- `Mettere genere <genere musicale>`
+- `Di suonare genere <genere musicale>`
+- `Di mettere genere <genere musicale>`
 
 **Play by decade**
 

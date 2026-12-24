@@ -1,0 +1,97 @@
+# scripts/nlu-lab/workingset-jf1000-phase1.yaml
+# JF-1000 it-IT genre-path reach mapping, Phase 1 --live battery (Gate 3
+# recorded run; each utterance repeated 4x to measure the per-row flip rate).
+#
+# SHAPE GROUPS:
+#  - genre-shaped bare verbs ("suona jazz") - the head-on SearchQuery collision
+#    with PlayVideoIntent "Suona {title}" and PlayArtistSongs "{imperative}
+#    {musician}" and PlaySong "{bare_infinitive} {song}".
+#  - music-noun + genre ("musica jazz") - SAME CARRIER PlayMoodMusicIntent
+#    "Musica {mood}" (Gate 1), the recorded steal from the JF-997 probe round.
+#  - the anchored "genere" carriers (PRESENT on PlayByGenreIntent, JF-585 rows)
+#    including the bare-infinitive "mettere genere X" tail the task recorded
+#    being stolen by PlaySongIntent "{bare_infinitive} {song}".
+#  - candidate-adjacent ABSENT shapes (Gate 1 table): "suona il genere jazz",
+#    "suona musica del genere jazz", "musica del genere jazz" - observed to
+#    write the BEFORE map, not yet candidates.
+#  - decade + mood shapes (sibling paths that may absorb genre asks).
+#  - artist/song traps (the competing catalog-backed slots' gates, JF-684).
+#  - canary observation rows (Gate 2): one value per wired catalog type,
+#    no expectation (judged on ER authority in the run file, not on intent).
+# All rows are observation rows: Phase 1 measures who WINS, no expectation
+# is asserted.
+locale: it-IT
+tests:
+  # --- genre-shaped: bare verb + genre word ------------------------------
+  - utterance: "suona jazz"
+  - utterance: "suona jazz"
+  - utterance: "suona jazz"
+  - utterance: "suona jazz"
+  - utterance: "riproduci jazz"
+  - utterance: "riproduci jazz"
+  - utterance: "riproduci jazz"
+  - utterance: "riproduci jazz"
+  - utterance: "metti blues"
+  - utterance: "metti blues"
+  - utterance: "metti blues"
+  - utterance: "metti blues"
+  - utterance: "suona liscio"
+  - utterance: "suona liscio"
+  - utterance: "suona liscio"
+  - utterance: "suona liscio"
+  # --- music-noun + genre (the recorded mood steal) ----------------------
+  - utterance: "suona musica jazz"
+  - utterance: "suona musica jazz"
+  - utterance: "suona musica jazz"
+  - utterance: "suona musica jazz"
+  - utterance: "metti della musica jazz"
+  - utterance: "metti della musica jazz"
+  - utterance: "metti della musica jazz"
+  - utterance: "metti della musica jazz"
+  - utterance: "musica anni ottanta"
+  - utterance: "musica anni ottanta"
+  - utterance: "musica anni ottanta"
+  - utterance: "musica anni ottanta"
+  - utterance: "musica rilassante"
+  - utterance: "musica rilassante"
+  - utterance: "musica rilassante"
+  - utterance: "musica rilassante"
+  # --- anchored "genere" carriers (PRESENT rows, JF-585) -----------------
+  - utterance: "metti genere jazz"
+  - utterance: "metti genere jazz"
+  - utterance: "metti genere jazz"
+  - utterance: "metti genere jazz"
+  - utterance: "riproduci genere jazz"
+  - utterance: "riproduci genere jazz"
+  - utterance: "riproduci genere jazz"
+  - utterance: "riproduci genere jazz"
+  # --- bare-infinitive tails (the JF-844 gap class) ----------------------
+  - utterance: "mettere genere jazz"
+  - utterance: "mettere genere jazz"
+  - utterance: "mettere genere jazz"
+  - utterance: "mettere genere jazz"
+  - utterance: "riprodurre genere jazz"
+  - utterance: "riprodurre genere jazz"
+  - utterance: "riprodurre genere jazz"
+  - utterance: "riprodurre genere jazz"
+  # --- candidate-adjacent ABSENT shapes (BEFORE map) ---------------------
+  - utterance: "suona il genere jazz"
+  - utterance: "suona il genere jazz"
+  - utterance: "suona il genere jazz"
+  - utterance: "suona il genere jazz"
+  - utterance: "suona musica del genere jazz"
+  - utterance: "suona musica del genere jazz"
+  - utterance: "suona musica del genere jazz"
+  - utterance: "suona musica del genere jazz"
+  # --- artist/song traps (competing catalog-backed slots) ----------------
+  - utterance: "suona musica di miles davis"
+  - utterance: "suona musica di miles davis"
+  - utterance: "suona musica di miles davis"
+  - utterance: "suona musica di miles davis"
+  - utterance: "suona la canzone jazz"
+  - utterance: "suona la canzone jazz"
+  - utterance: "suona la canzone jazz"
+  - utterance: "suona la canzone jazz"
+  # --- Gate 2 canary observation rows (one value per wired type) ---------
+  - utterance: "suona pink floyd"
+  - utterance: "suona il brano blue monday"

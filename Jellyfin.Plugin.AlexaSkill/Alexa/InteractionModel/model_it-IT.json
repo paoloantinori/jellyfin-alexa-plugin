@@ -254,7 +254,12 @@
           "Di riprodurre genere {genre}",
           "Riproduci genere {genre}",
           "Suona genere {genre}",
-          "Metti genere {genre}"
+          "Metti genere {genre}",
+          "Riprodurre genere {genre}",
+          "Suonare genere {genre}",
+          "Mettere genere {genre}",
+          "Di suonare genere {genre}",
+          "Di mettere genere {genre}"
         ],
         "slots": [
           {

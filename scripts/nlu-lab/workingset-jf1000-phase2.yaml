@@ -1,0 +1,81 @@
+# scripts/nlu-lab/workingset-jf1000-phase2.yaml
+# JF-1000 it-IT genre carrier lab round (Gate 5 card battery; runs on the LAB
+# skill, no catalog wiring - slot fills resolve against the static seed only).
+#
+# CANDIDATE FAMILIES (three arms, one family per arm, each carrying the full
+# landing set per the JF-965 Di-twin + JF-844 bare-infinitive-remainder
+# discipline):
+#  A: bare-infinitive + Di twins completing the EXISTING anchored "genere"
+#     rows (the live steal: "mettere genere jazz" -> PlaySongIntent 4/4,
+#     run 20261224-190741).
+#  B: "musica del genere" noun carriers (the live steal: "suona musica del
+#     genere jazz" -> PlaySongIntent song="musica del genere jazz" 4/4).
+#  C: "il genere" article carriers (the live no-selection: "suona il genere
+#     jazz" -> NONE 4/4).
+# All 18 candidate rows are Gate-1 ABSENT on it-IT (normalization lookup run
+# in the same sitting; output quoted in the task report).
+#
+# SENTINELS: every intent sharing a carrier with the change (Gate 1 family):
+# PlayMoodMusic healthy mood row, PlaySong healthy bare-infinitive song row,
+# PlayArtistSongs healthy artist row, PlayVideoIntent film row, and the two
+# EXISTING PlayByGenre anchored rows the arms must not dislodge.
+# Two observation rows ("suona jazz", "metti blues") judged on between-arm
+# stability only: the bare verb+genre collision is the pre-change behavior
+# this round must not silently alter.
+locale: it-IT
+tests:
+  # --- family A probes (existing "genere" rows + their missing twins) -----
+  - utterance: "mettere genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "riprodurre genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "suonare genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "di suonare genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "di mettere genere jazz"
+    expected_intent: PlayByGenreIntent
+  # --- family B probes (musica del genere) -------------------------------
+  - utterance: "suona musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "metti musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "di suonare musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "di mettere musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "suonare musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "mettere musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+  # --- family C probes (il genere) ---------------------------------------
+  - utterance: "suona il genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "metti il genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "di suonare il genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "di mettere il genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "suonare il genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "mettere il genere jazz"
+    expected_intent: PlayByGenreIntent
+  # --- sentinels ----------------------------------------------------------
+  - utterance: "musica rilassante"
+    expected_intent: PlayMoodMusicIntent
+  - utterance: "mettere magnolia"
+    expected_intent: PlaySongIntent
+  - utterance: "suona pink floyd"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "suona il film ada"
+    expected_intent: PlayVideoIntent
+  - utterance: "metti genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "riproduci genere jazz"
+    expected_intent: PlayByGenreIntent
+  # --- observation rows (stability judged, no expectation) ---------------
+  - utterance: "suona jazz"
+  - utterance: "metti blues"
