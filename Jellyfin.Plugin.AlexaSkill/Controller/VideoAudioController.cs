@@ -35,7 +35,7 @@ namespace Jellyfin.Plugin.AlexaSkill.Controller;
 /// </summary>
 [ApiController]
 [Route("alexaskill/api/video-audio")]
-public class VideoAudioController : ControllerBase
+public partial class VideoAudioController : ControllerBase
 {
     private readonly ILibraryManager _libraryManager;
     private readonly IMediaEncoder _mediaEncoder;
@@ -2680,16 +2680,19 @@ public class VideoAudioController : ControllerBase
     }
 
     /// <summary>
-    /// Internal test seam (JF-647, InternalsVisibleTo): the process the live
-    /// speed-encode registry names for <paramref name="cacheKey"/>, or null when
-    /// the key is absent. Read-only.
+    /// The process the live speed-encode registry names for
+    /// <paramref name="cacheKey"/>, or null when the key is absent.
+    /// PRODUCTION reader since JF-1018 (the progressive MP3 route's live-serve
+    /// arm reads it to pace a concurrent request off the running encode); it
+    /// began as the JF-647 internal test seam and keeps that visibility role
+    /// (InternalsVisibleTo). Read-only.
     /// </summary>
-    internal static Process? LiveSpeedEncodeProcessForTest(string cacheKey)
+    internal static Process? LiveSpeedEncodeProcess(string cacheKey)
         => _activeAudioSpeedEncodeProcesses.TryGetValue(cacheKey, out var entry) ? entry.Process : null;
 
     /// <summary>
     /// Internal test seam (JF-731, InternalsVisibleTo; sibling of <see
-    /// cref="LiveSpeedEncodeProcessForTest"/>): a snapshot of the cache keys the
+    /// cref="LiveSpeedEncodeProcess"/>): a snapshot of the cache keys the
     /// live speed-encode registry currently holds. ConcurrentDictionary.Keys
     /// already builds a fresh snapshot collection per read (typed
     /// ICollection, so the ToList only adapts the return shape), which means

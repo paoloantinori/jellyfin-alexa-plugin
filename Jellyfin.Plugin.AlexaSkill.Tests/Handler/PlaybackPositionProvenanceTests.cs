@@ -631,7 +631,7 @@ public class PlaybackPositionProvenanceTests : PluginTestBase, IDisposable
             CancellationToken.None);
 
         AudioPlayerPlayDirective directive = Assert.Single(response.Response.Directives.OfType<AudioPlayerPlayDirective>());
-        Assert.Contains($"/alexaskill/api/audio-speed/{id}/1500/stream.m3u8", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{id}/1500/audio.mp3", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
         Assert.Contains(
             $"?start={TimeSpan.FromMinutes(27.5).Ticks}&",
             directive.AudioItem.Stream.Url,

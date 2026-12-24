@@ -4954,6 +4954,374 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
         Assert.IsType<UnauthorizedObjectResult>(rejected);
     }
 
+    // ========== JF-1018 Architecture B: the paced progressive MP3 route ==========
+
+    /// <summary>
+    /// The progressive route's validation ladder pins: the id 400, the token
+    /// 401, and the unserved-rate 400, mirroring the legacy HLS siblings
+    /// (the ratified JF-671 split: id, then token, then rate).
+    /// </summary>
+    [Fact]
+    public async Task StreamAudioSpeedProgressive_InvalidItemId_Returns400()
+    {
+        var controller = CreateController();
+        ActionResult result = await controller.StreamAudioSpeedProgressive("not-a-guid", 1500);
+        Assert.IsType<BadRequestObjectResult>(result);
+    }
+
+    [Fact]
+    public async Task StreamAudioSpeedProgressive_NoToken_Returns401()
+    {
+        var controller = CreateController();
+        ActionResult result = await controller.StreamAudioSpeedProgressive(Guid.NewGuid().ToString(), 1500);
+        Assert.IsType<UnauthorizedObjectResult>(result);
+    }
+
+    [Fact]
+    public async Task StreamAudioSpeedProgressive_UnservedRate_Returns400()
+    {
+        string itemId = Guid.NewGuid().ToString();
+        var controller = CreateController(itemId);
+
+        ActionResult result = await controller.StreamAudioSpeedProgressive(itemId, 1337);
+
+        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Contains("Unsupported playback rate", Body(badRequest.Value!), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A completed (item, rate, start) encode is the proven static shape
+    /// (consult change 5): the GET serves it as a plain PhysicalFile MP3
+    /// with range processing, never re-encoding.
+    /// </summary>
+    [Fact]
+    public async Task StreamAudioSpeedProgressive_CompletedEncode_ServesStaticFile()
+    {
+        var episode = new MediaBrowser.Controller.Entities.Audio.Audio
+        {
+            Name = "Completed encode episode",
+            Id = Guid.NewGuid(),
+            RunTimeTicks = TimeSpan.FromMinutes(45).Ticks
+        };
+        _libraryManagerMock.Setup(m => m.GetItemById(episode.Id)).Returns(episode);
+
+        long startTicks = TimeSpan.FromMinutes(10).Ticks;
+        string hlsDir = _cache.GetHlsDirectoryPath(VideoAudioController.AudioSpeedCacheKey(episode.Id.ToString(), 1500, startTicks), 0);
+        Directory.CreateDirectory(hlsDir);
+        string completedPath = Path.Combine(hlsDir, "speed.mp3");
+        await File.WriteAllTextAsync(completedPath, new string('x', 12 * 1024));
+
+        var controller = CreateController(episode.Id.ToString());
+        controller.FfmpegPath = "/usr/bin/ffmpeg";
+
+        ActionResult served = await controller.StreamAudioSpeedProgressive(episode.Id.ToString(), 1500, startTicks);
+        var file = Assert.IsType<PhysicalFileResult>(served);
+        Assert.Equal("audio/mpeg", file.ContentType);
+        Assert.True(file.EnableRangeProcessing);
+    }
+
+    /// <summary>
+    /// The HEAD arm (consult change 2): a completed cache answers the static
+    /// headers, and a cache-less, encode-less HEAD NEVER launches an encode
+    /// (the probe is cheap by contract; the no-directory assertion is the
+    /// observable that no ffmpeg ever started).
+    /// </summary>
+    [Fact]
+    public async Task StreamAudioSpeedProgressive_Head_NeverLaunchesAnEncode()
+    {
+        var episode = new MediaBrowser.Controller.Entities.Audio.Audio
+        {
+            Name = "Head probe episode",
+            Id = Guid.NewGuid(),
+            RunTimeTicks = TimeSpan.FromMinutes(45).Ticks
+        };
+        _libraryManagerMock.Setup(m => m.GetItemById(episode.Id)).Returns(episode);
+
+        var controller = CreateController(episode.Id.ToString());
+        controller.FfmpegPath = "/usr/bin/ffmpeg";
+
+        // The controller's test HttpContext carries no method by default, and
+        // the route's HEAD arm keys on Request.Method.
+        controller.ControllerContext.HttpContext.Request.Method = "HEAD";
+        ActionResult head = await controller.StreamAudioSpeedProgressive(episode.Id.ToString(), 1500);
+        Assert.IsType<PacedProgressiveMp3Result>(head);
+
+        // No encode launched: the variant directory was never created.
+        string hlsDir = _cache.GetHlsDirectoryPath(VideoAudioController.AudioSpeedCacheKey(episode.Id.ToString(), 1500, 0), 0);
+        Assert.False(Directory.Exists(hlsDir));
+    }
+
+    /// <summary>
+    /// The cache-miss flow of Architecture B (JF-1018): an AUDIO item's
+    /// static /Audio/ stream feeds ffmpeg with atempo and the libmp3lame
+    /// progressive-MP3 tail, the encode writes the variant directory's
+    /// speed.mp3.part, the answer is the paced result, the background
+    /// monitor renames the part to speed.mp3 on the clean exit (the
+    /// completion marker), and the NEXT play of the same (item, rate,
+    /// start) serves the completed file as the plain static MP3 (consult
+    /// change 5's full lifecycle).
+    /// </summary>
+    [Fact]
+    public async Task StreamAudioSpeedProgressive_CacheMiss_EncodesAtempoMp3_RenamesOnCompletion_NextPlayServesStatic()
+    {
+        var episode = new MediaBrowser.Controller.Entities.Audio.Audio
+        {
+            Name = "IlPost episode",
+            Id = Guid.NewGuid(),
+            RunTimeTicks = TimeSpan.FromMinutes(45).Ticks
+        };
+        _libraryManagerMock.Setup(m => m.GetItemById(episode.Id)).Returns(episode);
+
+        // 16KB is far under the burst, but the fake EXITS, and the
+        // first-frames wait accepts any bytes with a finished process (the
+        // small-content arm).
+        string fakeFfmpegPath = WriteFakeFfmpeg("fake-ffmpeg-audio-speed-mp3",
+            "for last_arg in \"$@\"; do :; done\n" +
+            "dir=$(dirname \"$last_arg\")\n" +
+            "printf '%s\\n' \"$@\" > \"$dir/audio-speed-mp3-args.txt\"\n" +
+            "dd if=/dev/zero bs=1024 count=16 of=\"$last_arg\" 2>/dev/null\n" +
+            "exit 0\n");
+
+        long startTicks = TimeSpan.FromMinutes(10).Ticks;
+        var controller = CreateController(episode.Id.ToString());
+        controller.FfmpegPath = fakeFfmpegPath;
+
+        ActionResult result = await controller.StreamAudioSpeedProgressive(episode.Id.ToString(), 1500, startTicks);
+        Assert.IsType<PacedProgressiveMp3Result>(result);
+
+        // The encode ran in the VARIANT directory with the atempo MP3
+        // arguments and the audio-kind source URL.
+        string hlsDir = _cache.GetHlsDirectoryPath(VideoAudioController.AudioSpeedCacheKey(episode.Id.ToString(), 1500, startTicks), 0);
+        string recordedArgs = await File.ReadAllTextAsync(Path.Combine(hlsDir, "audio-speed-mp3-args.txt"));
+
+        Assert.Contains($"/Audio/{episode.Id}/stream?static=true", recordedArgs, StringComparison.Ordinal);
+        Assert.Contains("-ss", recordedArgs, StringComparison.Ordinal);
+        Assert.Contains("atempo=1.5", recordedArgs, StringComparison.Ordinal);
+        Assert.Contains("0:a:0", recordedArgs, StringComparison.Ordinal);
+        Assert.Contains("libmp3lame", recordedArgs, StringComparison.Ordinal);
+        Assert.Contains("192k", recordedArgs, StringComparison.Ordinal);
+        Assert.Contains("-f", recordedArgs, StringComparison.Ordinal);
+        // The output path is the LAST argument (the recording's newline tail
+        // makes an EndsWith unsuitable; the full path is the assertion).
+        Assert.Contains(Path.Combine(hlsDir, "speed.mp3.part"), recordedArgs, StringComparison.Ordinal);
+
+        // The fake self-exited; fence the death so the Dispose backstop never
+        // counts it (the JF-731 obligation).
+        await FenceTempDirEncodesDeadAsync();
+
+        // The completion monitor renames the part to the completed name on the
+        // clean exit (bounded observation, not a latency assert).
+        string completedPath = Path.Combine(hlsDir, "speed.mp3");
+        bool renamed = await WaitUntilAsync(() => File.Exists(completedPath), TimeSpan.FromSeconds(5));
+        Assert.True(renamed, "the completion monitor never renamed the finished encode to the completed cache name");
+
+        // The NEXT play serves the completed encode as the plain static MP3.
+        var secondController = CreateController(episode.Id.ToString());
+        secondController.FfmpegPath = fakeFfmpegPath;
+        ActionResult second = await secondController.StreamAudioSpeedProgressive(episode.Id.ToString(), 1500, startTicks);
+        var file = Assert.IsType<PhysicalFileResult>(second);
+        Assert.Equal("audio/mpeg", file.ContentType);
+        Assert.True(file.EnableRangeProcessing);
+    }
+
+    /// <summary>
+    /// The first-frames failure contract: an ffmpeg that dies with no output
+    /// answers the family's 500 (killed, flag cleared) and never registers a
+    /// live encode.
+    /// </summary>
+    [Fact]
+    public async Task StreamAudioSpeedProgressive_FfmpegDiesWithNoOutput_Returns500()
+    {
+        var episode = new MediaBrowser.Controller.Entities.Audio.Audio
+        {
+            Name = "Dead encode episode",
+            Id = Guid.NewGuid(),
+            RunTimeTicks = TimeSpan.FromMinutes(45).Ticks
+        };
+        _libraryManagerMock.Setup(m => m.GetItemById(episode.Id)).Returns(episode);
+
+        string fakeFfmpegPath = WriteFakeFfmpeg("fake-ffmpeg-audio-speed-mp3-dead", "exit 3\n");
+
+        string cacheKey = VideoAudioController.AudioSpeedCacheKey(episode.Id.ToString(), 1500, 0);
+        var controller = CreateController(episode.Id.ToString());
+        controller.FfmpegPath = fakeFfmpegPath;
+
+        ActionResult result = await controller.StreamAudioSpeedProgressive(episode.Id.ToString(), 1500);
+
+        var error = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(500, error.StatusCode);
+        Assert.Null(VideoAudioController.LiveSpeedEncodeProcess(cacheKey));
+
+        await FenceTempDirEncodesDeadAsync();
+    }
+
+    /// <summary>
+    /// The merge-round B3 shape, the deadline decision's SERVE-ANYWAY arm: a
+    /// live writer that produced SOME bytes but not the full burst within the
+    /// first-frames ceiling is a SLOW writer, not a failed one. The wait
+    /// returns success (the paced serve block-waits at the write head by
+    /// design; the monitor's stall budget owns genuine slowness), the encode
+    /// registers live, and the action answers the paced result. The old
+    /// burst-bar-at-deadline shape would have killed this healthy encode and
+    /// failed the launch.
+    /// </summary>
+    [Fact]
+    public async Task StreamAudioSpeedProgressive_FirstFramesDeadline_PartialBytesLiveWriter_ServesPaced()
+    {
+        var episode = new MediaBrowser.Controller.Entities.Audio.Audio
+        {
+            Name = "Slow source episode",
+            Id = Guid.NewGuid(),
+            RunTimeTicks = TimeSpan.FromMinutes(60).Ticks
+        };
+        _libraryManagerMock.Setup(m => m.GetItemById(episode.Id)).Returns(episode);
+
+        // Writes 16KB (far under the 1.08MB burst) and parks: the wait cannot
+        // hit the fast burst exit, so the ceiling decides.
+        string fakeFfmpegPath = WriteFakeFfmpeg("fake-ffmpeg-audio-speed-mp3-slowstart",
+            "for last_arg in \"$@\"; do :; done\n" +
+            "dir=$(dirname \"$last_arg\")\n" +
+            "echo $$ > \"$dir/ffmpeg.pid\"\n" +
+            "dd if=/dev/zero bs=1024 count=16 of=\"$last_arg\" 2>/dev/null\n" +
+            "sleep 300\n");
+
+        string cacheKey = VideoAudioController.AudioSpeedCacheKey(episode.Id.ToString(), 1500, 0);
+
+        try
+        {
+            var controller = CreateController(episode.Id.ToString());
+            controller.FfmpegPath = fakeFfmpegPath;
+            controller.SpeedMp3FirstFramesCeilingForTest = TimeSpan.FromMilliseconds(300);
+
+            ActionResult result = await controller.StreamAudioSpeedProgressive(episode.Id.ToString(), 1500);
+
+            // The serve-anyway verdict: the paced result (not the 500), and
+            // the encode registered live (the failure path never registers).
+            Assert.IsType<PacedProgressiveMp3Result>(result);
+            Assert.NotNull(VideoAudioController.LiveSpeedEncodeProcess(cacheKey));
+        }
+        finally
+        {
+            foreach (string key in VideoAudioController.LiveSpeedEncodeCacheKeysForTest())
+            {
+                KillLiveEncode(key);
+            }
+        }
+
+        await FenceTempDirEncodesDeadAsync();
+    }
+
+    /// <summary>
+    /// The deadline decision's KILL arm (the B3 complement): a live writer
+    /// with ZERO bytes at the ceiling is the pathological shape (no source
+    /// progress at all), and it keeps the family's failure contract: killed,
+    /// generation cleared, the 500 answered, nothing registered.
+    /// </summary>
+    [Fact]
+    public async Task StreamAudioSpeedProgressive_FirstFramesDeadline_ZeroBytesLiveWriter_KillsAndAnswers500()
+    {
+        var episode = new MediaBrowser.Controller.Entities.Audio.Audio
+        {
+            Name = "Stalled source episode",
+            Id = Guid.NewGuid(),
+            RunTimeTicks = TimeSpan.FromMinutes(60).Ticks
+        };
+        _libraryManagerMock.Setup(m => m.GetItemById(episode.Id)).Returns(episode);
+
+        // Parks without writing a byte of output.
+        string fakeFfmpegPath = WriteFakeFfmpeg("fake-ffmpeg-audio-speed-mp3-nostart",
+            "for last_arg in \"$@\"; do :; done\n" +
+            "dir=$(dirname \"$last_arg\")\n" +
+            "echo $$ > \"$dir/ffmpeg.pid\"\n" +
+            "sleep 300\n");
+
+        string cacheKey = VideoAudioController.AudioSpeedCacheKey(episode.Id.ToString(), 1500, 0);
+        var controller = CreateController(episode.Id.ToString());
+        controller.FfmpegPath = fakeFfmpegPath;
+        controller.SpeedMp3FirstFramesCeilingForTest = TimeSpan.FromMilliseconds(300);
+
+        ActionResult result = await controller.StreamAudioSpeedProgressive(episode.Id.ToString(), 1500);
+
+        var error = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(500, error.StatusCode);
+        Assert.Null(VideoAudioController.LiveSpeedEncodeProcess(cacheKey));
+
+        await FenceTempDirEncodesDeadAsync();
+    }
+
+    /// <summary>
+    /// The new route wires the SAME same-device supersede kills as the
+    /// legacy variant (JF-636): a parked 1.5x encode dies when the SAME
+    /// device launches a different rate through the progressive route. The
+    /// fake writes burst-sized output (the first-frames wait's completion
+    /// predicate) and then parks.
+    /// </summary>
+    [Fact]
+    public async Task StreamAudioSpeedProgressive_NewLaunch_KillsSameDeviceSupersededEncode()
+    {
+        var episode = new MediaBrowser.Controller.Entities.Audio.Audio
+        {
+            Name = "Cycling episode",
+            Id = Guid.NewGuid(),
+            RunTimeTicks = TimeSpan.FromMinutes(60).Ticks
+        };
+        _libraryManagerMock.Setup(m => m.GetItemById(episode.Id)).Returns(episode);
+
+        string fakeFfmpegPath = WriteFakeFfmpeg("fake-ffmpeg-audio-speed-mp3-sleeper",
+            "for last_arg in \"$@\"; do :; done\n" +
+            "dir=$(dirname \"$last_arg\")\n" +
+            "echo $$ > \"$dir/ffmpeg.pid\"\n" +
+            "dd if=/dev/zero bs=1024 count=1080 of=\"$last_arg\" 2>/dev/null\n" +
+            "sleep 300\n");
+
+        try
+        {
+            // Device A launches 1.5x; the encode parks holding its output.
+            var first = CreateController(episode.Id.ToString(), "device-A", fakeFfmpegPath);
+            ActionResult firstResult = await first.StreamAudioSpeedProgressive(episode.Id.ToString(), 1500);
+            Assert.IsType<PacedProgressiveMp3Result>(firstResult);
+
+            string firstKey = VideoAudioController.AudioSpeedCacheKey(episode.Id.ToString(), 1500, 0);
+            Process? parked = VideoAudioController.LiveSpeedEncodeProcess(firstKey);
+            Assert.NotNull(parked);
+
+            // The same device launches a different rate: the parked 1.5x
+            // encode is superseded and must die. The death read tolerates the
+            // monitor's disposal of the killed process (a disposed process is
+            // dead by definition).
+            var second = CreateController(episode.Id.ToString(), "device-A", fakeFfmpegPath);
+            ActionResult secondResult = await second.StreamAudioSpeedProgressive(episode.Id.ToString(), 1750);
+            Assert.IsType<PacedProgressiveMp3Result>(secondResult);
+
+            bool ParkedDead()
+            {
+                try
+                {
+                    return parked!.HasExited;
+                }
+                catch (InvalidOperationException)
+                {
+                    return true;
+                }
+            }
+
+            bool parkedDied = await WaitUntilAsync(ParkedDead, TimeSpan.FromSeconds(5));
+            Assert.True(parkedDied, "the same-device supersede kill never reached the parked 1.5x encode");
+        }
+        finally
+        {
+            // The 1.75x encode parks on the gate: kill every live key the
+            // scenario minted so the serialized class never waits out the
+            // sleep behind the gate (the JF-730 lesson).
+            foreach (string key in VideoAudioController.LiveSpeedEncodeCacheKeysForTest())
+            {
+                KillLiveEncode(key);
+            }
+        }
+
+        await FenceTempDirEncodesDeadAsync();
+    }
+
     /// <summary>
     /// JF-636 efficiency review: a speed change mints a NEW (rate, start) encode
     /// while the previous variant's ffmpeg is still running; the new encode must
@@ -5074,7 +5442,7 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
     {
         try
         {
-            var live = VideoAudioController.LiveSpeedEncodeProcessForTest(cacheKey);
+            var live = VideoAudioController.LiveSpeedEncodeProcess(cacheKey);
             if (live is { HasExited: false })
             {
                 live.Kill(entireProcessTree: true);
@@ -5216,21 +5584,21 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
             // The NEW same-key encode registers inside that window: the registry
             // entry now names the live new process.
             controller.RegisterLiveSpeedEncode(newProcess, cacheKey, "device-A");
-            Assert.Same(newProcess, VideoAudioController.LiveSpeedEncodeProcessForTest(cacheKey));
+            Assert.Same(newProcess, VideoAudioController.LiveSpeedEncodeProcess(cacheKey));
 
             // Past the old watcher's first wake after the exit (and, at the second
             // assert, past a slow-scheduled second wake): unfixed, the stale
             // watcher would have deleted the live entry by then.
             await Task.Delay(1300);
-            Assert.Same(newProcess, VideoAudioController.LiveSpeedEncodeProcessForTest(cacheKey));
+            Assert.Same(newProcess, VideoAudioController.LiveSpeedEncodeProcess(cacheKey));
             await Task.Delay(1300);
-            Assert.Same(newProcess, VideoAudioController.LiveSpeedEncodeProcessForTest(cacheKey));
+            Assert.Same(newProcess, VideoAudioController.LiveSpeedEncodeProcess(cacheKey));
 
             // The OWN watcher still clears the key once its process exits.
             newProcess.Kill();
             newProcess.WaitForExit();
             Assert.True(
-                await WaitUntilAsync(() => VideoAudioController.LiveSpeedEncodeProcessForTest(cacheKey) == null, TimeSpan.FromSeconds(5), 100),
+                await WaitUntilAsync(() => VideoAudioController.LiveSpeedEncodeProcess(cacheKey) == null, TimeSpan.FromSeconds(5), 100),
                 "the entry must still be removed once its own process exits");
         }
         finally
@@ -5266,7 +5634,7 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
             // The prior encode is still running when the same key re-registers:
             // the registry must name the new process AND kill the displaced one.
             controller.RegisterLiveSpeedEncode(newProcess, cacheKey, "device-A");
-            Assert.Same(newProcess, VideoAudioController.LiveSpeedEncodeProcessForTest(cacheKey));
+            Assert.Same(newProcess, VideoAudioController.LiveSpeedEncodeProcess(cacheKey));
 
             Assert.True(
                 await WaitUntilAsync(() => oldProcess.HasExited, TimeSpan.FromSeconds(5), 100),
@@ -5277,7 +5645,7 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
             newProcess.Kill();
             newProcess.WaitForExit();
             Assert.True(
-                await WaitUntilAsync(() => VideoAudioController.LiveSpeedEncodeProcessForTest(cacheKey) == null, TimeSpan.FromSeconds(5), 100),
+                await WaitUntilAsync(() => VideoAudioController.LiveSpeedEncodeProcess(cacheKey) == null, TimeSpan.FromSeconds(5), 100),
                 "the new generation's own watcher must still clear the key");
         }
         finally

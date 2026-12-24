@@ -456,26 +456,36 @@ public sealed class PlaybackLaunchBuilder
     }
 
     /// <summary>
-    /// Get the PLAYBACK-SPEED atempo HLS URL (JF-636): the item's audio
-    /// time-stretched server-side (<c>ffmpeg -af atempo</c>, pitch-preserving)
-    /// for the AudioPlayer path, which has no native rate control (the same
-    /// MSAPI-only platform limit as the scrubber). The <c>?start=</c> ticks are
-    /// CONTENT-relative: the endpoint input-seeks the source there (<c>-ss</c>)
-    /// and atempo runs over the remainder, so the served output timeline starts
-    /// at position 0 (= content position <paramref name="startTicks"/>) and the
-    /// directive offset is always 0 for it; the content position rides out as
-    /// the launch base instead. The token is the same item-scoped JF-309 HMAC
-    /// as every other alexaskill stream endpoint.
+    /// Get the PLAYBACK-SPEED atempo URL (JF-636; JF-1018 Architecture B):
+    /// the item's audio time-stretched server-side (<c>ffmpeg -af atempo</c>,
+    /// pitch-preserving) for the AudioPlayer path, which has no native rate
+    /// control (the same MSAPI-only platform limit as the scrubber). Since
+    /// JF-1018 the URL names the PACED PROGRESSIVE MP3 endpoint: the Echo
+    /// AudioPlayer's HLS/MPEG-TS stack terminates speed streams at 4-5
+    /// segments on every listing shape (8 device rounds, JF-1016), while
+    /// Amazon's own SSML reference says the pre-fetching player gains
+    /// nothing over a served MP3; the growing encode is served paced at
+    /// ~1x output bitrate with a burst head-start, and a completed
+    /// (item, rate, start) encode is a plain static MP3 on every later
+    /// play. The <c>?start=</c> ticks are CONTENT-relative: the endpoint
+    /// input-seeks the source there (<c>-ss</c>) and atempo runs over the
+    /// remainder, so the served output timeline starts at position 0 (=
+    /// content position <paramref name="startTicks"/>) and the directive
+    /// offset is always 0 for it; the content position rides out as the
+    /// launch base instead, and the JF-636 stream-vs-content arithmetic is
+    /// unchanged. The token is the same item-scoped JF-309 HMAC as every
+    /// other alexaskill stream endpoint. The legacy
+    /// <c>stream.m3u8</c> route stays live for pre-Architecture-B URLs.
     /// </summary>
     /// <param name="itemId">Id of the item to stream.</param>
     /// <param name="ratePerMille">Playback rate in per-mille form (750..2000; the endpoint validates against the same table).</param>
     /// <param name="startTicks">CONTENT resume position in .NET ticks (0 plays from the start).</param>
-    /// <returns>URL to the audio-speed HLS endpoint.</returns>
+    /// <returns>URL to the audio-speed progressive MP3 endpoint.</returns>
     internal string GetAudioSpeedUrl(string itemId, int ratePerMille, long startTicks = 0)
     {
         string token = StreamTokenHelper.Mint(itemId, _config.StreamTokenSecret);
         string query = startTicks > 0 ? $"?start={startTicks}&token={token}" : $"?token={token}";
-        return new Uri(new Uri(_config.ServerAddress), $"alexaskill/api/audio-speed/{itemId}/{ratePerMille}/stream.m3u8{query}").ToString();
+        return new Uri(new Uri(_config.ServerAddress), $"alexaskill/api/audio-speed/{itemId}/{ratePerMille}/audio.mp3{query}").ToString();
     }
 
     /// <summary>
@@ -3008,7 +3018,19 @@ public sealed class PlaybackLaunchBuilder
             // JF-655 review: same-item re-launches mint a launch-generation suffix so
             // their displaced old stream's late terminal event cannot classify REAL
             // and dark the active-audio flag; every other launch keeps the bare id.
-            Token = MintStreamToken(context, itemId, queueManager),
+            // JF-1018 (consult change 6): a SPEED launch mints the generation
+            // suffix UNCONDITIONALLY. The device-side dedupe lesson (JF-1016
+            // device round 1, attempt 2): the AudioPlayer dedupes by the
+            // directive's stream token, and a repeated bare-item-id token on a
+            // speed relaunch replayed the stale pre-roll buffer with ZERO
+            // plugin fetches, because the prior stream's never-STARTED state
+            // (no PlaybackStarted) keeps the JF-655 active-evidence gate
+            // closed. A fresh generation every speed launch busts that
+            // buffer, and every consumer already parses the composite shape
+            // (StreamTokenCodec resolves the item id through the suffixes).
+            Token = ratePerMille != 1000 && Util.PlaybackSpeed.IsValidPerMille(ratePerMille)
+                ? StreamTokenCodec.WithLaunchGeneration(itemId)
+                : MintStreamToken(context, itemId, queueManager),
             OffsetInMilliseconds = offsetInMilliseconds
         };
 

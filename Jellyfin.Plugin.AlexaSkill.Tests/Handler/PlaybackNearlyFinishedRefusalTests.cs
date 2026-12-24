@@ -261,7 +261,7 @@ public class PlaybackNearlyFinishedRefusalTests : PluginTestBase, IDisposable
         // The precompute entry PlaybackStarted would have stored for a rate
         // continuation: the successor item with an atempo (token-gated) URL.
         var track2Item = new Audio { Id = track2, Name = "Successor Song" };
-        string tokenGatedUrl = $"https://test.example.com/alexaskill/api/audio-speed/{track2}/1500/stream.m3u8?token=x";
+        string tokenGatedUrl = $"https://test.example.com/alexaskill/api/audio-speed/{track2}/1500/audio.mp3?token=x";
         NextTrackPrecomputeCache.Store(DeviceId, track1.ToString(), track2, track2Item, tokenGatedUrl, 1500);
         try
         {

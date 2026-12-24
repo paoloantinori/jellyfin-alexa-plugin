@@ -185,7 +185,7 @@ public class SetPlaybackSpeedIntentHandlerTests : PluginTestBase, IDisposable
 
         AudioPlayerPlayDirective? directive = TestHelpers.GetPlayDirective(response);
         Assert.NotNull(directive);
-        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/1500/stream.m3u8", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/1500/audio.mp3", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
         // Content position 10min is the INPUT seek (ticks), and the directive
         // offset is 0 (the output timeline starts at the seek point).
         Assert.Contains($"start={TimeSpan.FromMinutes(10).Ticks}", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
@@ -213,7 +213,7 @@ public class SetPlaybackSpeedIntentHandlerTests : PluginTestBase, IDisposable
 
         AudioPlayerPlayDirective? directive = TestHelpers.GetPlayDirective(response);
         Assert.NotNull(directive);
-        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/2000/stream.m3u8", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/2000/audio.mp3", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
         Assert.Contains($"start={TimeSpan.FromMinutes(50).Ticks}", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
     }
 
@@ -239,7 +239,7 @@ public class SetPlaybackSpeedIntentHandlerTests : PluginTestBase, IDisposable
 
         AudioPlayerPlayDirective? directive = TestHelpers.GetPlayDirective(response);
         Assert.NotNull(directive);
-        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/1750/stream.m3u8", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/1750/audio.mp3", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
         Assert.Equal(1750, user.PodcastSpeedPerMille);
     }
 
@@ -263,7 +263,7 @@ public class SetPlaybackSpeedIntentHandlerTests : PluginTestBase, IDisposable
         AudioPlayerPlayDirective? directive = TestHelpers.GetPlayDirective(response);
         Assert.NotNull(directive);
         // 750 - 1 step clamps at 750; rate 1000+750-ladder bottom is 750.
-        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/750/stream.m3u8", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/750/audio.mp3", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -284,7 +284,7 @@ public class SetPlaybackSpeedIntentHandlerTests : PluginTestBase, IDisposable
 
         AudioPlayerPlayDirective? directive = TestHelpers.GetPlayDirective(response);
         Assert.NotNull(directive);
-        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/1750/stream.m3u8", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/1750/audio.mp3", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -629,7 +629,7 @@ public class SetPlaybackSpeedIntentHandlerTests : PluginTestBase, IDisposable
 
         AudioPlayerPlayDirective? directive = TestHelpers.GetPlayDirective(response);
         Assert.NotNull(directive);
-        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/1500/stream.m3u8", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/1500/audio.mp3", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -656,7 +656,7 @@ public class SetPlaybackSpeedIntentHandlerTests : PluginTestBase, IDisposable
 
         AudioPlayerPlayDirective? directive = TestHelpers.GetPlayDirective(response);
         Assert.NotNull(directive);
-        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/1500/stream.m3u8", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
+        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/1500/audio.mp3", directive.AudioItem.Stream.Url, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -777,6 +777,17 @@ public class SetPlaybackSpeedIntentHandlerTests : PluginTestBase, IDisposable
         Assert.True(StreamTokenCodec.TryGetItemId(directive.AudioItem.Stream.Token, out Guid mintedItem));
         Assert.Equal(episode.Id, mintedItem);
     }
+
+    // JF-1018 (consult change 6) note for the coverage reader: the
+    // UNCONDITIONAL speed-launch generation mint (the chokepoint's
+    // WithLaunchGeneration on every rate != 1000 directive) is pinned where
+    // it is OBSERVABLE, on the launch sites that admit a speed launch with
+    // the JF-655 active-evidence gate CLOSED (the TvNextUp standing-rate
+    // fresh launch, the JF-1016 device-round-1 replay shape). Through THIS
+    // handler the gate is open by construction (the JF-789 refusal demands
+    // the same active signal the conditional mint reads), so every directive
+    // here already carried a generation before JF-1018 and the
+    // unconditional mint changes nothing observable.
 
     private static string SpeechText(SkillResponse response)
         => (response.Response.OutputSpeech as PlainTextOutputSpeech)?.Text ?? string.Empty;
