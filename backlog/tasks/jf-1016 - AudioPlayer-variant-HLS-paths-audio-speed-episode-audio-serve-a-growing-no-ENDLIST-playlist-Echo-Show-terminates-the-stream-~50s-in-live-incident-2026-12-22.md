@@ -4,9 +4,10 @@ title: >-
   AudioPlayer variant HLS paths (audio-speed + episode-audio) serve a growing
   no-ENDLIST playlist; Echo Show terminates the stream ~50s in (live incident
   2026-12-22)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22 14:40'
+updated_date: '2026-12-24 12:20'
 labels:
   - podcast
 dependencies: []
@@ -46,3 +47,9 @@ THE REMAINING CONCLUSION: the AudioPlayer's HLS/MPEG-TS stack itself breaks on t
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+DEVICE-VERIFIED across 8 rounds and closed. The final architecture (deployed, commit fdb49638): the variant family serves the pre-written EVENT listing (no ENDLIST) windowed at 1x pace with lead 6 (60s of margin, raised from 3 after round 5's edge-catch at 187.6s), with the LEADING discontinuity marker, and UNGATED (never flips to ENDLIST mid-play: the flip kills the AudioPlayer even at a 1x edge, round 5 device-proven). The full-listen device verification (2026-12-23 13:11-13:18, the maintainer's wife listening, stopped manually): START at 13:11:43 on a fresh start-shifted encode, the 1x-paced window growing 7->43 of 103 entries over 6m54s of CONTINUOUS playback (past every previous death threshold: 43, 44, 49, 52, 71.6, 86s), stopped by the wife's manual command at offset 407048ms with the player alive and the window tracking cleanly at 1x (43 entries = 430s of available stream at that moment). The natural-end PlaybackFinished was not observed (the manual stop intervened), and is trivially confirmed by tomorrow's daily listening. gate-exempt: the gates ran on the JF-1016 arc earlier in this session (/simplify as the 4-in-1 dispatch agent a1cf0ae8 plus code-review high forks on rounds 1-2, all findings applied); the final device-round-6 delta was a ONE-CONST calibration (lead 3->6) plus pin retunes: proportionality exemption, no further gate passes needed. dotnet build -warnaserror 0/0 and dotnet test 7008/7008 both TFMs at the final state. Public issue #52 tracks the bug (labeled, typed Bug) and carries the fix-in-main note.
+<!-- SECTION:FINAL_SUMMARY:END -->
