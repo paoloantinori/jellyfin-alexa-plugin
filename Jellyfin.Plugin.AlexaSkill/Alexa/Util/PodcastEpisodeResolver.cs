@@ -96,6 +96,10 @@ public static class PodcastEpisodeResolver
             IncludeItemTypes = new[] { BaseItemKind.Episode },
             Limit = 1,
             IsVirtualItem = false,
+            // Season-0 specials excluded exactly like the NewestUnplayed query and the
+            // legacy C1 chain: a special added most recently must not make the true
+            // latest regular episode read not-latest (the merge-review finding 1).
+            ParentIndexNumberNotEquals = 0,
             OrderBy = new[] { (ItemSortBy.DateCreated, SortOrder.Descending) },
             DtoOptions = new DtoOptions(true)
         };
@@ -106,7 +110,10 @@ public static class PodcastEpisodeResolver
             "PodcastAdvanceLatestProbe",
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
-        bool isLatest = newest is { Count: > 0 } && newest[0].Id == episode.Id;
+        // An empty probe result returns TRUE (latest): for the SilenceAfterLatest
+        // default, unknown must mean silence, never a fall-through to the legacy
+        // advance that this policy exists to gate (the merge-review finding 3).
+        bool isLatest = newest is not { Count: > 0 } || newest[0].Id == episode.Id;
         logger.LogDebug(
             "PodcastAdvanceLatestProbe: seriesId={SeriesId} episode={EpisodeId} newest={NewestId} isLatest={IsLatest}",
             seriesId, episode.Id, newest is { Count: > 0 } ? newest[0].Id.ToString() : "none", isLatest);

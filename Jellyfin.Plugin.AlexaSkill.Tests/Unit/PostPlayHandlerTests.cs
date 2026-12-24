@@ -436,6 +436,7 @@ public class PlaybackNearlyFinishedPostPlayTests : PluginTestBase, IDisposable
         var currentId = Guid.NewGuid();
         var nextId = Guid.NewGuid();
         var (currentEpisode, request, context, user, session) = SetupFinishingEpisode(currentId, seriesId, "S03E05");
+        user.PodcastEpisodeAdvance = Jellyfin.Plugin.AlexaSkill.Configuration.PodcastEpisodeAdvance.CurrentBehavior; // JF-1017: the legacy C1 chain test rides the CurrentBehavior arm
 
         var nextEpisode = CreateEpisodeItem(nextId, seriesId, "S03E06");
         _libraryManagerMock.Setup(lm => lm.GetItemById(nextId)).Returns(nextEpisode);
@@ -476,6 +477,7 @@ public class PlaybackNearlyFinishedPostPlayTests : PluginTestBase, IDisposable
         var currentId = Guid.NewGuid();
         var nextId = Guid.NewGuid();
         var (currentEpisode, request, context, user, session) = SetupFinishingEpisode(currentId, seriesId, "S03E05");
+        user.PodcastEpisodeAdvance = Jellyfin.Plugin.AlexaSkill.Configuration.PodcastEpisodeAdvance.CurrentBehavior; // JF-1017: the legacy C1 chain test rides the CurrentBehavior arm
 
         var earlierEpisode = CreateEpisodeItem(earlierId, seriesId, "S03E04");
         var nextEpisode = CreateEpisodeItem(nextId, seriesId, "S03E06");
