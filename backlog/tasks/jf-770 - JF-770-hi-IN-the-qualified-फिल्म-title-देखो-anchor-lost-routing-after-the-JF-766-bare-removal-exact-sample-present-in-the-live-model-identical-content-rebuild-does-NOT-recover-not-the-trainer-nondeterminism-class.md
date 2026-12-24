@@ -7,7 +7,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-10-05'
-updated_date: '2026-11-27 20:13'
+updated_date: '2026-12-24 18:03'
 labels:
   - interaction-model
   - nlu
@@ -299,6 +299,8 @@ ARTIFACTS: /tmp/jf770_armB_model.json (the variant, experimental only - the temp
 SIMULATE RUNG ATTEMPTED (2026-11-27 21:00-22:00): simulate-skill on the live skill 33dfacd5 returned 409 for hi-IN while the it-IT evergreen control recovered and answered normally on the same window (recovery watcher: it-IT green at attempt 1, hi-IN anchor AND control both 409) - the exact per-locale outage signature (the known recurring non-it/en simulate outage class, memory simulate_outage_per_locale). The full-pipeline rung for hi-IN is therefore UNAVAILABLE today; retry opportunistically when a future window opens (a natural opening check for any session touching hi-IN).
 
 ARC CLOSED with the disposition standing: deterministic, content-level loss of the film-initial video-watch shape (content-reproducible on two independent trainer instances; family densification provably ineffective); workaround video/movie (live+lab proven); the anchor pin stays red as the standing tracker; the only untried discriminators are a hi-IN-locale physical device (marketplace-constrained: the household Echos are it/en; an it-IT device speaking Hindi would make ASR the confound, defeating the test's purpose) and a future simulate-service window for hi-IN.
+
+2026-12-24 opportunistically probed the hi-IN simulate window per the arc's standing note: the acceptance no longer 409s (the simulation creates, status IN_PROGRESS), but the execution FAILED server-side with "An unexpected error occurred" on the first rung attempt (simulation cd885bf3-7b2b-45d5-ab69-b7147290ee7c, the film-initial anchor utterance). The outage signature has CHANGED SHAPE, not resolved: acceptance works, execution dies. The full-pipeline rung remains unavailable; the parked disposition stands unchanged (workaround video/movie live+lab proven; the anchor pin stays red as the tracker; the physical-device discriminator remains marketplace-constrained).
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

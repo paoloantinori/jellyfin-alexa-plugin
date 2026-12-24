@@ -3,9 +3,10 @@ id: JF-1009
 title: >-
   Convert the headed it-IT fixture row (chiedi a mia collezione di suonare
   musica dei pink floyd) to its bare tail per the tails-never-headed rule
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-07 22:17'
+updated_date: '2026-12-24 18:05'
 labels: []
 dependencies: []
 references:
@@ -37,3 +38,9 @@ THE FIX: convert the row to its bare tail ('suonare musica dei pink floyd' or 'd
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Dispatched 2026-12-24 to the tooling-trio worker (worktree, branch jf-tooling-trio, together with JF-978 and JF-1010): probe FIRST (a recorded lab run establishing what the bare tail routes today), then the fixture conversion with the run id documented in the row comment; STOP and report if the probe shows a different winner than the headed row's pinned intent.
+<!-- SECTION:NOTES:END -->

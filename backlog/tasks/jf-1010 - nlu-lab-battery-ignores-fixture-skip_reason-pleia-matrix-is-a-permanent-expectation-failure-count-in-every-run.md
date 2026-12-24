@@ -3,9 +3,10 @@ id: JF-1010
 title: >-
   nlu-lab battery ignores fixture skip_reason: 'pleia matrix' is a permanent
   expectation-failure count in every run
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08 08:23'
+updated_date: '2026-12-24 18:05'
 labels:
   - nlu-tooling
   - tech-debt
@@ -36,3 +37,9 @@ Fix shape: when loading fixture rows into the battery, treat a row carrying a no
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Dispatched 2026-12-24 to the tooling-trio worker (worktree, branch jf-tooling-trio, with JF-1009 and JF-978): battery.load_battery honors skip_reason mirroring the pytest path's semantics, with a unit test pinning that a skip_reason row is excluded from the expectation-failure count and reported as skipped.
+<!-- SECTION:NOTES:END -->

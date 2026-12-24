@@ -4,9 +4,10 @@ title: >-
   it-IT genre path unreachable by voice in NLU competition (SearchQuery genre vs
   free-text song): map real reach, then a carrier that wins, verified with
   profile-nlu before any device ask
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-01 20:29'
+updated_date: '2026-12-24 18:05'
 labels:
   - nlu
   - search
@@ -39,3 +40,9 @@ SCOPE: (1) map how PlayByGenre is reached TODAY on it-IT by real usage (the miss
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Dispatched 2026-12-24 (resume session) to an investigation worker (worktree, branch jf1000-genre-reach): Phase 1 the Gate-1 sample inventory + Gate-2 live state + the recorded reach battery with considered sets; Phase 2 the Gate-5 card BEFORE any lab arm, candidates on the LAB skill only (never the live skill), A/A per Gate 4, the winner landing as template+model+fixture+mirror changes in the branch with the twin discipline, STOP before any live deploy/rebuild (batched by the orchestrator). Slot-type swaps are out of scope (parked decision class); the goal is a carrier that wins SELECTION per the JF-642 lesson.
+<!-- SECTION:NOTES:END -->

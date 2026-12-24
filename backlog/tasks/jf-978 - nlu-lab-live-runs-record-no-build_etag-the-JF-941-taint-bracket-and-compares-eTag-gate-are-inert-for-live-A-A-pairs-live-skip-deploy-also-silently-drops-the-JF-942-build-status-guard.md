@@ -4,10 +4,10 @@ title: >-
   nlu-lab --live runs record no build_etag: the JF-941 taint bracket and
   compare's eTag gate are inert for live A/A pairs (--live --skip-deploy also
   silently drops the JF-942 build-status guard)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-28 15:10'
-updated_date: '2026-11-28 15:11'
+updated_date: '2026-12-24 18:05'
 labels:
   - nlu-tooling
   - bug
@@ -39,6 +39,14 @@ Suggested fix shape: the live branch captures the eTag with the same read-only g
 - [ ] #4 The --live --skip-deploy flag combination has defined semantics: either refused with a clear message or documented as to which identity/guard reads apply
 - [ ] #5 Offline tests (monkeypatched smapi_ops) pin all of the above; the existing live-path tests that assert "baseline" not in the call log are updated for the added read-only build-entry read
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Dispatched 2026-12-24 to the tooling-trio worker (worktree, branch jf-tooling-trio, with JF-1009 and JF-1010): the fix records the deployed model's etag on --live runs, makes compare's eTag gate functional for live pairs, and restores the JF-942 build-status guard semantics for the --skip-deploy arm; unit tests monkeypatched, no live calls.
+
+ORCHESTRATOR MERGE GATE (added 2026-12-24, after dispatching): the task's own NOTE THE TRADE stands unresolved and gates the MERGE, not the implementation: the worker lands the code in the worktree branch (nothing deploys), but the trade (one read-only get-skill-status call on every --live run, softening the JF-944 documented profile-nlu-only live shape, plus the updated live-path test expectations) needs the maintainer's sign-off before the branch merges to main. The acceptance criteria #1-5 in the description are the implementation bar; criterion #4 (--live --skip-deploy defined semantics: refused-with-message or documented) must be explicitly resolved in the branch, not left implicit.
+<!-- SECTION:NOTES:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
