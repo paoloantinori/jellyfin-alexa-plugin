@@ -7,7 +7,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-01 20:29'
-updated_date: '2026-12-24 18:05'
+updated_date: '2026-12-24 23:21'
 labels:
   - nlu
   - search
@@ -45,4 +45,6 @@ SCOPE: (1) map how PlayByGenre is reached TODAY on it-IT by real usage (the miss
 
 <!-- SECTION:NOTES:BEGIN -->
 Dispatched 2026-12-24 (resume session) to an investigation worker (worktree, branch jf1000-genre-reach): Phase 1 the Gate-1 sample inventory + Gate-2 live state + the recorded reach battery with considered sets; Phase 2 the Gate-5 card BEFORE any lab arm, candidates on the LAB skill only (never the live skill), A/A per Gate 4, the winner landing as template+model+fixture+mirror changes in the branch with the twin discipline, STOP before any live deploy/rebuild (batched by the orchestrator). Slot-type swaps are out of scope (parked decision class); the goal is a carrier that wins SELECTION per the JF-642 lesson.
+
+PHASE 2 COMPLETE (2026-12-24 night, the lab slot per the arbitration): the six-battery card ran clean end to end. VERDICT: H1 sample-gap survives on ALL THREE arms (each family flips exactly its own probes green, every routed sentinel identical, A/A noise floor zero, control-first/control-last agree; two transient-SMAPI-500 corpus rows disclosed as transport, not routing); H2 free-text dominance REFUTED (the anchored bare-infinitive rows beat the PlaySong free-text steal); H3 refuted. LANDED: family A only, the minimal-change completion of the existing anchored 'genere' family (5 template rows + the regenerated model + 5 bare-tail RED-UNTIL-DEPLOY fixture pins + the mirrors regenerated, commit c41bf52d on branch jf1000-genre-reach, worker gates green: build 0/0 and test 7051/7051 both TFMs, validators at baseline). ARMS B AND C NOT LANDED (both won cleanly but mint new carriers): the land-or-drop call is the maintainer's, filed as JF-1023 with the full evidence pointers (the committed card carries both arms' row lists and run ids). The SearchQuery slot-type escalation proved UNNECESSARY on this evidence (carriers win selection inside the parked decision). The merge-round review is running; then the batched deploy+rebuild carries the JF-1000 model WITH the JF-1020 fix (both red-until-deploy pin sets go green on the same rebuild), the nlu-verify live wrapper battery, and the maintainer's device ask is unblocked after it: the shape the landing repairs is the wrapper one-shot 'chiedi a mia collezione di mettere genere jazz' (verify with simulate-skill + a profile-nlu control per the locale-routing-probe discipline, then the device).
 <!-- SECTION:NOTES:END -->

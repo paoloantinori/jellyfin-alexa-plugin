@@ -406,6 +406,39 @@ explicit_intents:
       - Riproduci genere {genre}
       - Suona genere {genre}
       - Metti genere {genre}
+      # JF-1000: the bare-infinitive remainder twins of the anchored rows
+      # above plus the two missing "Di + infinitive" twins (anti-pattern
+      # #12). Live reach map (run 20261224-190741, 4/4 stable): the
+      # imperative 'Metti/Riproduci genere X' rows route to this intent,
+      # but the wrapper tails 'mettere genere jazz' and 'riprodurre
+      # genere jazz' were stolen by PlaySongIntent's
+      # '{bare_infinitive} {song}' free-text row (the JF-844 class: the
+      # trainer does not generalize imperative -> bare infinitive). The
+      # remaining three tails were probed on the lab control only
+      # (20261224-220216): 'suonare genere jazz' and 'di suonare genere
+      # jazz' read as the same PlaySong steal, 'di mettere genere jazz'
+      # as no_selection. Lab round (Gate 5 card in
+      # scripts/nlu-lab/jf1000-experiment-card.md, committed beside its
+      # workingsets): control A/A 20261224-222455 0/322 changed; arm A
+      # 20261224-224432 flipped exactly these five probes green with
+      # genre filled, every routed sentinel identical (one
+      # corpus-riding row, 'Riproduci il podcast serial', errored on a
+      # transient SMAPI 500, transport not routing); control-last
+      # 20261224-234459 agrees with control-first 20261224-220216 on
+      # every routed row (one unrelated transient-500 ERROR row). The B
+      # ('musica del genere', arm 20261224-230506, 7/7 flips) and C
+      # ('il genere', arm 20261224-232512, 6/6 flips) candidate
+      # families also won their own lab rows with zero interference and
+      # are NOT landed here (minimal-change discipline: this family
+      # completes rows the live model already routes 4/4, the others
+      # mint new carriers); their lab results are recorded in the
+      # committed experiment card, and the follow-up-or-drop call is
+      # the maintainer's.
+      - Riprodurre genere {genre}
+      - Suonare genere {genre}
+      - Mettere genere {genre}
+      - Di suonare genere {genre}
+      - Di mettere genere {genre}
     slots:
       - name: genre
         type: AMAZON.SearchQuery

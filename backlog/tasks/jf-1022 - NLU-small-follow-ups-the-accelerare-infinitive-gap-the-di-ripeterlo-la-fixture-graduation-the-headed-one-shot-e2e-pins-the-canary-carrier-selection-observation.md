@@ -7,6 +7,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-24 21:05'
+updated_date: '2026-12-24 23:21'
 labels:
   - nlu
   - tech-debt
@@ -33,3 +34,9 @@ Four small NLU guard gaps surfaced by the 2026-12-24 evening workers, recorded p
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Fifth item recorded 2026-12-24 (from the JF-1000 worker's live observations, not investigated, worth a look if radio misroutes ever surface): 'suona jazz' routes PlayRadioIntent with an EMPTY station slot 4/4 live, a surprising winner: the radio family has NO bare 'suona {station}' row, so this is trainer generalization claiming a genre-shaped bare ask. If it ever surfaces as a user-facing radio misroute, the same anchored-carrier discipline applies.
+<!-- SECTION:NOTES:END -->

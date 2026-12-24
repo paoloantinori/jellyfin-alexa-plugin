@@ -535,6 +535,45 @@ tests:
     expected_slots:
       genre: {}
 
+  # JF-1000: the wrapper-tail pins for the anchored genre family (bare
+  # tails per the tails-never-headed rule; the one-shot 'chiedi a mia
+  # collezione di mettere genere jazz' presents the bare tail to the
+  # model). RED UNTIL DEPLOY: these route PlayByGenreIntent only after
+  # the JF-1000 template rows land via the batched deploy+rebuild. The
+  # pre-deploy failure modes, by source: 'mettere/riprodurre genere
+  # jazz' read as the PlaySongIntent steal live (run 20261224-190741,
+  # 4/4); 'suonare/di suonare genere jazz' read as the same steal and
+  # 'di mettere genere jazz' as no_selection on the lab control
+  # (20261224-220216). Lab-proven green on arm A of the JF-1000 card
+  # (run 20261224-224432, control A/A 20261224-222455 0/322). If a
+  # post-deploy reading still steals, that is the catalog-state
+  # arbitration to check FIRST (the lab skill has no catalog wiring),
+  # not a trainer flip.
+  - utterance: "mettere genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "riprodurre genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "suonare genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "di suonare genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "di mettere genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
   # -------------------------------------------------------------------------
   # 6b. PlayByDecadeIntent (decade)
   # -------------------------------------------------------------------------
