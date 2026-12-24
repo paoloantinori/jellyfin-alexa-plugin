@@ -541,8 +541,9 @@ def test_run_threads_pre_deploy_baseline_into_wait(tmp_path, monkeypatch):
 
 def test_run_skip_deploy_never_deploys_nor_waits(tmp_path, monkeypatch, capsys):
     """--skip-deploy is the A/A instrument: probe the already-deployed model;
-    deploy and build-wait must be skipped (the one build-entry read at start
-    is the identity capture, not a baseline witness)."""
+    deploy and build-wait must be skipped (the build-entry reads are the
+    start identity capture plus the post-battery bracket: two read-only
+    calls per run, the JF-978 trade's real number)."""
     monkeypatch.setenv("SMAPI_DELAY", "0")
     lab = _lab_dir(tmp_path)
     fx = _fixtures(tmp_path, [FX_ROW_A, FX_ROW_B])

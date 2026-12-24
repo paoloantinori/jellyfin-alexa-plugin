@@ -113,9 +113,14 @@ def _capture_deployed_build(run: RunRecord, locale: str) -> None:
     eTag rides run.build_etag so the JF-941 post-battery taint bracket and
     compare's different-builds refusal work on both arms that probe a
     pre-deployed model (--live and --skip-deploy), and the JF-942 build-status
-    guard warns before probing a non-SUCCEEDED build. One read-only
-    get_build_entry call; a SmapiError degrades to build_etag=None (the sha
-    guard still applies), matching the skip-deploy arm's original shape."""
+    guard warns before probing a non-SUCCEEDED build. This helper makes ONE
+    read-only get_build_entry call at run start; a run that probes a
+    pre-deployed model makes TWO in total, this one plus the JF-941
+    post-battery bracket's second read (the approved JF-978 trade states the
+    real number: two read-only get-skill-status reads per --live run,
+    softening JF-944's documented profile-nlu-only live shape). A SmapiError
+    degrades to build_etag=None (the sha guard still applies), matching the
+    skip-deploy arm's original shape."""
     try:
         live = smapi_ops.get_build_entry(run.skill_id, locale)
         if live is not None:
@@ -314,12 +319,14 @@ def cmd_run(args, *, lab_dir: Path | None = None,
         if getattr(args, "live", False):
             print(f"live: profiling the REAL skill {run.skill_id} (read-only, catalog wiring active)")
             # JF-978: the live arm captures the deployed build's identity
-            # (one read-only get_build_entry read, the same call the
-            # --skip-deploy arm makes) so the JF-941 post-battery taint
-            # bracket and compare's eTag gate apply to live A/A pairs. The
-            # trade JF-944's "profile-nlu only" live shape accepts one extra
-            # read-only status call per --live run; a read failure degrades
-            # to build_etag=None and the sha guard still applies.
+            # (the same read-only get_build_entry call the --skip-deploy arm
+            # makes) so the JF-941 post-battery taint bracket and compare's
+            # eTag gate apply to live A/A pairs. The approved trade, with the
+            # real number: TWO read-only get-skill-status reads per --live
+            # run (this start capture plus the JF-941 post-battery bracket's
+            # second read), softening JF-944's "profile-nlu only" live shape;
+            # a read failure degrades to build_etag=None and the sha guard
+            # still applies.
             _capture_deployed_build(run, args.locale)
             # JF-971: the ER canary brackets the battery, start and end, so
             # the run file records the catalog state the rows ran under
@@ -659,6 +666,18 @@ def cmd_compare(args, *, lab_dir: Path | None = None) -> int:
             print(f"refusing to compare: {msg_etag} (an A/A gate requires the same build)", file=sys.stderr)
             return 1
         print(f"*** WARNING *** {msg_etag}", file=sys.stderr)
+    elif (run_old.build_etag is None) != (run_new.build_etag is None):
+        # JF-978 (Fable consult condition b): a null-vs-valued eTag pair is
+        # UNKNOWN build identity, never same-build: the run without the
+        # capture predates the JF-978 identity capture (or its read failed),
+        # so this comparison cannot certify that both sides probed the same
+        # build. Reported loudly in BOTH compare modes; only the confirmed
+        # different-builds shape above refuses the A/A gate, and a both-null
+        # pair (two legacy run files) stays silent because there is nothing
+        # to name and the sha gate still applies.
+        missing = run_old.id if run_old.build_etag is None else run_new.id
+        print(f"*** WARNING *** build identity unknown: run {missing} has no captured "
+              "eTag; this comparison cannot certify same-build", file=sys.stderr)
     if run_old.model_sha256 != run_new.model_sha256:
         msg = (f"model sha mismatch: {args.run_a} probed {run_old.model_sha256[:12]}, "
                f"{args.run_b} probed {run_new.model_sha256[:12]}")

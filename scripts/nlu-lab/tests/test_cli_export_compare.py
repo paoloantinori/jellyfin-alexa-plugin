@@ -284,3 +284,49 @@ def test_compare_etag_gate_fires_for_live_aa_pair(tmp_path, capsys):
     args = cli.build_parser().parse_args(["compare", "live1", "live2", "--expect-zero-changes"])
     assert cli.cmd_compare(args, lab_dir=tmp_path) == 1
     assert "different builds" in capsys.readouterr().err
+
+
+def test_compare_unknown_build_identity_warns_when_one_side_lacks_etag(tmp_path, capsys):
+    """JF-978 (Fable consult condition b): a null-vs-valued eTag pair is
+    UNKNOWN build identity, never same-build: the comparison reports loudly
+    WHICH run lacks the capture instead of passing silently (the no-capture
+    side is typically a pre-JF-978 run file)."""
+    row = RowResult(utterance="u", source="fixture", status=RowStatus.OK,
+                    expected_intent="X", selected_intent="X", slots={},
+                    considered_intents=["X"], raw={})
+    (tmp_path / "runs").mkdir()
+    for rid, etag in (("captured", "E-1"), ("legacy", None)):
+        rec = RunRecord(id=rid, timestamp="t", locale="de-DE", label=rid,
+                        model_source="m", model_sha256="a" * 64, skill_id="s",
+                        status="ok", intent_roster=[], results=[row], build_etag=etag)
+        save_run(tmp_path / "runs", rec)
+    args = cli.build_parser().parse_args(["compare", "captured", "legacy"])
+    assert cli.cmd_compare(args, lab_dir=tmp_path) == 0
+    err = capsys.readouterr().err
+    assert "build identity unknown" in err and "run legacy" in err
+    assert "cannot certify same-build" in err
+    # the same shape under the A/A gate: reported, not refused (only the
+    # CONFIRMED different-builds shape refuses; identical rows still pass)
+    args_aa = cli.build_parser().parse_args(["compare", "captured", "legacy",
+                                             "--expect-zero-changes"])
+    assert cli.cmd_compare(args_aa, lab_dir=tmp_path) == 0
+    assert "build identity unknown" in capsys.readouterr().err
+
+
+def test_compare_both_null_etags_stay_silent(tmp_path, capsys):
+    """JF-978 (Fable consult condition b): a both-null eTag pair (two legacy
+    run files) stays silent on build identity - there is nothing to name,
+    and the sha gate still applies; the unknown-identity warning fires only
+    when exactly one side lacks the capture."""
+    row = RowResult(utterance="u", source="fixture", status=RowStatus.OK,
+                    expected_intent="X", selected_intent="X", slots={},
+                    considered_intents=["X"], raw={})
+    (tmp_path / "runs").mkdir()
+    for rid in ("old1", "old2"):
+        rec = RunRecord(id=rid, timestamp="t", locale="de-DE", label=rid,
+                        model_source="m", model_sha256="a" * 64, skill_id="s",
+                        status="ok", intent_roster=[], results=[row], build_etag=None)
+        save_run(tmp_path / "runs", rec)
+    args = cli.build_parser().parse_args(["compare", "old1", "old2"])
+    assert cli.cmd_compare(args, lab_dir=tmp_path) == 0
+    assert "build identity unknown" not in capsys.readouterr().err
