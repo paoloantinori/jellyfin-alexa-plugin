@@ -124,7 +124,7 @@ This pattern is used in 10+ handlers. Do not invent new artist query approaches.
 ## Gotchas
 
 - **Stop vs Pause**: `AMAZON.StopIntent` returns `ResponseBuilder.Empty()`. `AMAZON.PauseIntent` returns `AudioPlayerStop()`. Wrong response type = device ignores request.
-- **Stream URLs**: Audio uses `/Audio/{id}/stream?static=true`, video uses `/Videos/{id}/stream?static=true`. Never use `/Download`.
+- **Stream URLs**: Audio plays use the signed-token proxy `/alexaskill/api/stream/audio/{id}?token=<hmac>&u=<userId>` (the JF-950 default; mint it via the PlaybackLaunchBuilder helpers, never hand-build). Video uses `/Videos/{id}/stream?static=true`. Never use `/Download`.
 - **Session attributes**: Use proper DTOs (e.g., `DisambiguationHelper.MatchInfo`), never raw `ValueTuple` — Newtonsoft.Json serializes them as `Item1`/`Item2`.
 
 ## Testing
