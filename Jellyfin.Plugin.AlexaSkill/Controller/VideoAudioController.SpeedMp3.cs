@@ -168,16 +168,29 @@ public partial class VideoAudioController
         string partPath = Path.Combine(hlsDir, SpeedMp3PartialFileName);
         string completedPath = Path.Combine(hlsDir, SpeedMp3FileName);
 
+        // Fast path FIRST (the merge-round N2 hoist, the GET-side twin of the
+        // F3 HEAD finding): a completed encode is the proven static shape and
+        // needs neither the ffprobe duration sizing nor the lock, so a replay
+        // of a runtime-less item must not spawn ffprobe for a number only the
+        // fresh-encode branch consumes. Both arms answer it identically (the
+        // HEAD helper's own completed probe is the belt for a completion
+        // landing between here and its call).
+        FileInfo? completedFast = _cache.GetCompletedProgressiveMp3(cacheKey, 0);
+        if (completedFast != null)
+        {
+            _logger.LogDebug("VideoAudio audio-speed MP3: serving completed encode for item {ItemId} (rate={RatePerMille}/1000, start={StartTicks})", itemId, ratePerMille, startTicks);
+            return PhysicalFile(completedFast.FullName, "audio/mpeg", enableRangeProcessing: true);
+        }
+
         // HEAD (the Echo's stream-URL probe): answer from the cache alone. A
-        // completed encode gets the static headers (a real length arrives
-        // here); a live or absent encode gets the radio-style headers with no
-        // length. NEVER launch an encode for a probe (the lint lesson,
-        // inverted): a HEAD twin that runs the full action would make every
-        // probe a launch, and probes are cheap and frequent. The branch sits
-        // ABOVE the ffprobe duration fallback deliberately (the code-review F3
-        // finding): the probe's answer feeds only the GET arm's sizing, so a
-        // HEAD on a runtime-less item must not spawn ffprobe for a number the
-        // headers-only answer never reads.
+        // completed encode already returned above; a live or absent encode
+        // gets the radio-style headers with no length. NEVER launch an encode
+        // for a probe (the lint lesson, inverted): a HEAD twin that runs the
+        // full action would make every probe a launch, and probes are cheap
+        // and frequent. The branch sits ABOVE the ffprobe duration fallback
+        // deliberately (the code-review F3 finding): the probe's answer feeds
+        // only the GET arm's sizing, so a HEAD on a runtime-less item must
+        // not spawn ffprobe for a number the headers-only answer never reads.
         if (isHead)
         {
             return AnswerSpeedMp3Head(cacheKey, partPath);
@@ -221,14 +234,6 @@ public partial class VideoAudioController
         catch (FormatException)
         {
             // Malformed Range header: serve the full stream.
-        }
-
-        // Fast path: a completed encode is the proven static shape.
-        FileInfo? completedFast = _cache.GetCompletedProgressiveMp3(cacheKey, 0);
-        if (completedFast != null)
-        {
-            _logger.LogDebug("VideoAudio audio-speed MP3: serving completed encode for item {ItemId} (rate={RatePerMille}/1000, start={StartTicks})", itemId, ratePerMille, startTicks);
-            return PhysicalFile(completedFast.FullName, "audio/mpeg", enableRangeProcessing: true);
         }
 
         using (await LockHlsItemAsync(cacheKey, 0).ConfigureAwait(false))
@@ -352,21 +357,40 @@ public partial class VideoAudioController
                 throw;
             }
 
-            ActionResult? firstFramesFailure = await WaitForFirstSpeedMp3FramesAsync(
-                ffmpegProcess,
-                partPath,
-                activeEncode,
-                itemId,
-                ratePerMille).ConfigureAwait(false);
-            if (firstFramesFailure != null)
+            // The pre-handoff failure guard, the same shape as the legacy
+            // variant core (the "Pre-handoff failure: this scope still owns
+            // the process" guard): from the mark to the live registration, an
+            // exception escaping the wait or the registration would leave the
+            // generation mark set forever with no owner (every later same-key
+            // request takes the breach-shaped refusal arm and 503s until
+            // restart) while the process runs unowned, undisposed, holding an
+            // encode-gate slot and its JF-428 pin. Kill-and-clear owns the
+            // mark here; the wait's own failure arm did its clear inside.
+            try
             {
-                return firstFramesFailure;
-            }
+                ActionResult? firstFramesFailure = await WaitForFirstSpeedMp3FramesAsync(
+                    ffmpegProcess,
+                    partPath,
+                    activeEncode,
+                    itemId,
+                    ratePerMille).ConfigureAwait(false);
+                if (firstFramesFailure != null)
+                {
+                    return firstFramesFailure;
+                }
 
-            // Registered only once the encode is provably live (same as the
-            // legacy variant): the failure paths never enter the registry, so
-            // a registry entry always names a running encode to supersede.
-            RegisterLiveSpeedEncode(ffmpegProcess, cacheKey, deviceIdHint);
+                // Registered only once the encode is provably live (same as
+                // the legacy variant): the failure paths never enter the
+                // registry, so a registry entry always names a running encode
+                // to supersede.
+                RegisterLiveSpeedEncode(ffmpegProcess, cacheKey, deviceIdHint);
+            }
+            catch
+            {
+                // Pre-handoff failure: this scope still owns the process.
+                activeEncode.KillAndClear(ffmpegProcess);
+                throw;
+            }
 
             // The monitor owns the process from here (disposal, stall kill,
             // completion rename); the paced result reads liveness through a
@@ -556,14 +580,17 @@ public partial class VideoAudioController
     }
 
     /// <summary>
-    /// Wait for ffmpeg's first MP3 output bytes before answering: at the
-    /// Phase-0 measured throughput the whole 45s burst lands in well under a
-    /// second, so this wait normally resolves on the first or second poll;
-    /// the ceiling guards pathological cases. Failure (process dead with no
-    /// bytes, or the ceiling met with no bytes) kills the encode and answers
-    /// the family's 500. This is the WaitForFirstSegmentOrKillAsync shape
-    /// adapted to a single growing file (the first segment is the burst of
-    /// frames; the completion predicate is the byte count).
+    /// Wait for ffmpeg's first MP3 output bytes before answering. The FAST
+    /// exit is the full 45s burst (at the Phase-0 measured throughput it lands
+    /// in well under a second); the CEILING decision keeps the family's bar,
+    /// NOT the burst bar (the merge-round B3 finding: the legacy first-segment
+    /// wait accepted ONE segment (~0.5x output realtime) in ~20s, while
+    /// demanding the whole burst in 10s was a 4.5x floor that killed a healthy
+    /// encode under a transient source stall). At the ceiling: a LIVE process
+    /// with ANY output bytes serves anyway (the paced serve block-waits at the
+    /// write head by design, and the monitor's stall budget owns genuine
+    /// slowness); only a live process with ZERO bytes, or a dead process with
+    /// no output, kills the encode and answers the family's 500.
     /// </summary>
     /// <param name="ffmpegProcess">The started ffmpeg process (caller-owned until this returns).</param>
     /// <param name="partPath">The growing output file.</param>
@@ -579,8 +606,9 @@ public partial class VideoAudioController
         int ratePerMille)
     {
         long burstBytes = (long)(PacedProgressiveMp3Result.DefaultBurstSeconds * PacedProgressiveMp3Result.DefaultBytesPerSecond);
+        TimeSpan ceiling = SpeedMp3FirstFramesCeilingForTest ?? SpeedMp3FirstFramesCeiling;
         var deadline = Stopwatch.StartNew();
-        while (deadline.Elapsed < SpeedMp3FirstFramesCeiling)
+        while (deadline.Elapsed < ceiling)
         {
 #pragma warning disable CA3003 // partPath derived from GUID-validated itemId upstream
             var info = new FileInfo(partPath);
@@ -607,12 +635,36 @@ public partial class VideoAudioController
             await Task.Delay(100).ConfigureAwait(false);
         }
 
+        // The ceiling (or a dead process with no output) is the decision
+        // point. A live process that produced ANY bytes is a slow writer, not
+        // a failed one: serve paced and let the monitor's stall budget own
+        // the slowness (killing here would fail a launch the architecture
+        // exists to make resilient).
+#pragma warning disable CA3003 // partPath derived from GUID-validated itemId upstream
+        var deadlineInfo = new FileInfo(partPath);
+#pragma warning restore CA3003
+        if (!ffmpegProcess.HasExited && deadlineInfo.Exists && deadlineInfo.Length > 0)
+        {
+            _logger.LogDebug(
+                "VideoAudio audio-speed MP3: first frames for item {ItemId} (rate={RatePerMille}/1000) still below the burst bar at the {Ceiling}s ceiling with the encode running ({Bytes} bytes); serving paced, the monitor's stall budget owns slow sources",
+                itemId, ratePerMille, ceiling.TotalSeconds, deadlineInfo.Length);
+            return null;
+        }
+
         _logger.LogWarning(
             "VideoAudio audio-speed MP3: ffmpeg failed to produce first frames for item {ItemId} (rate={RatePerMille}/1000, exit code {ExitCode})",
             itemId, ratePerMille, SafeExitCode(ffmpegProcess));
         activeEncode.KillAndClear(ffmpegProcess);
         return StatusCode(500, new { error = "Audio speed MP3 generation failed" });
     }
+
+    /// <summary>
+    /// JF-1018 merge-round B3 test seam (the HlsMonitorStallBudgetOverride
+    /// convention): when non-null, replaces the first-frames wait's ceiling so
+    /// the deadline decision (serve-anyway on partial bytes with a live
+    /// writer; kill on zero bytes) is pinnable without a 10s wall-clock test.
+    /// </summary>
+    internal TimeSpan? SpeedMp3FirstFramesCeilingForTest { get; set; }
 
     /// <summary>
     /// Build the atempo to libmp3lame 192k stereo progressive MP3 arguments

@@ -723,17 +723,27 @@ public class VideoAudioCache
                     continue;
                 }
 
-                // Only count directories that contain an HLS playlist or a
-                // completed progressive speed-MP3 encode (JF-1018: the
-                // completed file is a full cache citizen whose bytes must
-                // count toward the cap; the in-flight partial deliberately
-                // does not, mirroring the transient-root philosophy, and the
-                // JF-428 pin plus this check's completion gate keep a
-                // mid-write directory from being both swept and invisible
-                // at completion).
+                // Only count directories that contain an HLS playlist or ANY
+                // progressive speed-MP3 artifact (JF-1018, merge-round B2):
+                // completed encodes AND in-flight/dead partials both live
+                // INSIDE the capped root, so their bytes must count toward
+                // the cap. (The pre-merge invisibility of .part dirs was the
+                // inverted analogy: transient bytes sit OUTSIDE this root;
+                // .part bytes sit inside it.) A LIVE encode's directory is
+                // never deleted by counting it, because the writer holds the
+                // JF-428 pin from before the process start and the sweep
+                // never deletes a pinned entry; a DEAD partial (the
+                // superseded-kill, failed-exit, and stall-kill debris the
+                // three kill paths leave behind) then evicts naturally
+                // under the LRU cap instead of accumulating silently
+                // (~86MB per content hour at 192k stereo) the way
+                // invisible bytes would.
                 string playlistPath = Path.Combine(dir.FullName, "stream.m3u8");
                 string progressivePath = Path.Combine(dir.FullName, SpeedMp3FileName);
-                if (!File.Exists(playlistPath) && !File.Exists(progressivePath))
+                string progressivePartialPath = Path.Combine(dir.FullName, SpeedMp3PartialFileName);
+                if (!File.Exists(playlistPath)
+                    && !File.Exists(progressivePath)
+                    && !File.Exists(progressivePartialPath))
                 {
                     continue;
                 }

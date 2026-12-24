@@ -1368,12 +1368,10 @@ public class VideoAudioCacheTests : PluginTestBase, IDisposable
     }
 
     /// <summary>
-    /// The mid-encode progressive generation (a directory holding only the
-    /// growing .part) deliberately stays INVISIBLE to the sweep (JF-1018,
-    /// mirroring the transient-root philosophy: in-flight bytes never evict
-    /// cold entries), and the stub cleanup NEVER deletes it (the coexistence
-    /// guard: the legacy HLS route's no-playlist stub rule must not kill a
-    /// live progressive writer of the same key).
+    /// The coexistence guard (JF-1018): the legacy HLS route's no-playlist
+    /// stub rule NEVER deletes a progressive generation of the same key, live
+    /// or completed (the .part and the renamed file are both real cache
+    /// artifacts, not stub debris).
     /// </summary>
     [Fact]
     public async Task CleanupHlsStub_SparesProgressiveSpeedMp3Generations()
@@ -1396,13 +1394,62 @@ public class VideoAudioCacheTests : PluginTestBase, IDisposable
 
         Assert.True(Directory.Exists(liveDir), "the stub cleanup must spare a live progressive generation (its .part is not debris)");
         Assert.True(Directory.Exists(completedDir), "the stub cleanup must spare a completed progressive generation");
+    }
 
-        // And the sweep does not count the mid-encode generation: a
-        // 1.5MB .part under a 1MB cap evicts nothing (the in-flight bytes are
-        // pinned by the encode's pin protocol, not by sweep visibility).
+    /// <summary>
+    /// JF-1018 merge-round B2: a directory holding only a DEAD .part (the
+    /// debris the supersede kill, the failed-exit, and the stall-kill paths
+    /// leave behind) COUNTS toward the cap and evicts under it, so abandoned
+    /// partials cannot accumulate silently inside the capped root.
+    /// </summary>
+    [Fact]
+    public async Task EvictIfNeeded_DeadPartDebris_CountsAndEvicts()
+    {
         Plugin.Instance!.Configuration.VideoAudioCacheSizeMB = 1;
+
+        string deadPartDir = _cache.GetHlsDirectoryPath("speed-debris-item", 0);
+        Directory.CreateDirectory(deadPartDir);
+        // 1.5MB dead partial: over the 1MB cap alone, so its eviction is the
+        // sweep's only way under the limit.
+        await File.WriteAllTextAsync(Path.Combine(deadPartDir, VideoAudioCache.SpeedMp3PartialFileName), new string('x', 1536 * 1024));
+        File.SetLastAccessTimeUtc(deadPartDir, DateTime.UtcNow.AddHours(-2));
+
         await _cache.EvictIfNeeded();
-        Assert.True(Directory.Exists(liveDir), "the sweep must not count (or delete) a mid-encode progressive generation");
+
+        Assert.False(Directory.Exists(deadPartDir), "a dead speed.mp3.part directory must count toward the cap and evict (B2: abandoned partials are not invisible debris)");
+    }
+
+    /// <summary>
+    /// JF-1018 merge-round B2: counting .part directories must NOT evict a
+    /// LIVE encode's directory. The writer holds the JF-428 pin from before
+    /// the process start and the sweep never deletes a pinned entry; the
+    /// pinned entry's size still counts toward the total (the documented
+    /// JF-428 tolerance of an exempt entry alone exceeding the cap).
+    /// </summary>
+    [Fact]
+    public async Task EvictIfNeeded_PinnedLivePartDir_NeverEvictsDespiteOverCap()
+    {
+        Plugin.Instance!.Configuration.VideoAudioCacheSizeMB = 1;
+
+        string liveDir = _cache.GetHlsDirectoryPath("speed-live-item", 0);
+        Directory.CreateDirectory(liveDir);
+        await File.WriteAllTextAsync(Path.Combine(liveDir, VideoAudioCache.SpeedMp3PartialFileName), new string('x', 1536 * 1024));
+        File.SetLastAccessTimeUtc(liveDir, DateTime.UtcNow.AddHours(-2));
+
+        try
+        {
+            // The live encode's pin: held from before the process start
+            // (StartFfmpegProcessGatedAsync's pin-before-sweep ordering).
+            _cache.Pin(liveDir);
+
+            await _cache.EvictIfNeeded();
+
+            Assert.True(Directory.Exists(liveDir), "the sweep must never delete a pinned live encode's directory, however far over cap it sits");
+        }
+        finally
+        {
+            _cache.Unpin(liveDir);
+        }
     }
 
     /// <summary>
