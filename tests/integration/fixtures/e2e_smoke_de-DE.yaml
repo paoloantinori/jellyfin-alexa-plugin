@@ -29,7 +29,7 @@ tests:
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
     expected_end_session: true
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
 
   # (a) random play: the media pin is impossible in de-DE (media_type
   # arrives EMPTY in-session, see header), so assert the disjunction the
@@ -56,7 +56,7 @@ tests:
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
     expected_end_session: true
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
     skip_reason: >
       de-DE simulate no-fill: musician resolves empty in-session (routes
       correctly, profile-nlu fills; JF-511 2026-09-07); handler answers

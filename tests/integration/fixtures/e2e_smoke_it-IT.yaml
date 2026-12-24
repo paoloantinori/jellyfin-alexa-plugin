@@ -18,4 +18,4 @@ tests:
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
     expected_end_session: true
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
