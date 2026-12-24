@@ -4,17 +4,20 @@ title: >-
   Architecture B: replace the audio-speed HLS pipeline with a paced progressive
   MP3 serve (the AudioPlayer TS stack breaks at 4-5 segments; the consult
   endorsed the direction with six mandatory changes)
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-23 21:30'
+updated_date: '2026-12-24 14:48'
 labels:
   - podcast
   - architecture
+dependencies: []
 references:
   - 'https://github.com/paoloantinori/jellyfin-alexa-plugin/issues/52'
   - claudedocs/research_alexa-audioplayer-hls-stalls_2026-12-23.md
-  - backlog/tasks/jf-1016 - AudioPlayer-variant-HLS-paths-audio-speed-episode-audio-serve-a-growing-no-ENDLIST-playlist-Echo-Show-terminates-the-stream-~50s-in-live-incident-2026-12-22.md
-dependencies: []
+  - >-
+    backlog/tasks/jf-1016 -
+    AudioPlayer-variant-HLS-paths-audio-speed-episode-audio-serve-a-growing-no-ENDLIST-playlist-Echo-Show-terminates-the-stream-~50s-in-live-incident-2026-12-22.md
 priority: high
 ---
 
@@ -50,3 +53,9 @@ DoD note: items 6/7/8 of the standard checklist are N/A when no interaction mode
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Orchestrator dispatch started 2026-12-24 (resume session after clear). Execution order per the maintainer: point 6 (libmp3lame ~192k stereo measurement on minix, well above 1.2x realtime) runs BEFORE any code; the worker stops and reports if it does not hold. Implementation per the consult's six mandatory changes. Parallel workstream: the three JF-1017 battery tails. Side finding this session: CI on main is red since 2026-12-23 (validate-backlog orphan on jf-1017 + validate-models elicit checker); being fixed inline before any push.
+<!-- SECTION:NOTES:END -->

@@ -1,0 +1,19 @@
+# Premortem record: JF-1018 resume dispatch (2026-12-24)
+
+Depth: QUICK, single-context (independence not achieved). The architecture's adversarial round already ran as the independent consult (ENDORSE-WITH-CHANGES; its six mandatory changes are baked verbatim into the implementation worker's spec), so the challenger budget went to the consult rather than a re-run; the execution plan (dispatch structure, measurement gate, parallel battery workstream, bookkeeping commit) was attacked by the author only. No one-way door in this turn's plan: the deploy and the live device round arrive later and take a fresh premortem at that milestone (skill step 9).
+
+Goal: execute the maintainer's resume directive: JF-1018 implementation dispatched measurement-first, the three JF-1017 battery tails closed with recorded evidence, the five Chromecast task files committed. Success criterion: worker reports with raw measurement data gated per point 6, a triage table with run ids per battery tail, the bookkeeping on main with CI green.
+
+Confidence: 80 before the structural pass, 88 after the dispositions below (the measurement premise is now procedure-pinned and stop-gated; the battery workstream runs under the nlu-debug-protocol gates; the commit is census-checked).
+
+| # | Failure (step, mechanism) | Verdict | Evidence | Disposition |
+|---|---------------------------|---------|----------|-------------|
+| 1 | Measurement run on the host ffmpeg instead of the jellyfin container binary (wrong artifact) | TIGER (cheap to get wrong silently) | delegating session verified nothing; the container binary is the one the plugin resolves | Worker spec pins podman exec + container ffmpeg + a real episode source; acceptance requires the raw command lines quoted |
+| 2 | Worker fabricates or short-circuits the measurement (subagent fabrication class) | TIGER | delegation skill hard rule (subagents fabricate results) | Report must quote raw wall times; orchestrator re-derives x-realtime at review; the stop condition is absolute in the prompt |
+| 3 | Worker burns the implementation on a failed premise before reporting | TIGER | the maintainer's explicit order (point 6 before code) | Hard phase gate in the dispatch: no code unless the worst of 3+ runs clears 1.2x comfortably; marginal numbers stop the run |
+| 4 | Battery worker diagnoses a red row from a single probe (phantom regression or missed steal) | TIGER | recurring incident class in this repo (trainer nondeterminism, JF-877/JF-965) | nlu-debug-protocol Gates 1-5 baked into the prompt; findings must cite run ids and label observed vs inferred; no fixes without the orchestrator |
+| 5 | Bookkeeping commit breaks validate-backlog (orphan census) | CONFIRMED during the pass | local census run: jf-1017 carried 8 raw orphan lines; CI red on both validate-backlog and the tests/scripts orphan guard since 2026-12-23 09:39 | Fixed inline before the commit: raw tails folded into the MCP-managed NOTES region (content preserved verbatim, verified), census PASS 1023 files, harness 591 passed locally with CI env |
+| 6 | Thin measurement margin (e.g. 1.4x) pinned into an aggressive launch budget | TIGER | cold-encode jitter unmeasured by a single run | Spec requires 3+ runs, budget sized from the worst run, plus the ffprobe-runtime fallback for the fresh-episode shape |
+| 7 | The two workers collide on shared resources | PAPER TIGER | worker A uses minix SSH + podman (measurement), worker B uses SMAPI + local files; no shared writes | None needed; noted in both prompts |
+
+Tripwires carried into execution: the push over the current red CI is the fix itself (first gate block expected; the retry passes by the gate's own design with the justification stated in the reply); a fired tripwire at the deploy milestone (config wipe, active-DLL displacement) re-runs this premortem on the deploy steps.
