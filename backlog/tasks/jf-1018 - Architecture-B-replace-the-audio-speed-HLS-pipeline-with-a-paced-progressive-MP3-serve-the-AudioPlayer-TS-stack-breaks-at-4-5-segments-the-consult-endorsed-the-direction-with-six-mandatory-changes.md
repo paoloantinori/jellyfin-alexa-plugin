@@ -7,7 +7,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-23 21:30'
-updated_date: '2026-12-24 14:48'
+updated_date: '2026-12-24 15:05'
 labels:
   - podcast
   - architecture
@@ -58,4 +58,6 @@ DoD note: items 6/7/8 of the standard checklist are N/A when no interaction mode
 
 <!-- SECTION:NOTES:BEGIN -->
 Orchestrator dispatch started 2026-12-24 (resume session after clear). Execution order per the maintainer: point 6 (libmp3lame ~192k stereo measurement on minix, well above 1.2x realtime) runs BEFORE any code; the worker stops and reports if it does not hold. Implementation per the consult's six mandatory changes. Parallel workstream: the three JF-1017 battery tails. Side finding this session: CI on main is red since 2026-12-23 (validate-backlog orphan on jf-1017 + validate-models elicit checker); being fixed inline before any push.
+
+CI red resolved (2026-12-24): the bookkeeping+fix push 6d3465c9 went green (run 51610004518, success), ending the 7-run red streak on main that had been failing on the JF-1017 raw-tail orphan in both validate-backlog and the tests/scripts orphan guard; the five Chromecast arc task files (jf-1011..1015) are committed in the same push. Main is unblocked for this task's merge round.
 <!-- SECTION:NOTES:END -->

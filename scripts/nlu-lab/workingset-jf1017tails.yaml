@@ -1,0 +1,38 @@
+# JF-1017 post-deploy tails (2026-12-24): the recorded probe battery for the
+# three battery tails. Each run is filtered with -k so only its rows probe:
+#   -k rallenta     -> the di rallentare wrapper-tail loss (tail a) + the
+#                      headed form and the di {advance} generalization probe
+#   -k avanzamento  -> the PodcastAdvance controls + the same generalization
+#                      probe (the H1 discriminator: does the new di {advance}
+#                      carrier absorb the rallentare infinitive?)
+#   -k pulp         -> the metti pulp fiction loss (tail b) + the JF-436
+#                      siblings suona/pleia pulp fiction
+#   -k pink         -> the bare metti {musician} carrier with a catalog-real
+#                      value (the value-vs-carrier discriminator for tail b)
+# The lab harness judges intent only; slots are recorded verbatim for reading.
+locale: it-IT
+tests:
+  # --- tail (a): the wrapper-tail loss ---
+  - utterance: "di rallentare"
+    expected_intent: SetPlaybackSpeedIntent
+  - utterance: "chiedi a mia collezione di rallentare"
+    # HEADED form: outside profile-nlu's instrument domain (the Gate 3 rule);
+    # observation only, a headed Fallback is not evidence of a model gap.
+  - utterance: "di rallentare l'avanzamento automatico dei podcast"
+    # H1 discriminator: does the new PodcastAdvance "di {advance}" carrier
+    # generalize over the rallentare infinitive? Observation only.
+  - utterance: "di attivare l'avanzamento automatico dei podcast"
+    expected_intent: PodcastAdvanceIntent
+  - utterance: "di disattivare l'avanzamento dei podcast"
+    expected_intent: PodcastAdvanceIntent
+  # --- tail (b): the bare movie-name ask loss ---
+  - utterance: "metti pulp fiction"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "suona pulp fiction"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "pleia pulp fiction"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "metti pink floyd"
+    # bare "metti {musician}" with a catalog-real value: is the loss
+    # value-specific (the catalog gate on a non-catalog value) or
+    # carrier-wide? Observation only.
