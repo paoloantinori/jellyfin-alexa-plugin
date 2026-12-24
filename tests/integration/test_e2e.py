@@ -451,7 +451,14 @@ def test_e2e_full_chain(dry_run, skill_id, smapi_delay, e2e_fixture, e2e_smapi_c
     result = SmapiClient.parse_nlu_result(response)
     resolved_intent = result["intent"]
 
-    assert resolved_intent == expected_intent, (
+    # 'A|B' alternation (the nlu_wrapper_battery.py convention, mirrored from
+    # test_nlu.py): every listed name is a CORRECT delivery for the phrase,
+    # e.g. the song-title carrier rows legitimately arrive as the free-text
+    # intent or as its catalog twin (both names are served by the same
+    # handler since JF-901/JF-902). A delivery outside the list is still a
+    # hard failure.
+    accepted_intents = expected_intent.split("|")
+    assert resolved_intent in accepted_intents, (
         f"Intent mismatch for '{utterance}' ({locale}):\n"
         f"  expected: {expected_intent}\n"
         f"  actual:   {resolved_intent}"
@@ -821,7 +828,11 @@ def _check_side_effects(
     intent: str,
     jellyfin_client,
 ) -> None:
-    """Check Jellyfin side effects based on intent type."""
+    """Check Jellyfin side effects based on intent type.
+
+    intent may carry the documented 'A|B' pipe form (JF-1019): any listed
+    name being a playback intent arms the now-playing check.
+    """
     playback_intents = {
         "PlayMoodMusicIntent", "PlayRandomIntent", "PlayLastAddedIntent",
         "PlaySongIntent", "PlayAlbumIntent", "PlayArtistSongsIntent",
@@ -829,7 +840,7 @@ def _check_side_effects(
         "ContinueWatchingIntent", "PlayEpisodeIntent", "PlayChannelIntent",
     }
 
-    if intent in playback_intents:
+    if any(name in playback_intents for name in intent.split("|")):
         now_playing = jellyfin_client.get_now_playing()
         if not now_playing:
             logger.warning(
@@ -1075,7 +1086,11 @@ def test_e2e_reliability(
             result = SmapiClient.parse_nlu_result(response)
             resolved_intent = result["intent"]
 
-            if resolved_intent != expected_intent:
+            # 'A|B' alternation, mirrored from the full-chain assertion
+            # above (and test_nlu.py): every listed name is a CORRECT
+            # delivery for the phrase; a delivery outside the list is a
+            # mismatch like before.
+            if resolved_intent not in expected_intent.split("|"):
                 failures.append(
                     f"{label}: intent mismatch (expected {expected_intent}, got {resolved_intent})"
                 )
@@ -1317,8 +1332,9 @@ def smapi_failure_detail(exc: Exception) -> str:
 def _assert_play_or_gate_tell(
     utterance: str, locale: str, skill_response: dict, gate_substring: str
 ) -> None:
-    """Random-play disjunction: AudioPlayer.Play on /Audio/ OR the localized
-    VideoRequiresScreen gate Tell.
+    """Random-play disjunction: AudioPlayer.Play on the signed-token proxy
+    endpoint (JF-950 item 2: /alexaskill/api/stream/audio/{id}?token=...)
+    OR the localized VideoRequiresScreen gate Tell.
 
     For locales where the MediaType slot does not fill in-session (de-DE,
     live evidence 2026-09-07: 'spiele zufällige musik' routes to
@@ -1337,7 +1353,9 @@ def _assert_play_or_gate_tell(
         if isinstance(d, dict) and d.get("type") == "AudioPlayer.Play"
     ]
     speech = _output_speech_text(body.get("outputSpeech"))
-    played = any("/Audio/" in u for u in play_urls)
+    # pinned STRICTLY like the fixture pins (JF-1019): a silent fallback to
+    # the pre-JF-950 /Audio/ shape must not read as a play here either
+    played = any("/alexaskill/api/stream/audio" in u for u in play_urls)
     gated = gate_substring in speech
     assert played or gated, (
         f"Expected a music play or the '{gate_substring}' gate Tell for "
@@ -1565,7 +1583,11 @@ def test_e2e_smoke_two_step(
         if open_response is not None
         else "one-shot, open fallback"
     )
-    assert resolved_intent == expected_intent, (
+    # 'A|B' alternation, mirrored from the full-chain assertion above (and
+    # test_nlu.py): every listed name is a CORRECT delivery for the phrase;
+    # a delivery outside the list is still a hard failure.
+    accepted_intents = expected_intent.split("|")
+    assert resolved_intent in accepted_intents, (
         f"Intent mismatch for '{utterance}' ({locale}, {shape}):\n"
         f"  expected: {expected_intent}\n"
         f"  actual:   {resolved_intent}"

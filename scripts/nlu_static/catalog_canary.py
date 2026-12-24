@@ -118,6 +118,51 @@ def _sample_for_slot(intent_samples: tuple[str, ...], slot_name: str) -> str | N
     return best
 
 
+# JF-1019: the probeable-value bounds. The snapshot's FIRST entry is the
+# alphabetical head of the library table, which in real catalogs is an
+# ASR-hostile edge artifact ("!!!", "...Best II", "Ada: My Mother the
+# Architect", "10 risporte..."): the probe then fails at ASR, never at ER,
+# and proves nothing about catalog liveness (5 of the 6 wired types read a
+# bogus red on the 2026-12-24 battery). A probeable value carries letters
+# and spaces only, at most MAX_PROBE_VALUE_CHARS chars, at least
+# MIN_PROBE_VALUE_LETTERS letters.
+MAX_PROBE_VALUE_CHARS = 40
+MIN_PROBE_VALUE_LETTERS = 4
+
+
+def _probeable(value: str) -> bool:
+    """Whether one snapshot value can ride an ASR probe (JF-1019).
+
+    The bounds constants above own the rule and its rationale.
+    """
+    return (
+        len(value) <= MAX_PROBE_VALUE_CHARS
+        and all(ch.isalpha() or ch.isspace() for ch in value)
+        and sum(ch.isalpha() for ch in value) >= MIN_PROBE_VALUE_LETTERS
+    )
+
+
+def _probeable_value(entries: list) -> str:
+    """The snapshot value the canary can actually probe (JF-1019).
+
+    The FIRST value in snapshot order that _probeable accepts (snapshot
+    order keeps the plan deterministic). Falls back to the snapshot's
+    first value when nothing qualifies, so the plan never loses a type:
+    the old alphabetical-head pick is the documented degradation. Only
+    WHICH value is probed changes; the guard semantics are untouched.
+    """
+    first = None
+    for entry in entries:
+        value = entry.get("value") if isinstance(entry, dict) else None
+        if not isinstance(value, str):
+            continue
+        if first is None:
+            first = value
+        if _probeable(value):
+            return value
+    return first or ""
+
+
 def wired_catalog_hosts(
     locale: str,
     models_dir: str | Path | None = None,
@@ -152,10 +197,11 @@ def build_canary_plan(
 
     Each entry is either a probeable plan ({type, value, intent, slot,
     utterance}) or a non-probeable note ({type, probeable: False, reason}).
-    The value is the FIRST canonical value of the type in the snapshot's
-    table for this locale (or the "*" fallback); a type missing from the
-    snapshot, a type with no clean carrying sample, and a static type
-    (never wired) are marked instead of forced.
+    The value is the first probeable value of the type in the snapshot's
+    table for this locale (or the "*" fallback); see _probeable_value for
+    the selection and its fallback. A type missing from the snapshot, a
+    type with no clean carrying sample, and a static type (never wired)
+    are marked instead of forced.
     """
     model = raw_model if raw_model is not None else load_locale_model(locale, models_dir)
     hosts = wired_catalog_hosts(locale, raw_model=model)
@@ -175,7 +221,6 @@ def build_canary_plan(
                 "reason": "no snapshot value available",
             })
             continue
-        value = entries[0]["value"]
         probe = None
         for intent_name, slot_name in hosts[type_name]:
             intent = intents_by_name.get(intent_name)
@@ -183,6 +228,9 @@ def build_canary_plan(
                 continue
             sample = _sample_for_slot(tuple(intent.get("samples", [])), slot_name)
             if sample is not None:
+                # the value scan runs only once a carrying sample exists
+                # (a type with no clean sample never consumes one)
+                value = _probeable_value(entries)
                 probe = {
                     "type": type_name,
                     "value": value,

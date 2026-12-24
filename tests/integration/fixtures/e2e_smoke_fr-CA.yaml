@@ -16,7 +16,7 @@ tests:
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
     expected_end_session: true
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
 
   - utterance: "joue un morceau aléatoire"
     expected_intent: PlayRandomIntent
@@ -25,7 +25,7 @@ tests:
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
     expected_end_session: true
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
 
   - utterance: "lis les chansons de pink floyd"
     expected_intent: PlayArtistSongsIntent
@@ -34,7 +34,7 @@ tests:
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
     expected_end_session: true
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
 
   - utterance: "lis les chansons de xyzzyfoo"
     expected_intent: PlayArtistSongsIntent

@@ -126,6 +126,51 @@ def test_plan_picks_one_value_per_wired_catalog_type(models_dir):
     assert set(by_type) == {"SeriesName", "AudiobookTitle", "MovieTitle"}
 
 
+def test_plan_skips_an_asr_hostile_first_value(models_dir):
+    # JF-1019: the alphabetical head ("!!!") is ASR-hostile; the first
+    # letters-and-spaces value in snapshot order wins.
+    snapshot = {
+        "schema": 1,
+        "locales": {"xx-XX": {"SeriesName": [
+            {"value": "!!!", "synonyms": []},
+            {"value": "...Best II", "synonyms": []},
+            {"value": "Breaking Bad", "synonyms": []},
+        ]}},
+    }
+    plan = catalog_canary.build_canary_plan("xx-XX", snapshot, models_dir=models_dir)
+    (series,) = [probe for probe in plan if probe["type"] == "SeriesName"]
+    assert series["value"] == "Breaking Bad"
+    assert series["utterance"] == "sigue con Breaking Bad"
+
+
+def test_plan_probeable_bounds():
+    # <= 40 chars and >= 4 letters qualify; the observed battery edge
+    # shapes (digits+punctuation, 3 letters, overlong) all fall through.
+    ok_40 = catalog_canary._probeable_value(
+        [{"value": "a" * 40, "synonyms": []}])
+    assert ok_40 == "a" * 40
+    assert catalog_canary._probeable_value(
+        [{"value": "10 risporte", "synonyms": []},
+         {"value": "Ada: My Mother the Architect", "synonyms": []},
+         {"value": "A ha", "synonyms": []},
+         {"value": "a" * 41, "synonyms": []},
+         {"value": "Breaking Bad", "synonyms": []}]) == "Breaking Bad"
+
+
+def test_plan_falls_back_to_the_first_value_when_nothing_qualifies(models_dir):
+    # the old pick is the documented degradation: never a silent type loss
+    snapshot = {
+        "schema": 1,
+        "locales": {"xx-XX": {"SeriesName": [
+            {"value": "!!!", "synonyms": []},
+            {"value": "10% deals", "synonyms": []},
+        ]}},
+    }
+    plan = catalog_canary.build_canary_plan("xx-XX", snapshot, models_dir=models_dir)
+    (series,) = [probe for probe in plan if probe["type"] == "SeriesName"]
+    assert series["value"] == "!!!"
+
+
 def test_plan_prefers_the_slot_final_sample(models_dir):
     plan = catalog_canary.build_canary_plan(
         "xx-XX", _snapshot({"SeriesName": "Breaking Bad"}), models_dir=models_dir

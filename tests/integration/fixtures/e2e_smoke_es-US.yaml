@@ -21,7 +21,7 @@ tests:
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
     expected_end_session: true
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
 
   - utterance: "reproduce música aleatoria"
     expected_intent: PlayRandomIntent
@@ -30,7 +30,7 @@ tests:
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
     expected_end_session: true
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
     skip_reason: >
       es-US routing black hole (JF-511 2026-09-07): absorbed by
       PlaySongIntent (song='musica aleatoria'); 4 random carriers probed,
@@ -44,7 +44,7 @@ tests:
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
     expected_end_session: true
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
     skip_reason: >
       es-US routing black hole (JF-511 2026-09-07): 'oye los pink floyd'
       -> PlaySongIntent (song='los pink floyd'); the carrier that works in

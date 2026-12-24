@@ -141,7 +141,7 @@ tests:
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
     expected_speech_contains: "In riproduzione"
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
 
   # Misspelling — "pink floid" (typo: y→i) — NLU may not resolve heavy misspellings
   # Skipping: Alexa NLU cannot route this to any intent. Fuzzy matching is tested at unit level.
@@ -450,7 +450,7 @@ tests:
       musician: {}
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
 
   # SKIPPED (JF-510 triage 2026-09-06): the invocation-wrapped INFINITIVE
   # one-shot ('chiedi a mia collezione di riprodurre il film ada') still
@@ -589,7 +589,8 @@ tests:
   # --- Album calling-word family (JF-489/JF-492/JF-490, JF-510 AXIS 2) ---
   # 'Surfer Rosa' is a real library MusicAlbum (first track 'Bone Machine'),
   # so these pins assert the PLAY, not just routing: the announce speech and
-  # the AudioPlayer.Play stream URL on the /Audio/ static endpoint.
+  # the AudioPlayer.Play stream URL on the signed-token proxy endpoint
+  # (JF-950 item 2: /alexaskill/api/stream/audio/{id}?token=...&u=...).
   # JF-492: 'cerca un album chiamato X' is a PLAY shape. Today the fill is
   # clean ('surfer rosa'); when the fill bleeds the calling word
   # ('chiamato surfer rosa', the documented drift class) the handler-side
@@ -602,7 +603,7 @@ tests:
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
     expected_speech_contains: "In riproduzione"
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
 
   # JF-490: bare 'che si chiama' carrier (device-evidenced shape).
   - utterance: "un album che si chiama surfer rosa"
@@ -612,7 +613,7 @@ tests:
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
     expected_speech_contains: "In riproduzione"
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
 
   # JF-490 follow-up: the verb-ful 'che si chiama' form (the on-device ASR
   # needed a verb anchor for this carrier).
@@ -623,7 +624,7 @@ tests:
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
     expected_speech_contains: "In riproduzione"
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
 
   # JF-490: 'disco' noun variant of the che-si-chiama carrier.
   - utterance: "un disco che si chiama surfer rosa"
@@ -633,7 +634,7 @@ tests:
     expected_response_type: directive
     expected_directive_type: "AudioPlayer.Play"
     expected_speech_contains: "In riproduzione"
-    expected_stream_url_contains: "/Audio/"
+    expected_stream_url_contains: "/alexaskill/api/stream/audio"
 
   # --- Play by playlist (issue #10 regression coverage) ---
   # Playlist members are linked children, not ParentId-owned rows; the handler must
