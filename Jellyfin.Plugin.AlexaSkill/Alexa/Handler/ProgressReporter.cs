@@ -99,6 +99,23 @@ public sealed class ProgressReporter
     /// pass it; past-runtime means the base no longer describes the stream that
     /// produced the offset (a same-item relaunch whose stop arrived late, the sleep
     /// re-issue corner, a promote that never paired).
+    /// JF-1022 item 6, the trusted branch: a caller that ATTESTS the event belongs to
+    /// the current launch scope (the natural PlaybackFinished of the started stream,
+    /// classified Real by <see cref="PlaybackReportOrdering"/>) passes
+    /// <paramref name="trustComposition"/>: the serve ends at the real EOF, so the
+    /// usual overshoot cause is STALE METADATA (the device-round case: the IlPost
+    /// runtime recorded ~52s short of the real media), and the composed position is
+    /// persisted whole - the finished item then reads at/near its end instead of a
+    /// base-less partial position. Foreign/stale tokens (displacement finishes) keep
+    /// the conservative branch unchanged. BOUNDED (code-review round, the JF-447
+    /// ordering race): the Real classification has one documented hole - a same-item
+    /// relaunch whose directive replaces the scope BEFORE the old stream's natural
+    /// Finished is processed and before the new Started replaces the latest-start
+    /// marker classifies Real while composing the OLD stream's offset with the NEW
+    /// base, a RUNTIME-scale overshoot. Trust therefore admits only a
+    /// METADATA-DRIFT-SIZED overshoot (10% of the runtime, 2-minute floor; the
+    /// observed drift was ~3%); a larger overshoot keeps the conservative branch even
+    /// for a Real finish, exactly the pre-change value that race persisted.
     /// </summary>
     /// <param name="rawTicks">The device-reported offset in .NET ticks (stream-relative; 0 at a transcode stream's start).</param>
     /// <param name="launchBaseMs">The stream's ACTIVE launch base in milliseconds (0 when none).</param>
@@ -108,8 +125,14 @@ public sealed class ProgressReporter
     /// = identity; an atempo stream's raw offset counts the RATE-ADJUSTED output
     /// timeline, so it scales by the rate BEFORE the base composes:
     /// content = base + raw x R).</param>
+    /// <param name="trustComposition">True only when the caller attests the event belongs to
+    /// the CURRENT launch scope (the natural-finish Real classification); a past-runtime
+    /// overshoot then persists the composed position instead of the conservative base-less
+    /// offset, BOUNDED to the metadata-drift slack (JF-1022 item 6, see the class
+    /// docstring's trusted-branch paragraph). Default false keeps the conservative branch
+    /// for every existing caller.</param>
     /// <returns>The item-absolute position in ticks.</returns>
-    public long ComposeItemAbsolutePosition(long rawTicks, long launchBaseMs, long? runtimeTicks = null, string logLabel = "PlaybackEvent", int ratePerMille = Util.PlaybackSpeed.NormalPerMille)
+    public long ComposeItemAbsolutePosition(long rawTicks, long launchBaseMs, long? runtimeTicks = null, string logLabel = "PlaybackEvent", int ratePerMille = Util.PlaybackSpeed.NormalPerMille, bool trustComposition = false)
     {
         // JF-636: scale BEFORE the base early-returns, so a from-zero atempo
         // launch (base 0, rate != 1000) still converts its offsets; rate 1000
@@ -124,6 +147,25 @@ public sealed class ProgressReporter
         long composed = contentTicks + baseTicks;
         if (runtimeTicks is > 0 && composed > runtimeTicks.Value)
         {
+            // JF-1022 item 6, the trusted branch, BOUNDED (code-review round):
+            // only a metadata-drift-sized overshoot may be a legitimate
+            // composition past a stale-short runtime (the device-round IlPost
+            // shape, ~3% past). A runtime-scale overshoot - the JF-447
+            // ordering race where a same-item relaunch's directive replaced
+            // the scope before the old stream's Finished was processed - must
+            // keep the conservative branch even for a Real-classified event,
+            // the pre-change value that race persisted. 10% of the runtime
+            // with a 2-minute floor: the observed drift (~3%) trusts, the
+            // race (~2-3x runtime) never does.
+            long slackTicks = Math.Max(TimeSpan.FromMinutes(2).Ticks, runtimeTicks.Value / 10);
+            if (trustComposition && composed - runtimeTicks.Value <= slackTicks)
+            {
+                _logger.LogInformation(
+                    "{Label}: composed item-absolute position of {ComposedTicks} ticks (launch base {BaseMs}ms + rate-adjusted {ContentTicks} ticks (raw {RawTicks} at {RatePerMille}/1000)) passes the item runtime ({RuntimeTicks} ticks) within the metadata-drift slack; the event is the current launch scope's natural finish (JF-1022): trusting the composition",
+                    logLabel, composed, launchBaseMs, contentTicks, rawTicks, ratePerMille, runtimeTicks.Value);
+                return composed;
+            }
+
             _logger.LogInformation(
                 "{Label}: composed item-absolute position of {ComposedTicks} ticks (launch base {BaseMs}ms + rate-adjusted {ContentTicks} ticks (raw {RawTicks} at {RatePerMille}/1000)) passes the item runtime ({RuntimeTicks} ticks); a legitimate composition cannot, so a stale launch scope is in play; persisting the rate-adjusted offset WITHOUT the base as the more conservative truth",
                 logLabel, composed, launchBaseMs, contentTicks, rawTicks, ratePerMille, runtimeTicks.Value);
@@ -159,6 +201,10 @@ public sealed class ProgressReporter
     /// <param name="logLabel">Caller identity for the composition/guard log lines.</param>
     /// <param name="queueManager">The caller's queue manager, or null to use <c>Plugin.Instance</c>'s.</param>
     /// <param name="libraryManager">Optional library manager for the runtime guard; null skips it.</param>
+    /// <param name="trustComposition">True only when the caller attests the event belongs to the
+    /// CURRENT launch scope (the natural PlaybackFinished's Real classification); see
+    /// <see cref="ComposeItemAbsolutePosition"/>'s trusted branch (JF-1022 item 6). Default
+    /// false keeps the conservative stale-base branch for every other caller.</param>
     /// <returns>The item-absolute position in ticks.</returns>
     public long ComposeEventPositionTicks(
         string? deviceId,
@@ -166,7 +212,8 @@ public sealed class ProgressReporter
         long rawOffsetMs,
         string logLabel,
         DeviceQueueManager? queueManager = null,
-        ILibraryManager? libraryManager = null)
+        ILibraryManager? libraryManager = null,
+        bool trustComposition = false)
     {
         // JF-636: the base and rate halves of the launch scope are read as ONE
         // snapshot (a concurrent RecordLaunchBase must not pair base1 with rate2).
@@ -184,7 +231,7 @@ public sealed class ProgressReporter
 
         long? runtimeTicks = launchBaseMs > 0 ? TryGetRuntimeTicksForGuard(libraryManager, itemId) : null;
         return ComposeItemAbsolutePosition(
-            TimeSpan.FromMilliseconds(rawOffsetMs).Ticks, launchBaseMs, runtimeTicks, logLabel, ratePerMille);
+            TimeSpan.FromMilliseconds(rawOffsetMs).Ticks, launchBaseMs, runtimeTicks, logLabel, ratePerMille, trustComposition);
     }
 
     /// <summary>

@@ -94,12 +94,26 @@ public class PlaybackFinishedEventHandler : BaseHandler
         // the server PlayState carries the same timeline every other store does. At a
         // natural finish the composition lands exactly on the item runtime, which the
         // writer-side stale-base guard allows (only strictly-past-runtime is rejected).
+        // JF-1022 item 6 (the device-round false positive): a NON-displacement
+        // finish is the current launch scope's own natural end, and the serve ends
+        // at the real EOF - so the usual cause of a past-runtime composition is
+        // STALE METADATA (the IlPost runtime ~52s short of the real media), and a
+        // metadata-drift-sized overshoot trusts the composition: the finished item
+        // reads at/near its end instead of a base-less partial position. BOUNDED
+        // (code-review round): the Real classification has the documented JF-447
+        // race hole (a same-item relaunch whose directive replaces the scope before
+        // the old stream's Finished is processed), where the overshoot is
+        // RUNTIME-scale - the guard's slack rejects it and the conservative branch
+        // answers, the pre-change value. A displacement finish (the OLD stream
+        // ending behind a newer play) never trusts: its token IS the foreign one
+        // the guard exists for.
         PlaybackStopInfo playbackStopInfo = new PlaybackStopInfo
         {
             SessionId = session.Id,
             ItemId = itemId,
             PositionTicks = Progress.ComposeEventPositionTicks(
-                deviceId, itemId, req.OffsetInMilliseconds, "PlaybackFinished", _queueManager, _libraryManager),
+                deviceId, itemId, req.OffsetInMilliseconds, "PlaybackFinished", _queueManager, _libraryManager,
+                trustComposition: !isDisplacementFinish),
         };
 
         // JF-425/JF-447: register before reporting (a still in-flight playback-start
