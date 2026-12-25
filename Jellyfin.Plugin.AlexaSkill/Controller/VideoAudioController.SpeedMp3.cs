@@ -29,10 +29,9 @@ namespace Jellyfin.Plugin.AlexaSkill.Controller;
 /// supersede kills, cache budget) stays in the main partial where every
 /// sibling path already lives. Rate 1000 keeps its static-proxy path
 /// untouched (the launch side never mints a speed URL for it). The legacy
-/// HLS routes (StreamHlsAudioSpeed and its segment sibling) stay routable
-/// for streams launched BEFORE a deploy of this architecture, whose URLs
-/// must keep answering for the duration of that playback; their removal is
-/// the post-validation follow-up.
+/// HLS routes this architecture replaced (the stream.m3u8 playlist and its
+/// segment sibling) were removed by JF-1024 once the device round proved the
+/// paced serve: no launch had minted them since the JF-1018 deploy.
 /// </summary>
 public partial class VideoAudioController
 {
@@ -94,10 +93,10 @@ public partial class VideoAudioController
     /// HEAD-probes stream URLs; a GET-only route 405s at the routing layer
     /// with zero logs): the HEAD arm answers from the cache alone and never
     /// launches an encode.
-    /// The <c>?start=</c> ticks are CONTENT-relative exactly as the legacy
-    /// HLS route's (input-seek; the served output timeline starts at 0; the
-    /// paired directive offset is 0), and the JF-636 stream-vs-content
-    /// arithmetic is unchanged.
+    /// The <c>?start=</c> ticks are CONTENT-relative (input-seek; the served
+    /// output timeline starts at 0; the paired directive offset is 0), the
+    /// JF-636 stream-vs-content arithmetic unchanged from the HLS variant
+    /// this route replaced.
     /// </summary>
     /// <param name="itemId">The Jellyfin item ID (GUID-validated, token-scoped).</param>
     /// <param name="ratePerMille">Playback rate in per-mille form; must be one of the six served steps.</param>
@@ -111,9 +110,9 @@ public partial class VideoAudioController
         [FromRoute] int ratePerMille,
         [FromQuery(Name = "start")] long? startTicks = null)
     {
-        // The ratified split of the audio-speed siblings (JF-671): the
-        // playlist-family route answers id 400, then token 401, then the
-        // rate 400 in the Core (the fetcher first presents its token here).
+        // The ratified audio-speed ordering (JF-671, inherited from the
+        // removed HLS siblings): id 400, then token 401, then the rate 400
+        // in the Core (the fetcher first presents its token here).
         ActionResult? routeError = ValidateSignedRoute(itemId);
         if (routeError != null)
         {
@@ -128,10 +127,9 @@ public partial class VideoAudioController
     /// The progressive route's serve core: rate validation, the completed
     /// (item, rate, start) cache, the per-key lock with its concurrent/live
     /// arms, the supersede kills, the gated encode launch, the first-frames
-    /// wait, and the paced result. Mirrors <c>StreamHlsAudioSpeedCore</c>'s
-    /// ladder shape deliberately (same cache key, same device hint, same
-    /// ffprobe duration fallback) so the two transports stay diffable while
-    /// both are live.
+    /// wait, and the paced result. The ladder (cache key, device hint,
+    /// ffprobe duration fallback) descends from the HLS variant core this
+    /// route replaced (JF-1018).
     /// </summary>
     /// <param name="itemId">GUID-validated item ID.</param>
     /// <param name="ratePerMille">Playback rate in per-mille form (validated against the served steps).</param>
@@ -199,9 +197,10 @@ public partial class VideoAudioController
         long remainingTicks = Math.Max(0, (validation.Item.RunTimeTicks ?? 0) - startTicks);
         if (remainingTicks == 0)
         {
-            // The fresh-episode probe, same as both variant twins (JF-1016
-            // device round 8): a runtime-less fresh episode sizes the paced
-            // serve and the encode-gate estimate from the probed duration.
+            // The fresh-episode probe, same as the episode-audio variant
+            // (JF-1016 device round 8): a runtime-less fresh episode sizes the
+            // paced serve and the encode-gate estimate from the probed
+            // duration.
             long? probed = await ProbeMediaDurationTicksAsync(validation.FfmpegPath, validation.Item.Path).ConfigureAwait(false);
             if (probed is > 0)
             {
@@ -307,9 +306,9 @@ public partial class VideoAudioController
             }
 
             // Fresh encode. The supersede kills run INSIDE the per-key lock
-            // after the cache fast paths, exactly as the legacy variant core
-            // (JF-636/JF-668): the abandoned prior writer must be dead before
-            // this launch's directory mutations.
+            // after the cache fast paths (the JF-636/JF-668 ordering): the
+            // abandoned prior writer must be dead before this launch's
+            // directory mutations.
             KillDisplacedSpeedEncode(cacheKey);
             KillSupersededSpeedEncodes(itemId, cacheKey, deviceIdHint);
 
@@ -322,9 +321,9 @@ public partial class VideoAudioController
             _cache.DeleteHlsEncodeDebris(hlsDir);
             TryDelete(partPath);
 
-            // The source URL shape is the legacy variant's: the atempo filter
-            // decodes whatever container the item lives in, so audio items
-            // ride /Audio and video-kind items /Videos.
+            // The source URL shape follows the item's own kind: the atempo
+            // filter decodes whatever container the item lives in, so audio
+            // items ride /Audio and video-kind items /Videos.
             bool videoKind = validation.Item is MediaBrowser.Controller.Entities.Movies.Movie
                 or MediaBrowser.Controller.Entities.TV.Episode;
             string sourceUrl = videoKind
@@ -357,9 +356,9 @@ public partial class VideoAudioController
                 throw;
             }
 
-            // The pre-handoff failure guard, the same shape as the legacy
-            // variant core (the "Pre-handoff failure: this scope still owns
-            // the process" guard): from the mark to the live registration, an
+            // The pre-handoff failure guard (the family's "Pre-handoff
+            // failure: this scope still owns the process" shape): from the
+            // mark to the live registration, an
             // exception escaping the wait or the registration would leave the
             // generation mark set forever with no owner (every later same-key
             // request takes the breach-shaped refusal arm and 503s until
@@ -379,10 +378,9 @@ public partial class VideoAudioController
                     return firstFramesFailure;
                 }
 
-                // Registered only once the encode is provably live (same as
-                // the legacy variant): the failure paths never enter the
-                // registry, so a registry entry always names a running encode
-                // to supersede.
+                // Registered only once the encode is provably live: the
+                // failure paths never enter the registry, so a registry entry
+                // always names a running encode to supersede.
                 RegisterLiveSpeedEncode(ffmpegProcess, cacheKey, deviceIdHint);
             }
             catch
@@ -660,9 +658,9 @@ public partial class VideoAudioController
 
     /// <summary>
     /// Build the atempo to libmp3lame 192k stereo progressive MP3 arguments
-    /// (JF-1018): the same input-seek and atempo head as the legacy HLS
-    /// builder (one definition of the seek/atempo semantics while both
-    /// transports live), with the MP3 tail replacing the HLS event tail.
+    /// (JF-1018): the input-seek and atempo head (the one definition of the
+    /// route's seek/atempo semantics, inherited from the HLS variant it
+    /// replaced), with the MP3 tail replacing the HLS event tail.
     /// libmp3lame at ~192k stereo measured ~78x OUTPUT realtime on the
     /// deployment host (JF-1018 Phase 0), far above the paced serve's 1x
     /// need. ffmpeg's mp3 muxer writes the Xing/Info header and seeks back

@@ -1062,84 +1062,6 @@ public class VideoAudioControllerPureTests : VideoAudioControllerTestHarness
     }
 
     /// <summary>
-    /// JF-636 atempo arguments: the CONTENT-relative input seek before -i, audio-only
-    /// mapping, atempo at perMille/1000, the ALWAYS-AAC encode (a filter forbids
-    /// stream copy), 10-second MPEG-TS segments, and the base URL pointing at the
-    /// dedicated speed-segments route with rate and start position in the path.
-    /// </summary>
-    [Fact]
-    public void BuildAudioSpeedHlsFfmpegArguments_SeekAndAtempo_ShapeTheEncode()
-    {
-        string sourceUrl = "http://localhost:8096/Audio/abc/stream?static=true";
-        long startTicks = TimeSpan.FromMinutes(20).Ticks;
-
-        List<string> args = VideoAudioController.BuildAudioSpeedHlsFfmpegArguments(
-            sourceUrl, startTicks, 1500, "/tmp/hls/stream.m3u8", "/tmp/hls/seg_%04d.ts",
-            "/alexaskill/api/audio-speed/abc/1500/segments/12000000000/");
-
-        // Content-relative input seek BEFORE -i
-        int ssIdx = args.IndexOf("-ss");
-        Assert.True(ssIdx >= 0, "expected -ss for a start-shifted speed encode");
-        Assert.Equal(
-            (startTicks / (double)TimeSpan.TicksPerSecond).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
-            args[ssIdx + 1]);
-        Assert.Equal("-i", args[ssIdx + 2]);
-        Assert.Equal(sourceUrl, args[ssIdx + 3]);
-
-        // ONE map: audio only.
-        Assert.Equal("0:a:0", args[args.IndexOf("-map") + 1]);
-        Assert.Equal(1, args.Count(a => a == "-map"));
-
-        // atempo at the per-mille rate, then AAC 192k stereo: atempo is a filter,
-        // so copy is impossible regardless of the source codec.
-        Assert.Equal("atempo=1.5", args[args.IndexOf("-af") + 1]);
-        Assert.Equal("aac", args[args.IndexOf("-c:a") + 1]);
-        Assert.Equal("2", args[args.IndexOf("-ac") + 1]);
-        Assert.Equal("192k", args[args.IndexOf("-b:a") + 1]);
-        Assert.DoesNotContain("copy", args);
-
-        // 10-second MPEG-TS segments, event growth, the speed-segments base URL.
-        Assert.Equal("10", args[args.IndexOf("-hls_time") + 1]);
-        Assert.Equal("append_list", args[args.IndexOf("-hls_flags") + 1]);
-        Assert.Equal("mpegts", args[args.IndexOf("-hls_segment_type") + 1]);
-        Assert.Equal("/alexaskill/api/audio-speed/abc/1500/segments/12000000000/", args[args.IndexOf("-hls_base_url") + 1]);
-        Assert.Equal("/tmp/hls/stream.m3u8", args[^1]);
-    }
-
-    /// <summary>
-    /// The six quarter steps all fit ONE atempo instance (range 0.5-2.0): no
-    /// chaining, no locale decimal separators in the filter value.
-    /// </summary>
-    [Theory]
-    [InlineData(750, "atempo=0.75")]
-    [InlineData(1000, "atempo=1")]
-    [InlineData(1250, "atempo=1.25")]
-    [InlineData(1500, "atempo=1.5")]
-    [InlineData(1750, "atempo=1.75")]
-    [InlineData(2000, "atempo=2")]
-    public void BuildAudioSpeedHlsFfmpegArguments_EveryServedRate_SingleAtempoInstance(int ratePerMille, string expectedFilter)
-    {
-        List<string> args = VideoAudioController.BuildAudioSpeedHlsFfmpegArguments(
-            "http://localhost:8096/Audio/abc/stream?static=true", 0, ratePerMille,
-            "/tmp/hls/stream.m3u8", "/tmp/hls/seg_%04d.ts", "/base/");
-
-        Assert.Equal(expectedFilter, args[args.IndexOf("-af") + 1]);
-        Assert.Equal(1, args.Count(a => a.StartsWith("atempo=", StringComparison.Ordinal)));
-    }
-
-    /// <summary>A from-zero speed encode carries no -ss (the fresh-launch shape).</summary>
-    [Fact]
-    public void BuildAudioSpeedHlsFfmpegArguments_FromZero_HasNoSeek()
-    {
-        List<string> args = VideoAudioController.BuildAudioSpeedHlsFfmpegArguments(
-            "http://localhost:8096/Audio/abc/stream?static=true", 0, 2000,
-            "/tmp/hls/stream.m3u8", "/tmp/hls/seg_%04d.ts", "/base/");
-
-        Assert.DoesNotContain("-ss", args);
-        Assert.Equal("-i", args[0]);
-    }
-
-    /// <summary>
     /// The variant cache key is distinct per rate AND start position and from every
     /// other variant of the same item (the bare remux key and the audio-only twin).
     /// </summary>
@@ -1158,6 +1080,30 @@ public class VideoAudioControllerPureTests : VideoAudioControllerTestHarness
             VideoAudioController.AudioSpeedCacheKey(id, 1500, startTicks),
             VideoAudioController.EpisodeAudioCacheKey(id, startTicks));
         Assert.NotEqual(id, VideoAudioController.AudioSpeedCacheKey(id, 1500, 0));
+    }
+
+    /// <summary>
+    /// The served-rate ladder over the progressive MP3 builder (the pin the
+    /// removed HLS builder carried): every served step (750..2000) fits ONE
+    /// atempo instance (filter range 0.5-2.0), with the exact filter value and
+    /// no chaining. A rate table change crossing the single-instance range
+    /// would need chaining and must flip this pin loudly, not fail at encode
+    /// time on the device.
+    /// </summary>
+    [Theory]
+    [InlineData(750, "atempo=0.75")]
+    [InlineData(1000, "atempo=1")]
+    [InlineData(1250, "atempo=1.25")]
+    [InlineData(1500, "atempo=1.5")]
+    [InlineData(1750, "atempo=1.75")]
+    [InlineData(2000, "atempo=2")]
+    public void BuildAudioSpeedMp3FfmpegArguments_EveryServedRate_SingleAtempoInstance(int ratePerMille, string expectedFilter)
+    {
+        List<string> args = VideoAudioController.BuildAudioSpeedMp3FfmpegArguments(
+            "http://localhost:8096/Audio/abc/stream?static=true", 0, ratePerMille, "/tmp/mp3/out.mp3");
+
+        Assert.Equal(expectedFilter, args[args.IndexOf("-af") + 1]);
+        Assert.Equal(1, args.Count(a => a.StartsWith("atempo=", StringComparison.Ordinal)));
     }
 
     /// <summary>

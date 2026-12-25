@@ -69,8 +69,8 @@ public class DeviceFacingHttpGetHeadLintTests
     /// NOT in <see cref="AudioPlayerServedVideoAudioActions"/> serves the
     /// VideoApp path (which does not HEAD-probe, proven by years of
     /// on-device audiobook/movie playback through these endpoints with
-    /// GET-only routing) or is a frozen legacy compat route, and its action
-    /// LAUNCHES FFMPEG (concat, transcode, segment serving): a HEAD twin
+    /// GET-only routing) and LAUNCHES FFMPEG (concat, transcode, segment
+    /// serving): a HEAD twin
     /// would execute the full encode to discard the body. The exemption is
     /// ENFORCED from the other side by
     /// <see cref="VideoAppOnly_Exempt_Actions_Carry_No_HttpHead"/>. If any
@@ -187,7 +187,7 @@ public class DeviceFacingHttpGetHeadLintTests
 
     /// <summary>
     /// Enforces the documented exemption from the other side: the
-    /// VideoApp-only (and frozen-legacy) VideoAudio actions must stay
+    /// VideoApp-only VideoAudio actions must stay
     /// HEAD-free, because their actions launch ffmpeg and the VideoApp path
     /// never HEAD-probes.
     /// </summary>
