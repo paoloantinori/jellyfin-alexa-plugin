@@ -81,20 +81,24 @@ public partial class VideoAudioController : ControllerBase
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> _lyricsRenderSlots = new();
 
     /// <summary>
-    /// JF-636: live ffmpeg processes of the audio-speed variant, keyed by its
-    /// cache key, with the Alexa device id whose launch minted them (the
-    /// <c>?d=</c> hint BuildAudioPlayerResponse appends to speed URLs). A speed
-    /// change re-launches the item at a NEW (rate, start) key while the previous
-    /// variant's encode is still running; the launching Echo stops fetching its
-    /// segments but nothing else would stop it, and an audio-only encode at ~49x
-    /// realtime holds its encode-gate slot for up to minutes (three quick "faster"
-    /// asks starve the gate the third stream start waits on). A new speed encode
-    /// therefore kills the OTHER speed encodes of the same item minted by the SAME
-    /// device (the review finding: tokens are item-scoped and queues per-device,
-    /// so another Echo may be actively consuming a different variant of the same
-    /// item; an ownerless entry is never killed - conservative). Entries are
-    /// removed by an exit watcher when the process ends, so the registry only ever
-    /// names live encodes.
+    /// JF-636: live ffmpeg processes of the audio-speed encodes, keyed by the
+    /// variant cache key, with the Alexa device id whose launch minted them
+    /// (the <c>?d=</c> hint BuildAudioPlayerResponse appends to speed URLs);
+    /// since JF-1018 the registrant is the paced progressive MP3 route
+    /// (<see cref="StreamAudioSpeedProgressive"/>'s serve core). A speed
+    /// change re-launches the item at a NEW (rate, start)
+    /// key while the previous variant's encode is still running; the launching
+    /// Echo abandons the old stream but nothing else would stop the writer, and
+    /// an encode running far above realtime (libmp3lame measured ~78x output
+    /// realtime in JF-1018 Phase 0) holds its encode-gate slot for up to
+    /// minutes (three quick "faster" asks starve the gate the third stream
+    /// start waits on). A new speed encode therefore kills the OTHER speed
+    /// encodes of the same item minted by the SAME device (the review finding:
+    /// tokens are item-scoped and queues per-device, so another Echo may be
+    /// actively consuming a different variant of the same item; an ownerless
+    /// entry is never killed - conservative). Entries are removed by an exit
+    /// watcher when the process ends, so the registry only ever names live
+    /// encodes.
     /// </summary>
     private static readonly ConcurrentDictionary<string, (Process Process, string? OwnerDeviceId)> _activeAudioSpeedEncodeProcesses = new();
 
@@ -318,20 +322,20 @@ public partial class VideoAudioController : ControllerBase
     }
 
     /// <summary>
-    /// The VARIANT HLS paths' <c>-hls_time</c> in seconds (episode-audio and audio-speed,
-    /// JF-1016). LOAD-BEARING COUPLING, same shape as every sibling: the bare
-    /// <c>-hls_time 10</c> literals in <see cref="BuildEpisodeAudioHlsFfmpegArguments"/>
-    /// and <see cref="BuildAudioSpeedHlsFfmpegArguments"/> are the lengths ffmpeg actually
-    /// cuts segments at, and <see cref="WriteVariantPlaylist"/> derives the pre-written
-    /// listing's segment count and TARGETDURATION from this value; retuning one without
-    /// the other makes the listing claim the wrong segment count and the tail 404 until
+    /// The VARIANT HLS path's <c>-hls_time</c> in seconds (episode-audio, JF-507).
+    /// LOAD-BEARING COUPLING, same shape as every sibling: the bare
+    /// <c>-hls_time 10</c> literal in <see cref="BuildEpisodeAudioHlsFfmpegArguments"/>
+    /// is the length ffmpeg actually cuts segments at, and
+    /// <see cref="WriteVariantPlaylist"/> derives the pre-written listing's segment
+    /// count and TARGETDURATION from this value; retuning one without the other
+    /// makes the listing claim the wrong segment count and the tail 404 until
     /// the completed ENDLIST playlist supersedes it.
     /// </summary>
     private const int VariantHlsSegmentSeconds = 10;
 
     /// <summary>
-    /// JF-1016 windowed prewrite serve for the VARIANT paths (episode-audio and
-    /// audio-speed), the FLOOR at their 10s segments: 2 entries = 20s of playable
+    /// JF-1016 windowed prewrite serve for the VARIANT path (episode-audio),
+    /// the FLOOR at its 10s segments: 2 entries = 20s of playable
     /// listing. REQUIRED RELATION, same as every sibling floor: must stay &lt;=
     /// <see cref="SegmentHoldLookahead"/> or the floor listing's last entry would
     /// 404 past the JF-503 hold's reach.
@@ -973,10 +977,11 @@ public partial class VideoAudioController : ControllerBase
     /// <summary>
     /// Tracks episode/movie remux HLS encodes currently in progress by itemId (the
     /// JF-498 episode path). VARIANT-GENERIC since JF-507/JF-636 (kept under this
-    /// historical name): the audio-only episode variant and the audio-speed
-    /// (rate, start) variant key their encodes by their own variant cache keys
-    /// (<see cref="EpisodeAudioCacheKey"/>, <see cref="AudioSpeedCacheKey"/>) in
-    /// this SAME registry, via <see cref="ServeVariantHlsAsync"/>. Doubles as the
+    /// historical name): the audio-only episode variant keys its encodes by its own
+    /// variant cache key (<see cref="EpisodeAudioCacheKey"/>) in this SAME registry,
+    /// via <see cref="ServeVariantHlsAsync"/>, and the audio-speed (rate, start)
+    /// progressive MP3 path (<see cref="AudioSpeedCacheKey"/>) registers here too.
+    /// Doubles as the
     /// liveness signal for <see cref="ValidateEpisodeCacheAsync"/>: a cached
     /// playlist WITHOUT <c>#EXT-X-ENDLIST</c> is either a live encode (the
     /// caller's own art-tick generation live or mid-registration) or the debris
@@ -1474,8 +1479,8 @@ public partial class VideoAudioController : ControllerBase
     /// pairing over the ticks-scoped debris verdict core
     /// <see cref="ValidateHlsCacheAsync"/>, whose doc holds the decision
     /// table). VARIANT-GENERIC since JF-507/JF-636 (name kept for the remux
-    /// history): the audio-only episode and audio-speed variants validate
-    /// through it too, keyed by their variant cache keys against the same
+    /// history): the audio-only episode variant validates
+    /// through it too, keyed by its variant cache key against the same
     /// <see cref="_activeEpisodeEncodes"/> registry.
     /// REGISTRY-FAMILY BOUNDARY (JF-675, narrowed by JF-676): the verdict's
     /// liveness read covers ONLY this episode registry while sibling registries
@@ -1762,7 +1767,7 @@ public partial class VideoAudioController : ControllerBase
     /// </summary>
     /// <param name="cacheKey">The encode's cache key (vanish-race logging).</param>
     /// <param name="logLabel">Log prefix ("VideoAudio episode HLS" / its AUDIO
-    /// and audio-speed twins / "VideoAudio HLS" / "VideoAudio audiobook HLS").</param>
+    /// twin / "VideoAudio HLS" / "VideoAudio audiobook HLS").</param>
     /// <param name="validate">The path's verdict pairing over
     /// <see cref="ValidateHlsCacheAsync"/> (a closure binding the cached
     /// FileInfo, key, and the caller's art ticks).</param>
@@ -2319,7 +2324,6 @@ public partial class VideoAudioController : ControllerBase
                     string videoUrl = $"{validation.ServerUrl}/Videos/{itemId}/stream?static=true";
                     return BuildEpisodeAudioHlsFfmpegArguments(videoUrl, startTicks, playlistPath, segmentPath, hlsBaseUrl, sourceAudioCodec);
                 },
-                EstimateScalePerMille = 1000L,
                 LogLabel = "VideoAudio episode AUDIO HLS",
                 MonitorLabel = "EpisodeAudio",
                 FailureErrorBody = "Episode audio HLS generation failed",
@@ -2409,175 +2413,6 @@ public partial class VideoAudioController : ControllerBase
     {
         string tail = startTicks > 0 ? $"-{startTicks}" : string.Empty;
         return $"{itemId}-speed-{ratePerMille}{tail}";
-    }
-
-    /// <summary>
-    /// Stream a PLAYBACK-SPEED atempo HLS transcode of an item's audio (JF-636):
-    /// the first audio stream alone (<c>-map 0:a:0</c>) time-stretched by
-    /// <c>ffmpeg -af atempo</c> (pitch-preserving; 0.5-2.0 per instance, so every
-    /// served 0.75x..2.0x step needs exactly one). Custom skills have no native
-    /// rate control (the MSAPI-only platform limit), so speed changes re-launch
-    /// the item at this endpoint on the AudioPlayer path. The optional
-    /// <c>?start=&lt;ticks&gt;</c> is CONTENT-relative: it input-seeks the source
-    /// (<c>-ss</c> before <c>-i</c>) and the atempo filter runs over the
-    /// remainder, so the served output timeline starts at position 0 and the
-    /// paired AudioPlayer.Play directive offset must be 0 (the JF-507 shape; the
-    /// launch-side content position rides the launch base instead).
-    /// Mirrors <see cref="StreamHlsEpisodeAudioCore"/>: per-key cache dir,
-    /// per-key lock, first-segment wait, partial playlist, background monitor,
-    /// encode gate. Rate 1000 is accepted and encodes transparently (atempo at
-    /// identity): the launch side never mints it (rate 1000 launches keep the
-    /// static/codec-routed URL), but the endpoint must not 404 a URL its own
-    /// table calls valid.
-    /// </summary>
-    /// <param name="itemId">The Jellyfin item ID (GUID-validated, token-scoped).</param>
-    /// <param name="ratePerMille">Playback rate in per-mille form; must be one of the six served steps.</param>
-    /// <param name="startTicks">Optional CONTENT resume position in .NET ticks (0 to play from the start).</param>
-    /// <returns>An HLS playlist (.m3u8) file.</returns>
-    [HttpGet("~/alexaskill/api/audio-speed/{itemId}/{ratePerMille:int}/stream.m3u8")]
-    [AllowAnonymous]
-    public async Task<ActionResult> StreamHlsAudioSpeed(
-        [FromRoute] string itemId,
-        [FromRoute] int ratePerMille,
-        [FromQuery(Name = "start")] long? startTicks = null)
-    {
-        // ValidateSignedRoute (JF-664): for a doubly-invalid request (non-GUID id +
-        // unserved rate) the id 400 wins here, matching GetAudioSpeedSegment and
-        // every other route on that shape. JF-651 kept this route off the shared
-        // preamble only because the Core checked the rate first; the decision is
-        // now made deliberately. The token check still precedes the Core's rate
-        // check, so a GUID with a bad rate and no token keeps its 401; the segment
-        // sibling answers that triply-invalid shape with the rate 400 instead
-        // (deliberate, JF-651): the split is ratified and pinned by JF-671
-        // (AudioSpeedRoutes_TriplyInvalid_GuidPlusUnservedRatePlusNoToken_RatifiedSplit
-        // carries the rationale).
-        ActionResult? routeError = ValidateSignedRoute(itemId);
-        if (routeError != null)
-        {
-            return routeError;
-        }
-
-        return await StreamHlsAudioSpeedCore(itemId, ratePerMille, startTicks ?? 0).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Build and serve the atempo speed playlist: constructs the variant's spec
-    /// ((rate, start)-keyed cache key, atempo ffmpeg arguments, the
-    /// same-device-supersede hooks) and delegates to
-    /// <see cref="ServeVariantHlsAsync"/>, the shared
-    /// cache/lock/gate/monitor machinery.
-    /// </summary>
-    /// <param name="itemId">GUID-validated item ID.</param>
-    /// <param name="ratePerMille">Playback rate in per-mille form (validated against the served steps).</param>
-    /// <param name="startTicks">CONTENT encode start position in ticks (0 = from the beginning).</param>
-    /// <returns>The playlist, or an error result.</returns>
-    private async Task<ActionResult> StreamHlsAudioSpeedCore(string itemId, int ratePerMille, long startTicks)
-    {
-        if (!Alexa.Util.PlaybackSpeed.IsValidPerMille(ratePerMille))
-        {
-            _logger.LogWarning("AudioSpeed HLS: rejected unserved rate {RatePerMille}/1000 for item {ItemId}", ratePerMille, itemId);
-            return BadRequest(new { error = "Unsupported playback rate" });
-        }
-
-        var validation = ValidateVideoAudioRequest(itemId);
-        if (validation.Error != null)
-        {
-            return validation.Error;
-        }
-
-        if (startTicks < 0)
-        {
-            startTicks = 0;
-        }
-
-        // Read once: both the supersede hook and the live-registration hook below
-        // need the owning device hint from the same request query.
-        string? deviceIdHint = HttpContext.Request.Query["d"];
-
-        string cacheKey = AudioSpeedCacheKey(itemId, ratePerMille, startTicks);
-        long remainingTicks = Math.Max(0, (validation.Item.RunTimeTicks ?? 0) - startTicks);
-        if (remainingTicks == 0)
-        {
-            // The fresh-episode probe, same as the episode-audio twin (JF-1016
-            // device round 8).
-            long? probed = await ProbeMediaDurationTicksAsync(validation.FfmpegPath, validation.Item.Path).ConfigureAwait(false);
-            if (probed is > 0)
-            {
-                remainingTicks = Math.Max(0, probed.Value - startTicks);
-                _logger.LogInformation("VideoAudio audio-speed HLS: item {ItemId} has no runtime metadata; ffprobe-derived duration {Seconds:F1}s feeds the pre-write listing", itemId, remainingTicks / 10000000.0);
-            }
-        }
-        // ONE base URL for ffmpeg and the prewrite (the N3 hoist, same as the episode
-        // twin).
-        string hlsBaseUrl = $"/alexaskill/api/audio-speed/{itemId}/{ratePerMille}/segments/{startTicks}/";
-
-        return await ServeVariantHlsAsync(
-            validation,
-            new VariantHlsSpec
-            {
-                CacheKey = cacheKey,
-                ArtModifiedTicks = 0, // art-irrelevant: the encode renders no art (JF-636)
-                BuildFfmpegArgs = (playlistPath, segmentPath) =>
-                {
-                    _logger.LogDebug(
-                        "VideoAudio audio-speed HLS: itemId={ItemId}, rate={RatePerMille}/1000, startTicks={StartTicks}",
-                        itemId, ratePerMille, startTicks);
-                    // Segment URLs point at the dedicated speed-segments route: it
-                    // embeds the rate and start position (the directory key) in the
-                    // path, never touching the generic or episode segments routes.
-                    // The atempo filter decodes whatever container the item lives in
-                    // (an Audio item's MP3/FLAC or a series-shape Episode's MKV audio
-                    // track), so the source URL follows the item's own kind: audio
-                    // items via /Audio, video items via /Videos.
-                    bool videoKind = validation.Item is MediaBrowser.Controller.Entities.Movies.Movie
-                        or MediaBrowser.Controller.Entities.TV.Episode;
-                    string sourceUrl = videoKind
-                        ? $"{validation.ServerUrl}/Videos/{itemId}/stream?static=true"
-                        : $"{validation.ServerUrl}/Audio/{itemId}/stream?static=true";
-                    return BuildAudioSpeedHlsFfmpegArguments(sourceUrl, startTicks, ratePerMille, playlistPath, segmentPath, hlsBaseUrl);
-                },
-                // JF-636 review: the budget must estimate the OUTPUT, not the content:
-                // atempo stretches (0.75x writes 1.33x the content duration of AAC) and
-                // compresses (2x writes half), so the flat content-runtime estimate is
-                // scaled by the inverse rate.
-                EstimateScalePerMille = ratePerMille,
-                LogLabel = "VideoAudio audio-speed HLS",
-                MonitorLabel = "AudioSpeed",
-                FailureErrorBody = "Audio speed HLS generation failed",
-                LogCachedHit = () => _logger.LogDebug("VideoAudio audio-speed HLS: serving cached playlist for item {ItemId} (rate={RatePerMille}/1000, start={StartTicks})", itemId, ratePerMille, startTicks),
-                LogConcurrentHit = () => _logger.LogDebug("VideoAudio audio-speed HLS: serving playlist generated by concurrent request for item {ItemId} (rate={RatePerMille}/1000, start={StartTicks})", itemId, ratePerMille, startTicks),
-                // The wait ceiling calibration lives in WaitForFirstSegmentOrKillAsync's doc.
-                LogFirstSegmentFailure = exitCode => _logger.LogWarning("VideoAudio audio-speed HLS: ffmpeg failed to create first segment for item {ItemId} (rate={RatePerMille}/1000, exit code {ExitCode})", itemId, ratePerMille, exitCode),
-                // JF-1016: same shape, with the variant's real axes: the rate-scaled
-                // OUTPUT timeline (the writer scales content ticks by 1000/rate) and the
-                // speed family's log identity.
-                PrewriteGateTicks = () => remainingTicks,
-                WritePrewrittenListing = (prewrittenPath, token) =>
-                    WriteVariantPlaylist(
-                        prewrittenPath,
-                        hlsBaseUrl,
-                        remainingTicks,
-                        ratePerMille,
-                        token),
-                WindowedServe = AudioSpeedWindowedPrewriteServe,
-                LogServingPartial = () => _logger.LogDebug("VideoAudio audio-speed HLS: serving partial playlist for item {ItemId} (rate={RatePerMille}/1000, start={StartTicks})", itemId, ratePerMille, startTicks),
-                // JF-636: supersede this DEVICE's other speed encodes of this item (see
-                // _activeAudioSpeedEncodeProcesses). Runs INSIDE the per-key lock, after
-                // the cache fast paths: a variant that had a valid cache entry returned
-                // already, so anything still running here is abandoned by this launch.
-                // JF-668: the SAME-KEY displaced entry dies here too, before the new
-                // ffmpeg starts (the first-segment-wait window closer; see
-                // KillDisplacedSpeedEncode).
-                SupersedeStaleEncodes = () =>
-                {
-                    KillDisplacedSpeedEncode(cacheKey);
-                    KillSupersededSpeedEncodes(itemId, cacheKey, deviceIdHint);
-                },
-                // Registered only once the encode is provably live (the first-segment
-                // wait succeeded); the failure paths never enter the registry, so a
-                // registry entry always names a running encode to supersede later.
-                OnEncodeLive = process => RegisterLiveSpeedEncode(process, cacheKey, deviceIdHint),
-            }).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -2722,8 +2557,11 @@ public partial class VideoAudioController : ControllerBase
     internal static int EncodeGateConfiguredCapacityForTest => _encodeGateCapacity;
 
     /// <summary>
-    /// The ONE variant-HLS serve core (JF-637, collapsing the JF-507 episode-audio
-    /// and JF-636 audio-speed twins, each ~120 lines of copied machinery): cache
+    /// The ONE variant-HLS serve core (JF-637, collapsing the JF-507
+    /// episode-audio and JF-636 audio-speed twins, each ~120 lines of copied
+    /// machinery; the audio-speed variant left this core for the paced
+    /// progressive MP3 route in JF-1018, leaving episode-audio the sole
+    /// remaining caller): cache
     /// fast path with the JF-499 W3 vanish guard, per-key lock + stub cleanup +
     /// concurrent-generated serve, JF-498 per-file debris cleanup, the encode-flag
     /// bookkeeping with the double try/catch cleanup (flag marked via
@@ -2804,6 +2642,12 @@ public partial class VideoAudioController : ControllerBase
 
         using (await LockHlsItemAsync(spec.CacheKey, spec.ArtModifiedTicks).ConfigureAwait(false))
         {
+            // STANDING ORDERING CONSTRAINT: CleanupHlsStub touches directories
+            // and stays off a live writer only through its missing/empty-playlist
+            // guards plus the JF-428 pin protocol (a registered encode holds a
+            // pin); neither is pinned for a different position, so additional
+            // directory mutations belong AFTER it and after the re-probe below,
+            // never hoisted above this point.
             _cache.CleanupHlsStub(spec.CacheKey, spec.ArtModifiedTicks);
 
             HlsCacheProbe inLockProbe = await GetCachedHlsPlaylistLiveAwareAsync(_activeEpisodeEncodes, spec.CacheKey, spec.ArtModifiedTicks).ConfigureAwait(false);
@@ -2841,27 +2685,14 @@ public partial class VideoAudioController : ControllerBase
                 GuardInLockVanishFallThrough(_activeEpisodeEncodes, spec.CacheKey, spec.ArtModifiedTicks, cached.FullName, spec.LogLabel);
             }
 
-            // JF-636/JF-668: both registry kills run INSIDE the per-key lock after
-            // the cache fast paths (a variant with a valid cache entry returned
-            // already, so anything still running here is abandoned by this launch)
-            // and BEFORE this launch's directory recreation and debris sweep: the
-            // abandoned prior writer must be dead before those mutations, or its
-            // by-path segment opens and playlist rewrites land in the recreated
-            // directory (see KillDisplacedSpeedEncode). The stub cleanup above the
-            // hook also touches directories; it is kept from deleting under a live
-            // writer only by its missing/empty-playlist guards plus the JF-428 pin
-            // protocol (a registered encode holds a pin) - neither pinned for this
-            // ordering, so do not hoist further mutations above the hook.
-            spec.SupersedeStaleEncodes?.Invoke();
-
 #pragma warning disable CA3003 // paths derived from GUID-validated itemId
             string hlsDir = _cache.GetHlsDirectoryPath(spec.CacheKey, spec.ArtModifiedTicks);
             Directory.CreateDirectory(hlsDir);
 
             string playlistPath = Path.Combine(hlsDir, "stream.m3u8");
-            // 10-second segments (the audio-rate value shared by both variants; %04d
-            // caps at 9999): fewer, larger fetches through the public URL than the
-            // remux's 4s, and audio-only has no keyframe constraint.
+            // 10-second segments (the audio-rate value; %04d caps at 9999): fewer,
+            // larger fetches through the public URL than the remux's 4s, and
+            // audio-only has no keyframe constraint.
             string segmentPath = Path.Combine(hlsDir, "seg_%04d.ts");
 
             var ffmpegArgs = spec.BuildFfmpegArgs(playlistPath, segmentPath);
@@ -2887,7 +2718,7 @@ public partial class VideoAudioController : ControllerBase
                 ffmpegProcess = await StartFfmpegProcessGatedAsync(
                     validation.FfmpegPath,
                     ffmpegArgs,
-                    EstimateEpisodeAudioEncodeBytes(validation.Item.RunTimeTicks ?? 0) * 1000L / spec.EstimateScalePerMille,
+                    EstimateEpisodeAudioEncodeBytes(validation.Item.RunTimeTicks ?? 0),
                     hlsDir).ConfigureAwait(false);
             }
             catch
@@ -2945,8 +2776,6 @@ public partial class VideoAudioController : ControllerBase
                 {
                     return firstSegmentFailure;
                 }
-
-                spec.OnEncodeLive?.Invoke(ffmpegProcess);
             }
             catch
             {
@@ -3007,10 +2836,9 @@ public partial class VideoAudioController : ControllerBase
     /// <summary>
     /// The per-variant inputs of <see cref="ServeVariantHlsAsync"/> (JF-637): a
     /// variant contributes ONLY its real differences (cache key, art ticks,
-    /// ffmpeg arguments + context logging, size estimate, labels, log wording,
-    /// and its optional extras); the serve machinery itself is shared. The log
-    /// and serve delegates preserve each variant's exact message wording and
-    /// arguments (the speed variant interleaves its rate into the lines).
+    /// ffmpeg arguments + context logging, labels, log
+    /// wording); the serve machinery itself is shared. The log and serve
+    /// delegates preserve each variant's exact message wording and arguments.
     /// </summary>
     private sealed class VariantHlsSpec
     {
@@ -3029,22 +2857,10 @@ public partial class VideoAudioController : ControllerBase
         /// </summary>
         required public Func<string, string, List<string>> BuildFfmpegArgs { get; init; }
 
-        /// <summary>
-        /// The rate scale of the variant (1000 for unmodified playback, the
-        /// per-mille rate for speed variants). The pre-encode cache-budget
-        /// estimate (the JF-428 headroom input) scales inversely with it: a
-        /// 1.5x stream spends content 1.5x faster, so the same runtime covers
-        /// less wall time. A plain number, not a delegate: the estimate is
-        /// pure arithmetic over data the core already holds, so laziness buys
-        /// nothing (unlike <see cref="BuildFfmpegArgs"/>, whose laziness IS
-        /// load-bearing: it hides a media-streams read).
-        /// </summary>
-        required public long EstimateScalePerMille { get; init; }
-
-        /// <summary>Log prefix ("VideoAudio episode AUDIO HLS" / "VideoAudio audio-speed HLS").</summary>
+        /// <summary>Log prefix ("VideoAudio episode AUDIO HLS").</summary>
         required public string LogLabel { get; init; }
 
-        /// <summary>Monitor label ("EpisodeAudio" / "AudioSpeed").</summary>
+        /// <summary>Monitor label ("EpisodeAudio").</summary>
         required public string MonitorLabel { get; init; }
 
         /// <summary>The 500 response's error string on a first-segment failure.</summary>
@@ -3085,25 +2901,11 @@ public partial class VideoAudioController : ControllerBase
 
         /// <summary>Logs the final partial-playlist serve (with the variant's exact log line).</summary>
         required public Action LogServingPartial { get; init; }
-
-        /// <summary>
-        /// Optional extra inside the lock, after the cache fast paths and before
-        /// the encode directory is recreated (the speed variant's pre-start
-        /// same-key displacement kill and its same-device supersede kill: the
-        /// abandoned prior writer must be dead before any directory mutation).
-        /// </summary>
-        public Action? SupersedeStaleEncodes { get; init; }
-
-        /// <summary>
-        /// Optional extra once the encode is provably live (first segment on disk,
-        /// directory registered; the speed variant's live-encode registry).
-        /// </summary>
-        public Action<Process>? OnEncodeLive { get; init; }
     }
 
     /// <summary>
     /// The ONE first-segment wait (JF-637; the remux, song, episode-audio, and
-    /// audio-speed paths carried four inline copies): poll up to 200 x 100ms
+    /// the removed audio-speed HLS path carried four inline copies): poll up to 200 x 100ms
     /// (~20 seconds, the pathological-case ceiling) for ffmpeg's first segment
     /// file AND the playlist to appear on disk. ffmpeg creates the playlist
     /// atomically (.tmp rename), so once the segment file exists the playlist
@@ -4134,71 +3936,6 @@ public partial class VideoAudioController : ControllerBase
             new KeyValuePair<string, (Process Process, string? OwnerDeviceId)>(cacheKey, displaced),
             "VideoAudio audio-speed HLS: killing displaced speed encode {CacheKey} (a same-key re-encode is restarting its evicted variant)",
             cacheKey);
-    }
-
-    /// <summary>
-    /// Serve an individual HLS segment of the atempo speed variant (JF-636). A
-    /// dedicated route because the cache directory is keyed by the variant key,
-    /// which embeds the rate and start position: the path carries both so the
-    /// key can be recomputed. Mirrors <see cref="GetEpisodeAudioSegment"/>
-    /// (token validation, segment-name validation, hold-for-near-ahead-segment
-    /// of a running encode).
-    /// </summary>
-    /// <param name="itemId">The Jellyfin item ID (GUID-validated, token-scoped).</param>
-    /// <param name="ratePerMille">The playback rate carried in the playlist's segment URLs.</param>
-    /// <param name="startTicks">The encode start position carried in the playlist's segment URLs.</param>
-    /// <param name="segmentName">The segment file name (e.g. "seg_0000.ts").</param>
-    /// <returns>The segment file.</returns>
-    [HttpGet("~/alexaskill/api/audio-speed/{itemId}/{ratePerMille:int}/segments/{startTicks:long}/{segmentName}")]
-    [AllowAnonymous]
-    public async Task<ActionResult> GetAudioSpeedSegment(
-        [FromRoute] string itemId,
-        [FromRoute] int ratePerMille,
-        [FromRoute] long startTicks,
-        [FromRoute] string segmentName)
-    {
-        // Not ValidateSignedRoute (JF-651): the unserved-rate 400 sits between the
-        // itemId 400 and the token 401; a combined preamble would move it to one
-        // side, changing which error a bad-rate + bad-token request gets. The
-        // resulting triply-invalid split vs the playlist sibling is ratified and
-        // pinned by JF-671 (AudioSpeedRoutes_TriplyInvalid_GuidPlusUnservedRatePlusNoToken_RatifiedSplit
-        // carries the rationale).
-        if (string.IsNullOrWhiteSpace(itemId) || !Guid.TryParse(itemId, out _))
-        {
-            return BadRequest(new { error = "Invalid itemId format" });
-        }
-
-        if (!Alexa.Util.PlaybackSpeed.IsValidPerMille(ratePerMille))
-        {
-            return BadRequest(new { error = "Unsupported playback rate" });
-        }
-
-        ActionResult? tokenError = ValidateStreamToken(itemId, out _);
-        if (tokenError != null)
-        {
-            return tokenError;
-        }
-
-        if (!VideoAudioCache.IsValidSegmentName(segmentName))
-        {
-            _logger.LogWarning("VideoAudio audio-speed HLS: rejected invalid segment name '{SegmentName}' for item {ItemId}", segmentName, itemId);
-            return BadRequest(new { error = "Invalid segment name" });
-        }
-
-        string cacheKey = AudioSpeedCacheKey(itemId, ratePerMille, startTicks);
-        string? segmentPath = _cache.FindSegmentPath(cacheKey, segmentName);
-        if (segmentPath == null)
-        {
-            segmentPath = await TryHoldForNearAheadSegmentAsync(cacheKey, segmentName, HttpContext.RequestAborted).ConfigureAwait(false);
-            if (segmentPath == null)
-            {
-                return NotFound(new { error = "Segment not found" });
-            }
-        }
-
-#pragma warning disable CA3003 // segmentPath validated via GUID itemId + strict segment name pattern upstream
-        return PhysicalFile(segmentPath, "video/mp2t", enableRangeProcessing: true);
-#pragma warning restore CA3003
     }
 
     /// <summary>
@@ -5773,11 +5510,6 @@ public partial class VideoAudioController : ControllerBase
         "the listing's edge must walk at 1x against the live-edge-joining player, JF-1016 device round 5",
         "{LogLabel}: serving pre-written full listing for {EntityNoun} {EntityId} (encode in progress, JF-1016; windowed to the encoded region while the encode runs)",
         _activeEpisodeEncodes);
-
-    // The two variant families differ ONLY in the log label (the same registry,
-    // segments, floor/lead, and log shapes): one record, a with-expression label.
-    private static readonly WindowedPrewriteServeFamily AudioSpeedWindowedPrewriteServe =
-        EpisodeAudioWindowedPrewriteServe with { LogLabel = "VideoAudio audio-speed HLS" };
 
     private static readonly WindowedPrewriteServeFamily AudiobookWindowedPrewriteServe = new(
         "VideoAudio audiobook HLS",
@@ -7655,70 +7387,11 @@ public partial class VideoAudioController : ControllerBase
         => FlatHourlyEncodeBytes(runtimeTicks, 96L * 1024 * 1024);
 
     /// <summary>
-    /// Build ffmpeg argument list for the PLAYBACK-SPEED atempo HLS variant
-    /// (JF-636): the item's first audio stream ALONE mapped into MPEG-TS
-    /// (<c>-map 0:a:0</c>, no video track), time-stretched by
-    /// <c>-af atempo=&lt;rate&gt;</c> (pitch-preserving; the 0.75..2.0 steps all
-    /// fit one filter instance, range 0.5-2.0) and re-encoded to AAC 192k stereo
-    /// (<c>atempo</c> is a filter, so stream copy is impossible regardless of the
-    /// source codec; the AAC target matches
-    /// <see cref="EpisodeAudioCodecArgs"/>). Optional <paramref name="startTicks"/>
-    /// is a CONTENT-relative input seek (<c>-ss</c> BEFORE <c>-i</c>, the JF-507
-    /// shape): the output timeline starts at position 0 for that content
-    /// position. 10-second segments, event-style growth (append_list), no
-    /// -shortest.
-    /// </summary>
-    /// <param name="sourceUrl">Static stream URL of the source item (ffmpeg input; its first audio stream is what gets stretched).</param>
-    /// <param name="startTicks">CONTENT start position in .NET ticks (0 to encode from the beginning).</param>
-    /// <param name="ratePerMille">Playback rate in per-mille form (atempo = perMille/1000).</param>
-    /// <param name="playlistPath">Output playlist file path.</param>
-    /// <param name="segmentPath">Segment filename template (e.g. "seg_%04d.ts").</param>
-    /// <param name="hlsBaseUrl">Base URL prefix for segment references in the playlist.</param>
-    /// <returns>List of ffmpeg arguments (one token per entry).</returns>
-    internal static List<string> BuildAudioSpeedHlsFfmpegArguments(
-        string sourceUrl,
-        long startTicks,
-        int ratePerMille,
-        string playlistPath,
-        string segmentPath,
-        string hlsBaseUrl)
-    {
-        var args = new List<string>();
-
-        // Input seek BEFORE -i: starts reading at the CONTENT position. The output
-        // timeline starts at 0 for it, so the paired AudioPlayer.Play directive
-        // carries offset 0 and the launch base records the content position.
-        if (startTicks > 0)
-        {
-            args.Add("-ss");
-            args.Add(FormatSecondsInvariant(startTicks));
-        }
-
-        args.Add("-i");
-        args.Add(sourceUrl);
-
-        // Audio ONLY: no video mapping (the AudioPlayer surface has no video).
-        args.Add("-map");
-        args.Add("0:a:0");
-
-        // atempo, then AAC 192k stereo: a filter forbids stream copy, so the copy
-        // branch of the sibling audio paths does not exist here.
-        args.Add("-af");
-        args.Add($"atempo={(ratePerMille / 1000.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}");
-        args.AddRange(EpisodeAudioCodecArgs);
-
-        AppendEventAudioHlsTail(args, playlistPath, segmentPath, hlsBaseUrl);
-
-        return args;
-    }
-
-    /// <summary>
-    /// The SHARED HLS tail of the audio-rate event variants (the JF-507
-    /// audio-only episode encode and the JF-636 atempo speed encode, which differ
-    /// only in their seek/codec heads): 10-second MPEG-TS segments with
+    /// The HLS tail of the audio-rate event variant (the JF-507
+    /// audio-only episode encode): 10-second MPEG-TS segments with
     /// append_list event growth, the segment filename template, the segment base
     /// URL, and the playlist as the positional output. One definition so a
-    /// segment-duration or flag change lands once for both variants.
+    /// segment-duration or flag change lands once.
     /// </summary>
     /// <param name="args">The argument list under construction.</param>
     /// <param name="playlistPath">Output playlist file path.</param>
@@ -7829,16 +7502,22 @@ public partial class VideoAudioController : ControllerBase
             token);
 
     /// <summary>
-    /// Pre-write a complete HLS playlist for a VARIANT encode (JF-1016: episode-audio and
-    /// audio-speed): the variant twin of <see cref="WriteEpisodePlaylist"/>. Differs on
-    /// two real axes: the 10s target duration with 4-digit segment names (the variants'
-    /// <c>seg_%04d.ts</c> template), and the RATE SCALING, the variant family's own
-    /// contribution: an atempo encode's OUTPUT timeline is the content timeline scaled by
-    /// 1000/ratePerMille (a 1.5x speed encode of 993s of content produces ~662s of
-    /// stream), so the listing's span and segment count derive from the SCALED
-    /// duration or the listing would promise roughly rate/1000x the segments that will
-    /// ever exist. The runtime handed in is the REMAINING content timeline when the
-    /// encode is start-shifted (the served timeline begins at the seek point).
+    /// Pre-write a complete HLS playlist for a VARIANT encode (JF-1016; the
+    /// episode-audio variant is the only caller since the audio-speed HLS
+    /// route's removal): the variant twin of
+    /// <see cref="WriteEpisodePlaylist"/>. Differs on two real axes: the 10s
+    /// target duration with 4-digit segment names (the variant's
+    /// <c>seg_%04d.ts</c> template), and the RATE SCALING: an atempo encode's
+    /// OUTPUT timeline is the content timeline scaled by 1000/ratePerMille (a
+    /// 1.5x speed encode of 993s of content produces ~662s of stream), so the
+    /// listing's span and segment count derive from the SCALED duration or the
+    /// listing would promise roughly rate/1000x the segments that will ever
+    /// exist. The rate axis is DORMANT in production today (the sole caller
+    /// passes 1000; the atempo speed variant moved to the paced progressive
+    /// MP3 route in JF-1018, whose own writer is not this one) but stays a
+    /// real parameter with its pure-test pin. The runtime handed in is the
+    /// REMAINING content timeline when the encode is start-shifted (the served
+    /// timeline begins at the seek point).
     /// </summary>
     /// <param name="playlistPath">File path for the .m3u8 playlist.</param>
     /// <param name="hlsBaseUrl">Base URL prefix for segment references.</param>

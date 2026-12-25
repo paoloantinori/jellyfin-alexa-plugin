@@ -104,7 +104,8 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
     /// <see cref="VideoAudioController.LiveSpeedEncodeCacheKeysForTest"/>
     /// snapshot seam. SCOPE, stated honestly (rework round): this registry is
     /// the AUDIO-SPEED path only (<see cref="VideoAudioController.RegisterLiveSpeedEncode"/>'s
-    /// one production call site is the speed OnEncodeLive), so an encode on
+    /// one production call site is the progressive MP3 route's registration),
+    /// so an encode on
     /// the episode, song, or audiobook paths never enters it;
     /// (b) a pid-file sweep of the WHOLE per-test cache tree. Scope: only fakes
     /// that write ffmpeg.pid (exactly one committed fake does; real ffmpeg
@@ -4788,171 +4789,8 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
         Assert.IsType<BadRequestObjectResult>(result);
     }
 
-    /// <summary>A bare-GUID speed playlist request with no token must be rejected (401).</summary>
-    [Fact]
-    public async Task StreamHlsAudioSpeed_NoToken_Returns401()
-    {
-        var controller = CreateController();
-
-        ActionResult result = await controller.StreamHlsAudioSpeed(Guid.NewGuid().ToString(), 1500);
-
-        Assert.IsType<UnauthorizedObjectResult>(result);
-    }
-
-    /// <summary>Invalid GUID: 400 before anything else; unserved rate: 400 after the token.</summary>
-    [Fact]
-    public async Task StreamHlsAudioSpeed_InvalidItemId_Returns400()
-    {
-        var controller = CreateController();
-
-        ActionResult result = await controller.StreamHlsAudioSpeed("not-a-guid", 1500);
-
-        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
-        Assert.NotNull(badRequest.Value);
-    }
-
-    /// <summary>An unserved rate (off the six-step ladder) is rejected even with a valid token.</summary>
-    [Fact]
-    public async Task StreamHlsAudioSpeed_UnservedRate_Returns400()
-    {
-        string itemId = Guid.NewGuid().ToString();
-
-        var controller = CreateController(itemId);
-
-        ActionResult result = await controller.StreamHlsAudioSpeed(itemId, 1337);
-
-        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
-        Assert.NotNull(badRequest.Value);
-    }
-
     /// <summary>Serialize an ObjectResult's anonymous body for Contains assertions.</summary>
     private static string Body(object value) => System.Text.Json.JsonSerializer.Serialize(value);
-
-    /// <summary>
-    /// JF-664 pin: a doubly-invalid request (non-GUID id AND unserved rate) gets
-    /// the itemId 400 on BOTH audio-speed sibling routes, matching every other
-    /// route. The playlist route used to answer "Unsupported playback rate"
-    /// (its Core checked the rate before the id); the precedence is now decided:
-    /// the id 400 wins everywhere.
-    /// </summary>
-    [Fact]
-    public async Task AudioSpeedRoutes_DoublyInvalid_NonGuidIdPlusUnservedRate_BothReturnItemId400()
-    {
-        var controller = CreateController();
-
-        ActionResult playlistResult = await controller.StreamHlsAudioSpeed("not-a-guid", 1337);
-        var playlist400 = Assert.IsType<BadRequestObjectResult>(playlistResult);
-        Assert.Contains("Invalid itemId format", Body(playlist400.Value!), StringComparison.Ordinal);
-
-        ActionResult segmentResult = await controller.GetAudioSpeedSegment("not-a-guid", 1337, 0, "seg_0000.ts");
-        var segment400 = Assert.IsType<BadRequestObjectResult>(segmentResult);
-        Assert.Contains("Invalid itemId format", Body(segment400.Value!), StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// JF-671 pin: the TRIPLY-invalid shape (GUID id + unserved rate + no token)
-    /// is deliberately SPLIT between the siblings, and this pin ratifies it:
-    /// the playlist route checks id -> token -> rate (the playlist fetch is where
-    /// the client first presents its token, so auth precedes semantics there and
-    /// the answer is the 401 token body), while the segment route checks
-    /// id -> rate -> token (the rate is structural there: it names the variant
-    /// directory the segment URL resolves into, so the rate 400 wins). A future
-    /// alignment of either route to the other's order must flip THIS pin loudly,
-    /// not silently.
-    /// </summary>
-    [Fact]
-    public async Task AudioSpeedRoutes_TriplyInvalid_GuidPlusUnservedRatePlusNoToken_RatifiedSplit()
-    {
-        var controller = CreateController();
-        string guid = Guid.NewGuid().ToString();
-
-        ActionResult playlistResult = await controller.StreamHlsAudioSpeed(guid, 1337);
-        var playlist401 = Assert.IsType<UnauthorizedObjectResult>(playlistResult);
-        Assert.Contains("Invalid or expired stream token", Body(playlist401.Value!), StringComparison.Ordinal);
-
-        ActionResult segmentResult = await controller.GetAudioSpeedSegment(guid, 1337, 0, "seg_0000.ts");
-        var segment400 = Assert.IsType<BadRequestObjectResult>(segmentResult);
-        Assert.Contains("Unsupported playback rate", Body(segment400.Value!), StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// Cache-miss flow of the speed variant: an AUDIO item's static /Audio/ stream is
-    /// fed to ffmpeg with atempo + AAC, the encode lands in the variant directory,
-    /// and the partial playlist is served with the token injected into the
-    /// speed-segments URLs.
-    /// </summary>
-    [Fact]
-    public async Task StreamHlsAudioSpeed_CacheMiss_EncodesAtempoIntoVariantDirectory()
-    {
-        var episode = new MediaBrowser.Controller.Entities.Audio.Audio
-        {
-            Name = "IlPost episode",
-            Id = Guid.NewGuid(),
-            RunTimeTicks = TimeSpan.FromMinutes(45).Ticks
-        };
-
-        _libraryManagerMock.Setup(m => m.GetItemById(episode.Id)).Returns(episode);
-
-        long startTicks = TimeSpan.FromMinutes(10).Ticks;
-        string fakeFfmpegPath = WriteFakeFfmpeg("fake-ffmpeg-audio-speed",
-            "for last_arg in \"$@\"; do :; done\n" +
-            "dir=$(dirname \"$last_arg\")\n" +
-            "printf '%s\\n' \"$@\" > \"$dir/audio-speed-args.txt\"\n" +
-            "dd if=/dev/zero bs=1024 count=4 of=\"$dir/seg_0000.ts\" 2>/dev/null\n" +
-            "printf '#EXTM3U\\n#EXT-X-VERSION:3\\n#EXTINF:10.000,\\nseg_0000.ts\\n' > \"$last_arg\"\n" +
-            "exit 0\n");
-
-        var controller = CreateController(episode.Id.ToString());
-        controller.FfmpegPath = fakeFfmpegPath;
-
-        ActionResult result = await controller.StreamHlsAudioSpeed(episode.Id.ToString(), 1500, startTicks);
-
-        var content = Assert.IsType<ContentResult>(result);
-        Assert.Equal("application/vnd.apple.mpegurl", content.ContentType);
-        Assert.Contains("seg_0000.ts?token=", content.Content, StringComparison.Ordinal);
-
-        // The encode ran in the VARIANT directory with the atempo arguments and the
-        // audio-kind source URL.
-        string hlsDir = _cache.GetHlsDirectoryPath(VideoAudioController.AudioSpeedCacheKey(episode.Id.ToString(), 1500, startTicks), 0);
-        string recordedArgs = File.ReadAllText(Path.Combine(hlsDir, "audio-speed-args.txt"));
-
-        Assert.Contains($"/Audio/{episode.Id}/stream?static=true", recordedArgs, StringComparison.Ordinal);
-        Assert.Contains("-ss", recordedArgs, StringComparison.Ordinal);
-        Assert.Contains("atempo=1.5", recordedArgs, StringComparison.Ordinal);
-        Assert.Contains("0:a:0", recordedArgs, StringComparison.Ordinal);
-        Assert.DoesNotContain("-c:v", recordedArgs, StringComparison.Ordinal);
-        Assert.Contains($"/alexaskill/api/audio-speed/{episode.Id}/1500/segments/{startTicks}/", recordedArgs, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// The speed-segments route resolves the VARIANT directory (rate + start in the
-    /// path), serves its segments, and rejects a missing token.
-    /// </summary>
-    [Fact]
-    public async Task GetAudioSpeedSegment_ServesVariantDirectory_AndRejectsMissingToken()
-    {
-        string itemId = Guid.NewGuid().ToString();
-        long startTicks = TimeSpan.FromMinutes(10).Ticks;
-
-        string hlsDir = _cache.GetHlsDirectoryPath(VideoAudioController.AudioSpeedCacheKey(itemId, 1500, startTicks), 0);
-        Directory.CreateDirectory(hlsDir);
-        string segPath = Path.Combine(hlsDir, "seg_0000.ts");
-        File.WriteAllText(segPath, "segment-bytes");
-
-        var authorized = CreateController(itemId);
-        ActionResult served = await authorized.GetAudioSpeedSegment(itemId, 1500, startTicks, "seg_0000.ts");
-        var file = Assert.IsType<PhysicalFileResult>(served);
-        Assert.Equal("video/mp2t", file.ContentType);
-
-        // A different rate is a DIFFERENT directory: not found
-        ActionResult wrongRate = await authorized.GetAudioSpeedSegment(itemId, 1750, startTicks, "seg_0000.ts");
-        Assert.IsType<NotFoundObjectResult>(wrongRate);
-
-        // No token: rejected
-        var anonymous = CreateController();
-        ActionResult rejected = await anonymous.GetAudioSpeedSegment(itemId, 1500, startTicks, "seg_0000.ts");
-        Assert.IsType<UnauthorizedObjectResult>(rejected);
-    }
 
     // ========== JF-1018 Architecture B: the paced progressive MP3 route ==========
 
@@ -4987,6 +4825,42 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
 
         var badRequest = Assert.IsType<BadRequestObjectResult>(result);
         Assert.Contains("Unsupported playback rate", Body(badRequest.Value!), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The ratified audio-speed precedence (JF-671), now owned by the
+    /// progressive route alone after the HLS siblings' removal (JF-1024): the
+    /// DOUBLY-invalid shape (non-GUID id AND unserved rate) answers the
+    /// itemId 400 "Invalid itemId format", never the rate 400, because the
+    /// shared preamble's id check runs first on every route of the controller.
+    /// </summary>
+    [Fact]
+    public async Task AudioSpeedRoutes_DoublyInvalid_NonGuidIdPlusUnservedRate_ProgressiveAnswersItemId400()
+    {
+        var controller = CreateController();
+
+        ActionResult result = await controller.StreamAudioSpeedProgressive("not-a-guid", 1337);
+        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Contains("Invalid itemId format", Body(badRequest.Value!), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The ratified audio-speed precedence (JF-671): the TRIPLY-invalid shape
+    /// (GUID id + unserved rate + no token) answers the 401 token body, not
+    /// the rate 400, because token precedes semantics on the AudioPlayer-served
+    /// playlist route (the fetcher first presents its token here). The old
+    /// sibling split (the segment route answered id -> rate -> token) died
+    /// with the segment route; the surviving route's single ladder must not
+    /// silently realign.
+    /// </summary>
+    [Fact]
+    public async Task AudioSpeedRoutes_TriplyInvalid_GuidPlusUnservedRatePlusNoToken_ProgressiveAnswersToken401()
+    {
+        var controller = CreateController();
+
+        ActionResult result = await controller.StreamAudioSpeedProgressive(Guid.NewGuid().ToString(), 1337);
+        var unauthorized = Assert.IsType<UnauthorizedObjectResult>(result);
+        Assert.Contains("Invalid or expired stream token", Body(unauthorized.Value!), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -5412,17 +5286,19 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
     }
 
     /// <summary>
-    /// JF-636 efficiency review: a speed change mints a NEW (rate, start) encode
-    /// while the previous variant's ffmpeg is still running; the new encode must
-    /// KILL the superseded one minted by the SAME device (it can never be played
-    /// again by that launch), so quick speed cycling cannot strand abandoned
-    /// ~49x-realtime encodes on the shared encode gate. A different device's
-    /// variant of the same item must SURVIVE (tokens are item-scoped, queues
-    /// per-device). The fake ffmpeg records its PID, writes the first segment,
-    /// then sleeps.
+    /// JF-636 efficiency review, driven through the progressive route (ported
+    /// from the removed legacy HLS route in JF-1024): a speed change mints a
+    /// NEW (rate, start) encode while the previous variant's ffmpeg is still
+    /// running; the new encode must KILL the superseded one minted by the SAME
+    /// device (it can never be played again by that launch), so quick speed
+    /// cycling cannot strand abandoned far-above-realtime encodes on the
+    /// shared encode gate. A different device's variant of the same item must
+    /// SURVIVE (tokens are item-scoped, queues per-device). The fake ffmpeg
+    /// records its PID, writes burst-sized output (the first-frames wait's
+    /// completion predicate), then parks.
     /// </summary>
     [Fact]
-    public async Task StreamHlsAudioSpeed_NewLaunch_KillsSameDeviceSupersededEncode_SparesOtherDevices()
+    public async Task StreamAudioSpeedProgressive_NewLaunch_KillsSameDeviceSupersededEncode_SparesOtherDevices()
     {
         var episode = new MediaBrowser.Controller.Entities.Audio.Audio
         {
@@ -5433,23 +5309,20 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
 
         _libraryManagerMock.Setup(m => m.GetItemById(episode.Id)).Returns(episode);
 
-        string fakeFfmpegPath = WriteFakeFfmpeg("fake-ffmpeg-audio-speed-sleeper",
+        string fakeFfmpegPath = WriteFakeFfmpeg("fake-ffmpeg-audio-speed-mp3-cycler",
             "for last_arg in \"$@\"; do :; done\n" +
             "dir=$(dirname \"$last_arg\")\n" +
             "echo $$ > \"$dir/ffmpeg.pid\"\n" +
-            "dd if=/dev/zero bs=1024 count=4 of=\"$dir/seg_0000.ts\" 2>/dev/null\n" +
-            "printf '#EXTM3U\\n#EXT-X-VERSION:3\\n#EXTINF:10.000,\\nseg_0000.ts\\n' > \"$last_arg\"\n" +
+            "dd if=/dev/zero bs=1024 count=1080 of=\"$last_arg\" 2>/dev/null\n" +
             "sleep 300\n");
 
         // JF-730: the launches and asserts sit inside try/finally because the
         // scenario deliberately leaves live sleep-300 encodes (device B's spared
         // 1.75x and device A's final 2.0x), each holding an encode-gate slot
         // (default cap 2), and the encode gate releases a slot only on the
-        // process's own exit. A failing assert must not strand them: without the
-        // finally's kills the whole serialized class waited out the fake's sleep
-        // behind the full gate (the next gated test, measured on the pre-JF-730
-        // suite, blocked 299.42s on gate.WaitAsync, 84% of the class's wall
-        // clock, until the first sleeper's sleep expired).
+        // process's own exit. A failing assert must not strand them: without
+        // the finally's kills the whole serialized class waited out the fake's
+        // sleep behind the full gate (the pre-JF-730 299.42s class stall).
         // Since JF-731 the finally is the KILL half only (defense-in-depth with
         // the test's own scenario knowledge): the gate DRAIN and its assert are
         // owned once for the whole class by the Dispose-level backstop
@@ -5463,44 +5336,33 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
             // Device A starts the 1.5x variant.
             var first = CreateController(episode.Id.ToString(), "device-A", fakeFfmpegPath);
             ActionResult firstResult = await LaunchWithinAsync(
-                () => first.StreamHlsAudioSpeed(episode.Id.ToString(), speedRates[0], 0),
+                () => first.StreamAudioSpeedProgressive(episode.Id.ToString(), speedRates[0]),
                 "device A's initial");
-            Assert.IsType<ContentResult>(firstResult);
+            Assert.IsType<PacedProgressiveMp3Result>(firstResult);
 
-            string hlsDir = _cache.GetHlsDirectoryPath(VideoAudioController.AudioSpeedCacheKey(episode.Id.ToString(), speedRates[0], 0), 0);
-            string pidPath = Path.Combine(hlsDir, "ffmpeg.pid");
-            Assert.True(File.Exists(pidPath), "the fake ffmpeg never ran");
-            int pid = int.Parse(File.ReadAllText(pidPath).Trim());
+            string firstKey = VideoAudioController.AudioSpeedCacheKey(episode.Id.ToString(), speedRates[0], 0);
+            Process? parked = VideoAudioController.LiveSpeedEncodeProcess(firstKey);
+            Assert.NotNull(parked);
 
             // Device B launches a different variant of the SAME item: A's encode must
             // survive (a different Echo may be actively consuming it).
             var other = CreateController(episode.Id.ToString(), "device-B", fakeFfmpegPath);
             ActionResult otherResult = await LaunchWithinAsync(
-                () => other.StreamHlsAudioSpeed(episode.Id.ToString(), speedRates[1], 0),
+                () => other.StreamAudioSpeedProgressive(episode.Id.ToString(), speedRates[1]),
                 "device B's spared-variant");
-            Assert.IsType<ContentResult>(otherResult);
-            Assert.False(ProcessDead(pid), "another device's launch must not kill device A's live variant");
+            Assert.IsType<PacedProgressiveMp3Result>(otherResult);
+            Assert.False(ProcessDead(parked), "another device's launch must not kill device A's live variant");
 
             // Device A cycles to a new rate: its own 1.5x encode is superseded and dies.
             var second = CreateController(episode.Id.ToString(), "device-A", fakeFfmpegPath);
             ActionResult secondResult = await LaunchWithinAsync(
-                () => second.StreamHlsAudioSpeed(episode.Id.ToString(), speedRates[2], 0),
+                () => second.StreamAudioSpeedProgressive(episode.Id.ToString(), speedRates[2]),
                 "device A's superseding");
-            Assert.IsType<ContentResult>(secondResult);
+            Assert.IsType<PacedProgressiveMp3Result>(secondResult);
 
-            bool dead = false;
-            for (int i = 0; i < 50; i++)
-            {
-                if (ProcessDead(pid))
-                {
-                    dead = true;
-                    break;
-                }
-
-                await Task.Delay(100);
-            }
-
-            Assert.True(dead, $"the superseded speed encode (pid {pid}) survived the new launch");
+            Assert.True(
+                await WaitUntilAsync(() => ProcessDead(parked), TimeSpan.FromSeconds(5), 100),
+                "the superseded speed encode survived the new launch");
         }
         finally
         {
@@ -5514,6 +5376,92 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
                 KillEncodeByPidFile(_cache.GetHlsDirectoryPath(cacheKey, 0));
             }
 
+            await FenceTempDirEncodesDeadAsync();
+        }
+    }
+
+    /// <summary>
+    /// JF-668 (the earlier displacement kill), driven through the progressive
+    /// route (ported from the removed legacy HLS route in JF-1024): a same-key
+    /// re-encode must kill the displaced prior ffmpeg at the pre-start
+    /// position inside the per-key lock, BEFORE the new ffmpeg starts. The
+    /// JF-665 registration-time kill fires only after the NEW encode's
+    /// first-frames wait succeeds, and in that window the abandoned prior
+    /// ffmpeg keeps writing BY PATH into the recreated directory (both
+    /// processes can truncate each other's output; the new encode's liveness
+    /// proof can even be satisfied by the prior encode's first bytes). Driven
+    /// with the prior encode planted on the registration seam (the endpoint
+    /// cannot produce the interleave without racing a live encode's
+    /// directory): the fake ffmpeg probes the prior process's /proc state at
+    /// its start and writes prior-state.txt BEFORE its first output bytes, so
+    /// the file reads dead iff the kill landed within the probe's 2s tolerance
+    /// (the 40x0.05s loop accepts SIGKILL delivery latency under loaded
+    /// runners; a strict single read would trade the deterministic red for a
+    /// scheduler-dependent CI false-red; state Z counts as dead because a
+    /// killed-but-unreaped process stays a zombie, and a missing /proc entry
+    /// counts as dead too, all via shell builtins so no tool absence can fake
+    /// a dead read). A kill that only follows the first-frames wait reads
+    /// alive deterministically: the snapshot precedes the burst write the wait
+    /// polls for, which is the red shape (verified on the pre-removal HLS
+    /// route: with the earlier kill commented out the pin failed with
+    /// prior-state=alive on both TFMs).
+    /// </summary>
+    [Fact]
+    public async Task StreamAudioSpeedProgressive_SameKeyReEncode_KillsDisplacedEncodeBeforeNewFfmpegStarts()
+    {
+        var episode = new MediaBrowser.Controller.Entities.Audio.Audio
+        {
+            Name = "JF-668 earlier kill episode",
+            Id = Guid.NewGuid(),
+            RunTimeTicks = TimeSpan.FromMinutes(60).Ticks
+        };
+
+        _libraryManagerMock.Setup(m => m.GetItemById(episode.Id)).Returns(episode);
+
+        // The displaced prior encode: a real sh sleeper planted under the exact
+        // cache key this route is about to re-encode.
+        string cacheKey = VideoAudioController.AudioSpeedCacheKey(episode.Id.ToString(), 1500, 0);
+        using var prior = Process.Start(new ProcessStartInfo("/bin/sh", "-c \"sleep 300\""))!;
+
+        string fakeFfmpegPath = WriteFakeFfmpeg("fake-ffmpeg-jf668-earlier-kill-mp3",
+            "for last_arg in \"$@\"; do :; done\n" +
+            "dir=$(dirname \"$last_arg\")\n" +
+            "state=alive\n" +
+            "i=0\n" +
+            "while [ $i -lt 40 ]; do\n" +
+            "  pstate=S\n" +
+            $"  if [ -r /proc/{prior.Id}/stat ]; then read -r _p _c pstate _r < /proc/{prior.Id}/stat; fi\n" +
+            $"  if [ ! -e /proc/{prior.Id}/stat ] || [ \"$pstate\" = \"Z\" ]; then state=dead; break; fi\n" +
+            "  sleep 0.05\n" +
+            "  i=$((i+1))\n" +
+            "done\n" +
+            "echo $state > \"$dir/prior-state.txt\"\n" +
+            "dd if=/dev/zero bs=1024 count=1080 of=\"$last_arg\" 2>/dev/null\n" +
+            "sleep 300\n");
+
+        var controller = CreateController(episode.Id.ToString(), "device-A", fakeFfmpegPath);
+        try
+        {
+            controller.RegisterLiveSpeedEncode(prior, cacheKey, "device-A");
+
+            ActionResult result = await controller.StreamAudioSpeedProgressive(episode.Id.ToString(), 1500);
+            Assert.IsType<PacedProgressiveMp3Result>(result);
+
+            string hlsDir = _cache.GetHlsDirectoryPath(cacheKey, 0);
+            string priorState = File.ReadAllText(Path.Combine(hlsDir, "prior-state.txt")).Trim();
+            Assert.True(
+                string.Equals(priorState, "dead", StringComparison.Ordinal),
+                $"the displaced prior encode was still {priorState} when the new ffmpeg started: the earlier displacement kill did not fire before the encode");
+        }
+        finally
+        {
+            try { if (!prior.HasExited) { prior.Kill(entireProcessTree: true); } } catch { /* already exited */ }
+            KillLiveEncode(cacheKey);
+
+            // Fence the kills to OBSERVED death (JF-731 review round; prior is
+            // this test's own handle, WaitForExit bounds it, the shared fence
+            // bounds the endpoint-launched encode).
+            prior.WaitForExit(5000);
             await FenceTempDirEncodesDeadAsync();
         }
     }
@@ -5606,8 +5554,8 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
 
     /// <summary>
     /// Per-launch tripwire (JF-730 gate round): a healthy speed launch
-    /// returns after its first-segment wait, bounded by the endpoint's own
-    /// ~20s ceiling; a supersede-kill ordering regression that moves the kill
+    /// returns after its first-frames wait, bounded by the route's own 10s
+    /// ceiling; a supersede-kill ordering regression that moves the kill
     /// AFTER the gate acquisition instead queues the launch behind the full
     /// gate for a whole encode lifetime and would otherwise pass silently
     /// ~300s later. The 30s budget sits above that ceiling and an order of
@@ -5626,8 +5574,8 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
     }
 
     /// <summary>
-    /// The <see cref="StreamHlsAudioSpeed_NewLaunch_KillsSameDeviceSupersededEncode_SparesOtherDevices"/>
-    /// pid probe (kept next to its only caller).
+    /// The shared pid probe (the leftover-encode fence and the pid-file corner
+    /// backstop are its callers).
     /// </summary>
     private static bool ProcessDead(int p)
     {
@@ -5637,6 +5585,28 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
             return probe.HasExited;
         }
         catch (ArgumentException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// The handle twin of the pid probe: a null or disposed handle reads as
+    /// dead by definition (the monitor disposes a killed encode's process,
+    /// and an already-released handle throws on HasExited).
+    /// </summary>
+    private static bool ProcessDead(Process? process)
+    {
+        if (process is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            return process.HasExited;
+        }
+        catch (InvalidOperationException)
         {
             return true;
         }
@@ -5741,91 +5711,6 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
         {
             try { if (!oldProcess.HasExited) { oldProcess.Kill(); } } catch { /* already exited */ }
             try { if (!newProcess.HasExited) { newProcess.Kill(); } } catch { /* already exited */ }
-        }
-    }
-
-    /// <summary>
-    /// JF-668 (the earlier displacement kill): a same-key re-encode must kill
-    /// the displaced prior ffmpeg at the pre-start position inside the per-key
-    /// lock, BEFORE the new ffmpeg starts. The JF-665 registration-time kill
-    /// fires only after the new encode's first-segment wait succeeds, and in
-    /// that window the abandoned prior ffmpeg keeps writing BY PATH into the
-    /// recreated directory (both processes can truncate each other's
-    /// seg_NNNN.ts; the new encode's liveness proof can even be satisfied by
-    /// the prior encode's seg_0000.ts). Driven through the REAL endpoint with
-    /// the prior encode planted on the registration seam (the endpoint cannot
-    /// produce the interleave without racing a live encode's directory): the
-    /// fake ffmpeg probes the prior process's /proc state at its start and
-    /// writes prior-state.txt BEFORE the first segment, so the file reads dead
-    /// iff the kill landed within the probe's 2s tolerance (the 40x0.05s loop
-    /// accepts SIGKILL delivery latency under loaded runners; a strict single
-    /// read would trade the deterministic red for a scheduler-dependent CI
-    /// false-red; state Z counts as dead because a
-    /// killed-but-unreaped process stays a zombie, and a missing /proc entry
-    /// counts as dead too, all via shell builtins so no tool absence can fake
-    /// a dead read). A kill that only follows the first-segment wait reads
-    /// alive deterministically: the snapshot precedes the segment write the
-    /// wait polls for, which is the red shape (verified: with the earlier kill
-    /// commented out the pin fails with prior-state=alive on both TFMs).
-    /// </summary>
-    [Fact]
-    public async Task StreamHlsAudioSpeed_SameKeyReEncode_KillsDisplacedEncodeBeforeNewFfmpegStarts()
-    {
-        var episode = new MediaBrowser.Controller.Entities.Audio.Audio
-        {
-            Name = "JF-668 earlier kill episode",
-            Id = Guid.NewGuid(),
-            RunTimeTicks = TimeSpan.FromMinutes(60).Ticks
-        };
-
-        _libraryManagerMock.Setup(m => m.GetItemById(episode.Id)).Returns(episode);
-
-        // The displaced prior encode: a real sh sleeper planted under the exact
-        // cache key this endpoint is about to re-encode.
-        string cacheKey = VideoAudioController.AudioSpeedCacheKey(episode.Id.ToString(), 1500, 0);
-        using var prior = Process.Start(new ProcessStartInfo("/bin/sh", "-c \"sleep 300\""))!;
-
-        string fakeFfmpegPath = WriteFakeFfmpeg("fake-ffmpeg-jf668-earlier-kill",
-            "for last_arg in \"$@\"; do :; done\n" +
-            "dir=$(dirname \"$last_arg\")\n" +
-            "state=alive\n" +
-            "i=0\n" +
-            "while [ $i -lt 40 ]; do\n" +
-            "  pstate=S\n" +
-            $"  if [ -r /proc/{prior.Id}/stat ]; then read -r _p _c pstate _r < /proc/{prior.Id}/stat; fi\n" +
-            $"  if [ ! -e /proc/{prior.Id}/stat ] || [ \"$pstate\" = \"Z\" ]; then state=dead; break; fi\n" +
-            "  sleep 0.05\n" +
-            "  i=$((i+1))\n" +
-            "done\n" +
-            "echo $state > \"$dir/prior-state.txt\"\n" +
-            "dd if=/dev/zero bs=1024 count=4 of=\"$dir/seg_0000.ts\" 2>/dev/null\n" +
-            "printf '#EXTM3U\\n#EXT-X-VERSION:3\\n#EXTINF:10.000,\\nseg_0000.ts\\n' > \"$last_arg\"\n" +
-            "sleep 300\n");
-
-        var controller = CreateController(episode.Id.ToString(), "device-A", fakeFfmpegPath);
-        try
-        {
-            controller.RegisterLiveSpeedEncode(prior, cacheKey, "device-A");
-
-            ActionResult result = await controller.StreamHlsAudioSpeed(episode.Id.ToString(), 1500, 0);
-            Assert.IsType<ContentResult>(result);
-
-            string hlsDir = _cache.GetHlsDirectoryPath(cacheKey, 0);
-            string priorState = File.ReadAllText(Path.Combine(hlsDir, "prior-state.txt")).Trim();
-            Assert.True(
-                string.Equals(priorState, "dead", StringComparison.Ordinal),
-                $"the displaced prior encode was still {priorState} when the new ffmpeg started: the earlier displacement kill did not fire before the encode");
-        }
-        finally
-        {
-            try { if (!prior.HasExited) { prior.Kill(entireProcessTree: true); } } catch { /* already exited */ }
-            KillLiveEncode(cacheKey);
-
-            // Fence the kills to OBSERVED death (JF-731 review round; prior is
-            // this test's own handle, WaitForExit bounds it, the shared fence
-            // bounds the endpoint-launched encode).
-            prior.WaitForExit(5000);
-            await FenceTempDirEncodesDeadAsync();
         }
     }
 

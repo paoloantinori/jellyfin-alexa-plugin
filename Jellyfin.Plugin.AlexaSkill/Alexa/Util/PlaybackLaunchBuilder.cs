@@ -475,7 +475,10 @@ public sealed class PlaybackLaunchBuilder
     /// launch base instead, and the JF-636 stream-vs-content arithmetic is
     /// unchanged. The token is the same item-scoped JF-309 HMAC as every
     /// other alexaskill stream endpoint. The legacy
-    /// <c>stream.m3u8</c> route stays live for pre-Architecture-B URLs.
+    /// <c>stream.m3u8</c> route this URL shape replaced was removed by
+    /// JF-1024 after the device round proved the paced serve: a pre-JF-1018
+    /// m3u8 URL now 404s at the routing layer, which is why the removal
+    /// waited for the deploy's in-flight playbacks to age out.
     /// </summary>
     /// <param name="itemId">Id of the item to stream.</param>
     /// <param name="ratePerMille">Playback rate in per-mille form (750..2000; the endpoint validates against the same table).</param>
