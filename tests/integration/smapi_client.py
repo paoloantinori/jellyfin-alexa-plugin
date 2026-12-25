@@ -183,6 +183,29 @@ def _slot_resolutions(slot: Any) -> list[dict]:
     return records
 
 
+def _entry_hypothesis(entry: dict) -> dict:
+    """Shape one Intent entry (considered or selected) into the hypothesis
+    form: {"intent": name, "slots": {slot: value}, "er": {slot: records}}.
+
+    Guarded, never raises: a malformed slot degrades to empty fields (a
+    non-dict slot reads as value None, never the raw object). The ONE
+    shaping definition, shared by considered_hypotheses and
+    selected_hypothesis so the two entry families can never drift.
+    """
+    slots: dict = {}
+    er: dict = {}
+    raw_slots = entry.get("slots")
+    if isinstance(raw_slots, dict):
+        for slot_name, slot in raw_slots.items():
+            slots[str(slot_name)] = (
+                slot.get("value") if isinstance(slot, dict) else None
+            )
+            per_authority = _slot_resolutions(slot)
+            if per_authority:
+                er[str(slot_name)] = per_authority
+    return {"intent": entry.get("name"), "slots": slots, "er": er}
+
+
 def considered_hypotheses(response: dict) -> list[dict]:
     """The FULL consideredIntents hypotheses (JF-968): the ONE extractor.
 
@@ -204,19 +227,28 @@ def considered_hypotheses(response: dict) -> list[dict]:
     for entry in response.get("consideredIntents") or []:
         if not isinstance(entry, dict):
             continue
-        slots: dict = {}
-        er: dict = {}
-        raw_slots = entry.get("slots")
-        if isinstance(raw_slots, dict):
-            for slot_name, slot in raw_slots.items():
-                slots[str(slot_name)] = (
-                    slot.get("value") if isinstance(slot, dict) else None
-                )
-                per_authority = _slot_resolutions(slot)
-                if per_authority:
-                    er[str(slot_name)] = per_authority
-        out.append({"intent": entry.get("name"), "slots": slots, "er": er})
+        out.append(_entry_hypothesis(entry))
     return out
+
+
+def selected_hypothesis(response: dict) -> dict | None:
+    """The SELECTED intent as one hypothesis-shaped entry, or None.
+
+    Live-proven 2026-12-25 (the JF-1022 canary characterization): profile-nlu
+    answers a CONFIDENT selection with an EMPTY consideredIntents list while
+    the selected intent's own slots carry the ER records - five of six canary
+    probes read no hypotheses from consideredIntents yet resolved with
+    ER_SUCCESS_MATCH inside selectedIntent.slots. Same shape as one
+    considered_hypotheses entry (the shared _entry_hypothesis), so a consumer
+    walking hypotheses can append this verbatim. None when selectedIntent is
+    absent, empty, or not a dict (a no-selection response; a truthy non-dict
+    is malformed, and this extractor degrades to None rather than raising -
+    parse_profile_nlu_result is the layer that names that shape an error).
+    """
+    selected = response.get("selectedIntent")
+    if not isinstance(selected, dict) or not selected:
+        return None
+    return _entry_hypothesis(selected)
 
 
 class SmapiClient:
@@ -677,11 +709,27 @@ class SmapiClient:
                         {"name": str, "value": str}
                 considered: the full consideredIntents hypotheses (list of
                         {intent, slots, er}; [] when none) via the ONE
-                        module-level extractor (considered_hypotheses)
+                        module-level extractor (considered_hypotheses), plus
+                        the selected hypothesis appended when the considered
+                        list does not already name it (the JF-1022
+                        confident-selection blind spot: the selected intent's
+                        ER records live only in selectedIntent.slots)
                 raw:   full response payload for debugging
         """
         selected = response.get("selectedIntent")
         considered = considered_hypotheses(response)
+        # JF-1022 code-review round: the confident-selection blind spot (a
+        # selected intent whose ER records live ONLY in selectedIntent.slots
+        # while consideredIntents reads empty - five of six live canary
+        # probes on 2026-12-25) must not hollow the forensic capture the way
+        # it hollowed the canary's verdict. The selected hypothesis is
+        # appended when the considered list does not already name it, so the
+        # ledger bridge and the lab run file both carry the records a triage
+        # needs to tell a confident ER match from a no-selection.
+        selected_entry = selected_hypothesis(response)
+        if selected_entry is not None and selected_entry.get("intent") not in {
+                hypothesis.get("intent") for hypothesis in considered}:
+            considered = [*considered, selected_entry]
         # JF-936 code review: a truthy NON-dict selectedIntent (malformed
         # response) is neither a crash nor a no-selection verdict: it raises
         # the distinct MalformedResponseError so the battery runner maps it

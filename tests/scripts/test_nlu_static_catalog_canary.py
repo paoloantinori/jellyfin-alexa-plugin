@@ -237,8 +237,14 @@ def test_real_it_locale_plans_all_six_wired_types():
 # ------------------------------------------------------- the runner
 
 
-def _ok_response(intent: str, slot: str, canonical: str, *, matched: bool = True):
-    """A raw profile-nlu response: the intent selected with ER on the slot."""
+def _ok_response(intent: str, slot: str, canonical: str, *, matched: bool = True,
+                 confident: bool = False):
+    """A raw profile-nlu response: the intent selected with ER on the slot.
+
+    ``confident`` emits the live confident-selection shape (JF-1022): the
+    same selectedIntent but an EMPTY consideredIntents list, the form
+    profile-nlu answers when the selection is confident.
+    """
     authority_record = {
         "status": {"code": "ER_SUCCESS_MATCH" if matched else "ER_SUCCESS_NO_MATCH"},
         "authority": f"AMAZON.{slot}",
@@ -248,7 +254,8 @@ def _ok_response(intent: str, slot: str, canonical: str, *, matched: bool = True
                 "resolutions": {"resolutionsPerAuthority": [authority_record]}}
     return {
         "selectedIntent": {"name": intent, "slots": {slot: slot_obj}},
-        "consideredIntents": [{"name": intent, "slots": {slot: slot_obj}}],
+        "consideredIntents": [] if confident
+        else [{"name": intent, "slots": {slot: slot_obj}}],
     }
 
 
@@ -378,6 +385,95 @@ def test_run_canary_carries_not_probeable_entries(models_dir):
         "probeable": False,
         "reason": "no committed sample can carry the value (single-slot only)",
     }
+
+
+# ------------------------------------------------- the selected-hypothesis
+# source (JF-1022 item 4, live-proven 2026-12-25: a confident selection
+# carries its ER records ONLY in selectedIntent.slots while consideredIntents
+# reads empty, so five of six probes on a fully alive catalog read the
+# dead-catalog signature from the considered walk alone).
+
+
+def test_run_canary_true_on_confident_selection_empty_considered(models_dir):
+    """The JF-1022 live shape end to end: the carrier selected the probe
+    intent, the value resolved on the catalog authority, and profile-nlu
+    returned NO considered hypotheses - the probe must read the selection."""
+    plan = catalog_canary.build_canary_plan(
+        "xx-XX", _snapshot({"SeriesName": "Breaking Bad"}), models_dir=models_dir
+    )
+    block = catalog_canary.run_canary(
+        plan,
+        lambda u: _ok_response("PlayEpisodeIntent", "series_name",
+                               "Breaking Bad", confident=True),
+        delay=0.0,
+    )
+    record = block["types"]["SeriesName"]
+    assert record["resolved"] is True
+    assert record["code"] == "ER_SUCCESS_MATCH"
+    assert record["authority"] == "AMAZON.series_name"
+
+
+def test_run_canary_false_with_code_on_confident_selection_no_match(models_dir):
+    """A confident selection whose value does NOT match keeps the honest
+    failed verdict WITH the code (catalog reachable, value unmatched)."""
+    plan = catalog_canary.build_canary_plan(
+        "xx-XX", _snapshot({"SeriesName": "Ghost_value"}), models_dir=models_dir
+    )
+    block = catalog_canary.run_canary(
+        plan,
+        lambda u: _ok_response("PlayEpisodeIntent", "series_name", "x",
+                               matched=False, confident=True),
+        delay=0.0,
+    )
+    record = block["types"]["SeriesName"]
+    assert record["resolved"] is False
+    assert record["code"] == "ER_SUCCESS_NO_MATCH"
+
+
+def test_run_canary_selected_other_intent_adds_no_source(models_dir):
+    """A selection that went to ANOTHER intent is not a source for the
+    probe: the steal keeps the documented ambiguous reading (resolved False,
+    code None), because a steal is indistinguishable at response level from
+    a dead catalog discouraging the value."""
+    plan = catalog_canary.build_canary_plan(
+        "xx-XX", _snapshot({"SeriesName": "Breaking Bad"}), models_dir=models_dir
+    )
+    block = catalog_canary.run_canary(
+        plan,
+        lambda u: _ok_response("PlaySongIntent", "series_name",
+                               "Breaking Bad", confident=True),
+        delay=0.0,
+    )
+    record = block["types"]["SeriesName"]
+    assert record["resolved"] is False
+    assert record["code"] is None and record["authority"] is None
+
+
+def test_run_canary_selected_match_beats_considered_no_match(models_dir):
+    """A match in EITHER source wins: a considered no-match must not mask a
+    selected match (the scan keeps the first-match-anywhere semantics)."""
+    no_match_slot = {"value": "brano rosanna",
+                     "resolutions": {"resolutionsPerAuthority": [
+                         {"status": {"code": "ER_SUCCESS_NO_MATCH"},
+                          "authority": "AMAZON.librarySong", "values": []}]}}
+    match_slot = {"value": "rosanna",
+                  "resolutions": {"resolutionsPerAuthority": [
+                      {"status": {"code": "ER_SUCCESS_MATCH"},
+                       "authority": "AMAZON.SongTitle",
+                       "values": [{"value": {"name": "rosanna"}}]}]}}
+    response = {
+        "selectedIntent": {"name": "PlayLibrarySongIntent",
+                            "slots": {"librarySong": match_slot}},
+        "consideredIntents": [
+            {"name": "PlayLibrarySongIntent", "slots": {"librarySong": no_match_slot}},
+        ],
+    }
+    verdict = catalog_canary._evaluate_probe(
+        response, "PlayLibrarySongIntent", "librarySong",
+        catalog_canary._default_hypotheses,
+    )
+    assert verdict["resolved"] is True
+    assert verdict["authority"] == "AMAZON.SongTitle"
 
 
 # ------------------------------------------------- block/entry helpers

@@ -290,6 +290,77 @@ public class PlaybackPositionProvenanceTests : PluginTestBase, IDisposable
             Times.Once);
     }
 
+    /// <summary>
+    /// JF-1022 item 6 (the 2026-12-25 device-round false positive): a NATURAL
+    /// finish whose composed position passes the item's STALE-SHORT metadata
+    /// runtime (the real media runs longer than the recorded runtime) persists
+    /// the COMPOSED position while the overshoot fits the metadata-drift
+    /// slack - the serve ends at the real EOF, so only the metadata can be
+    /// wrong, and the finished episode reads at/near its end instead of the
+    /// base-less partial position the conservative branch wrote (13:31
+    /// instead of played in the incident).
+    /// </summary>
+    [Fact]
+    public async Task PlaybackFinished_NaturalFinishPastStaleRuntime_PersistsComposedPosition()
+    {
+        var id = Guid.NewGuid();
+        var episode = Eac3Episode(id);
+        episode.RunTimeTicks = MinutesToTicks(27); // stale-short metadata
+        _fx.LibraryManager.Setup(lm => lm.GetItemById(id)).Returns(episode);
+        _queueManager.RecordLaunchBase(DeviceId, id.ToString(), MinutesToMs(20), enqueued: false);
+
+        var handler = new PlaybackFinishedEventHandler(
+            _fx.SessionManager.Object, _fx.Config, _fx.LoggerFactory, _queueManager, _fx.LibraryManager.Object);
+        await handler.HandleAsync(
+            EventRequest("AudioPlayer.PlaybackFinished", id, MinutesToMs(9)),
+            TestHelpers.CreateTestContext(DeviceId),
+            TestHelpers.CreateTestUser(),
+            CreateSession(),
+            CancellationToken.None);
+
+        // composed 29:00 > runtime 27:00 (a ~7% drift, inside the
+        // max(2min, 2:42) slack), and the finish is the current launch
+        // scope's own end (no displacement): the composed 29:00 is persisted.
+        _fx.SessionManager.Verify(
+            s => s.OnPlaybackStopped(It.Is<PlaybackStopInfo>(i => i.ItemId == id && i.PositionTicks == MinutesToTicks(29))),
+            Times.Once);
+    }
+
+    /// <summary>
+    /// The guard's real protection stands: a DISPLACEMENT finish (the old
+    /// stream ending behind a newer play, classified against the device's
+    /// latest start) keeps the conservative branch - its token is the foreign
+    /// one, and a composition past the runtime still yields the rate-adjusted
+    /// offset WITHOUT the base.
+    /// </summary>
+    [Fact]
+    public async Task PlaybackFinished_DisplacementFinishPastRuntime_KeepsConservativePosition()
+    {
+        var id = Guid.NewGuid();
+        var episode = Eac3Episode(id);
+        episode.RunTimeTicks = MinutesToTicks(27);
+        _fx.LibraryManager.Setup(lm => lm.GetItemById(id)).Returns(episode);
+        _queueManager.RecordLaunchBase(DeviceId, id.ToString(), MinutesToMs(20), enqueued: false);
+
+        // A newer stream for a DIFFERENT item already started: this finish is
+        // the displaced old stream's terminal event.
+        PlaybackReportOrdering.BeginStart(DeviceId, new PlaybackStartInfo { ItemId = Guid.NewGuid() });
+
+        var handler = new PlaybackFinishedEventHandler(
+            _fx.SessionManager.Object, _fx.Config, _fx.LoggerFactory, _queueManager, _fx.LibraryManager.Object);
+        await handler.HandleAsync(
+            EventRequest("AudioPlayer.PlaybackFinished", id, MinutesToMs(10)),
+            TestHelpers.CreateTestContext(DeviceId),
+            TestHelpers.CreateTestUser(),
+            CreateSession(),
+            CancellationToken.None);
+
+        // The conservative branch: the rate-adjusted 10:00 WITHOUT the base.
+        _fx.SessionManager.Verify(
+            s => s.OnPlaybackStopped(It.Is<PlaybackStopInfo>(i => i.ItemId == id && i.PositionTicks == MinutesToTicks(10))),
+            Times.Once);
+    }
+
     // ========== Store 2: the NearlyFinished recovery-pointer refresh ==========
 
     /// <summary>

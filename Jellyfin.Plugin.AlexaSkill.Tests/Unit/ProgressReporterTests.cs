@@ -339,4 +339,137 @@ public class ProgressReporterTests : PluginTestBase, IDisposable
 
         Assert.Equal(MinutesToTicks(27.5), composed);
     }
+
+    // ---- JF-1022 item 6: the trusted-composition branch ----
+    // The device-round false positive: a natural PlaybackFinished composed
+    // past the item's STALE-SHORT metadata runtime (the IlPost runtime ~52s
+    // short of the real media, composed 1669.4s vs runtime 1620s, ~3% past),
+    // the guard mislabeled the legitimate composition a stale launch scope,
+    // and the finished episode was marked at the base-less 810.775s instead
+    // of played. A finish the caller attests is the CURRENT launch scope
+    // (the ClassifyStop Real verdict) trusts a METADATA-DRIFT-SIZED overshoot
+    // (10% of runtime, 2-minute floor); a runtime-scale overshoot - the
+    // JF-447 ordering race where a same-item relaunch's directive replaced
+    // the scope before the old stream's Finished was processed - keeps the
+    // conservative branch even for a Real finish (the pre-change value that
+    // race persisted), and a foreign/stale token always does.
+
+    /// <summary>
+    /// (a) A trusted composition past a STALE-SHORT metadata runtime persists
+    /// the COMPOSED position when the overshoot fits the metadata-drift
+    /// slack: the serve ends at the real EOF, so only the metadata can be
+    /// wrong, and the finished item reads at/near its end.
+    /// </summary>
+    [Fact]
+    public void Compose_TrustedCompositionPastStaleShortRuntime_PersistsComposed()
+    {
+        // base 20:00, raw 5:00 at 1.5x = 7:30 content -> composed 27:30 on a
+        // 27:00 runtime: ~3% past, the device-round drift shape, inside the
+        // max(2min, 10% of 27:00 = 2:42) slack. The trusted finish persists
+        // 27:30 whole.
+        long raw = MinutesToTicks(5);
+        long composed = CreateReporter().ComposeItemAbsolutePosition(
+            raw, MinutesToMs(20), MinutesToTicks(27), "TrustedFinish", ratePerMille: 1500,
+            trustComposition: true);
+
+        Assert.Equal(MinutesToTicks(27.5), composed);
+    }
+
+    /// <summary>
+    /// (b) The default (foreign/stale token, every caller that does not attest
+    /// the current scope) keeps the conservative branch: the rate-adjusted
+    /// offset WITHOUT the base.
+    /// </summary>
+    [Fact]
+    public void Compose_UntrustedCompositionPastRuntime_KeepsTheConservativeBranch()
+    {
+        // Same shape as the trusted test above, flag left false: the base-less
+        // 7:30 (rate-adjusted) wins, the guard's original protection.
+        long raw = MinutesToTicks(5);
+        long composed = CreateReporter().ComposeItemAbsolutePosition(
+            raw, MinutesToMs(20), MinutesToTicks(27), "DisplacementFinish", ratePerMille: 1500);
+
+        Assert.Equal(MinutesToTicks(7.5), composed);
+    }
+
+    /// <summary>
+    /// (b2, the code-review bound) A RUNTIME-scale overshoot keeps the
+    /// conservative branch even for a TRUSTED finish: the JF-447 ordering race
+    /// (a same-item relaunch's directive replaced the scope before the old
+    /// stream's Finished was processed) classifies Real while composing the
+    /// old stream's offset with the NEW base; the slack must reject it, so
+    /// the race keeps exactly the pre-change value.
+    /// </summary>
+    [Fact]
+    public void Compose_TrustedRuntimeScaleOvershoot_KeepsTheConservativeBranch()
+    {
+        // base 20:00 (the new relaunch's), raw 5:00 of the OLD 1x stream
+        // composed at the NEW 2x rate = 10:00 content -> 30:00 on a 27:00
+        // runtime: ~11% past, beyond the max(2min, 2:42) slack. The trusted
+        // flag is set (the event classified Real in the race) and the guard
+        // still answers the conservative 10:00.
+        long raw = MinutesToTicks(5);
+        long composed = CreateReporter().ComposeItemAbsolutePosition(
+            raw, MinutesToMs(20), MinutesToTicks(27), "RaceFinish", ratePerMille: 2000,
+            trustComposition: true);
+
+        Assert.Equal(MinutesToTicks(10), composed);
+    }
+
+    /// <summary>
+    /// (c) Below the overshoot the flag changes nothing: a composition within,
+    /// or exactly ON, the runtime composes the same value either way (the
+    /// guard fires on strictly-past only, so the ON-runtime equality admits
+    /// the composed value under both flags).
+    /// </summary>
+    [Fact]
+    public void Compose_TrustedCompositionWithinOrOnRuntime_IsUnchanged()
+    {
+        long raw = MinutesToTicks(5);
+
+        // strictly within: composed 30:00 vs runtime 60:00.
+        long untrusted = CreateReporter().ComposeItemAbsolutePosition(
+            raw, MinutesToMs(20), MinutesToTicks(60), "TrustedFinish", ratePerMille: 2000);
+        long trusted = CreateReporter().ComposeItemAbsolutePosition(
+            raw, MinutesToMs(20), MinutesToTicks(60), "TrustedFinish", ratePerMille: 2000,
+            trustComposition: true);
+
+        Assert.Equal(MinutesToTicks(30), untrusted);
+        Assert.Equal(trusted, untrusted);
+
+        // exactly ON the runtime: composed 30:00 vs runtime 30:00, both flags.
+        long onRuntimeUntrusted = CreateReporter().ComposeItemAbsolutePosition(
+            raw, MinutesToMs(20), MinutesToTicks(30), "TrustedFinish", ratePerMille: 2000);
+        long onRuntimeTrusted = CreateReporter().ComposeItemAbsolutePosition(
+            raw, MinutesToMs(20), MinutesToTicks(30), "TrustedFinish", ratePerMille: 2000,
+            trustComposition: true);
+
+        Assert.Equal(MinutesToTicks(30), onRuntimeUntrusted);
+        Assert.Equal(onRuntimeTrusted, onRuntimeUntrusted);
+    }
+
+    /// <summary>
+    /// The event-writer entry point threads the attestation: a scope-seeded
+    /// trusted finish composes through base + rate and persists the composed
+    /// value past a stale-short runtime (inside the slack), while the default
+    /// entry point (the displacement finish's call shape) keeps the
+    /// conservative value.
+    /// </summary>
+    [Fact]
+    public void ComposeEvent_TrustedNaturalFinish_PersistsComposed_DisplacementKeepsConservative()
+    {
+        var id = Guid.NewGuid();
+        _fx.LibraryManager.Setup(lm => lm.GetItemById(id))
+            .Returns(new MediaBrowser.Controller.Entities.Audio.Audio { Id = id, RunTimeTicks = MinutesToTicks(27) });
+        _queueManager.RecordLaunchBase(DeviceId, id.ToString(), MinutesToMs(20), enqueued: false, ratePerMille: 1500);
+
+        long trusted = CreateReporter().ComposeEventPositionTicks(
+            DeviceId, id, MinutesToMs(5), "PlaybackFinished", _queueManager, _fx.LibraryManager.Object,
+            trustComposition: true);
+        long conservative = CreateReporter().ComposeEventPositionTicks(
+            DeviceId, id, MinutesToMs(5), "PlaybackFinished", _queueManager, _fx.LibraryManager.Object);
+
+        Assert.Equal(MinutesToTicks(27.5), trusted);
+        Assert.Equal(MinutesToTicks(7.5), conservative);
+    }
 }

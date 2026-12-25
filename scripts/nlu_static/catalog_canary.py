@@ -421,20 +421,57 @@ def _default_hypotheses(response: dict) -> list[dict]:
     return considered_hypotheses(response)
 
 
+def _selected_entry(response: dict, intent: str) -> list[dict]:
+    """The SELECTED hypothesis as one scan source, when it IS the probe intent.
+
+    JF-1022 item 4, live-proven 2026-12-25: profile-nlu answers a confident
+    selection with an EMPTY consideredIntents list while the selected
+    intent's own slots carry the ER records, so a probe whose carrier won
+    arbitration read a bogus red (resolved False, code None - the same
+    signature as the JF-684 dead-catalog no-selection) for five of six
+    catalog types on a fully alive catalog. Reading the selection itself
+    closes that blind spot: the canary measures catalog resolution again,
+    not the consideredIntents population lottery. Empty for a no-selection
+    response, a malformed selectedIntent, or a selection that went to
+    ANOTHER intent: the steal case keeps its documented ambiguous reading
+    (the considered walk alone), because a steal is indistinguishable at
+    response level from a dead catalog discouraging the value - the
+    model_sha/build_etag fields are the check for that class.
+    """
+    try:
+        from smapi_client import selected_hypothesis  # noqa: PLC0415 - lazy on purpose
+    except ImportError as err:
+        raise RuntimeError(
+            "the canary's selected-hypothesis extractor lives in "
+            "tests/integration/smapi_client, which is not importable here; "
+            "put tests/integration on sys.path (the suite and the lab "
+            "bootstraps both do)"
+        ) from err
+    selected = selected_hypothesis(response)
+    if selected is None or selected.get("intent") != intent:
+        return []
+    return [selected]
+
+
 def _evaluate_probe(response, intent: str, slot: str, hypotheses_fn) -> dict:
     """Whether the canary value resolved with ER on a catalog authority.
 
     The probe intent can appear MULTIPLE times in consideredIntents with
-    different slot segmentations (the extractor's documented shape), so the
-    scan walks EVERY hypothesis matching the intent and resolves True on the
-    first ER_SUCCESS_MATCH found anywhere. Only when no matching hypothesis
-    carries a match does the probe read False: False with a code is an
-    explicit ER no-match, False with a null code is a no-selection or an
-    unfilled slot (the JF-684 dead-catalog signature either way). resolved
-    None never comes back from here; caller-level failures carry it.
+    different slot segmentations (the extractor's documented shape), and a
+    confident selection carries its ER records ONLY in the selected intent
+    (the JF-1022 live finding), so the scan walks every hypothesis matching
+    the intent from BOTH sources and resolves True on the first
+    ER_SUCCESS_MATCH found anywhere (the considered list keeps priority for
+    the first-seen code; a match in either source wins). Only when no
+    matching hypothesis carries a match does the probe read False: False
+    with a code is an explicit ER no-match, False with a null code is a
+    no-selection or an unfilled slot (the JF-684 dead-catalog signature
+    either way). resolved None never comes back from here; caller-level
+    failures carry it.
     """
     first_seen: dict | None = None
-    for hypothesis in hypotheses_fn(response):
+    sources = [*hypotheses_fn(response), *_selected_entry(response, intent)]
+    for hypothesis in sources:
         if hypothesis.get("intent") != intent:
             continue
         for record in hypothesis.get("er", {}).get(slot, []):

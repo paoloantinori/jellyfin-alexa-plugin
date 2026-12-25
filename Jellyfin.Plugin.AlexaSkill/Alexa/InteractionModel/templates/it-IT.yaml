@@ -117,10 +117,13 @@ explicit_intents:
       # the considered set: pure selection arbitration). The JF-877 F1 lesson
       # applies: the prefixed row is load-bearing, generalization alone does
       # not survive rebuilds. Every SpeedRate value and synonym gains the
-      # wrapper-tail form; the speed-up infinitive "accelerare" is not a
-      # synonym (round 8's ask was rallentare-only; a recorded follow-up).
-      # Goes live only at the next DLL deploy + it-IT rebuild: until then the
-      # fixture row "di rallentare" stays RED-UNTIL-DEPLOY.
+      # wrapper-tail form; the speed-up infinitive "accelerare" gained its
+      # synonym in JF-1022 (see the più-veloce value below; round 8's ask was
+      # rallentare-only and the gap was the recorded follow-up).
+      # Deployed green 2026-12-25 (the wave-1 batch: 'di rallentare' -> green
+      # in the post-deploy live battery); until the NEXT DLL deploy + it-IT
+      # rebuild the JF-1022 fixture row "di accelerare" is the
+      # RED-UNTIL-DEPLOY one.
       - "di {speed}"
     slots:
       - name: speed
@@ -1230,9 +1233,20 @@ types:
       - value: doppia velocità
         id: "2000"
         synonyms: [doppia, "il doppio", "due volte", due, "2"]
+      # JF-1022 item 1: the speed-up infinitive joins the value, mirroring how
+      # "rallentare" sits on the più-lentamente value (the JF-1016 round-8
+      # shape). Pre-fix live state (profile-nlu 2026-12-25, 4/4 stable): the
+      # wrapper tail "di accelerare" read NO_SELECTION with the considered
+      # trio [RepeatSingleOnIntent, PlaySongIntent, SetPlaybackSpeedIntent] -
+      # the identical pre-recovery signature the "di rallentare" anchor
+      # showed before its explicit row went live (the JF-1020 record); an
+      # unmatched custom-type value discourages selection (the JF-684
+      # finding applied to the static SpeedRate type), so the tail never
+      # reached the handler's DidNotCatchSpeed elicit on the live model (the
+      # lab arms' select-then-elicit shape was a lab-trainer difference).
       - value: più veloce
         id: faster
-        synonyms: [accelera, velocizza, "più rapidamente"]
+        synonyms: [accelera, accelerare, velocizza, "più rapidamente"]
       - value: più lentamente
         id: slower
         synonyms: [rallenta, rallentare, "più lento", "più piano"]

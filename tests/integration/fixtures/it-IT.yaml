@@ -245,6 +245,25 @@ tests:
     expected_intent: RepeatSingleOnIntent
     expected_slots: {}
 
+  # JF-1022 item 2: the 2-token di-compositions graduated from the JF-1020
+  # workingset (task-scoped pins) to permanent fixtures. The hazard they pin
+  # is PERMANENT: they are the only other 2-token "di X" rows in it-IT, so
+  # every new slotted wrapper-tail row (the JF-1020 "di {speed}" class)
+  # enters THEIR arbitration region. Evidence: both stayed RepeatSingleOnIntent
+  # on every JF-1020 lab arm including the fix builds, and live post-deploy
+  # (profile-nlu 2026-12-25, 2/2 each, the deployed model carrying the
+  # "di {speed}" row). The JF-1016 device round's repeat-family
+  # di-compositions ("di ripetere la coda" -> LoopAllOnIntent) show the
+  # region's other legitimate winner: a flip here is arbitration to triage,
+  # never a silent pass.
+  - utterance: "di ripeterlo"
+    expected_intent: RepeatSingleOnIntent
+    expected_slots: {}
+
+  - utterance: "di ripeterla"
+    expected_intent: RepeatSingleOnIntent
+    expected_slots: {}
+
   # JF-562 pin attempt, SKIPPED: AMAZON.RepeatIntent is declared (samples [])
   # in all 17 models with a RepeatIntentHandler behind it. Whether the bare
   # "ripeti" resolves to the BUILT-IN or stays with the curated Ripeti family
@@ -2099,6 +2118,23 @@ tests:
       speed: {}
 
   - utterance: "di rallentare"
+    expected_intent: SetPlaybackSpeedIntent
+    expected_slots:
+      speed: {}
+
+  # JF-1022 item 1: the speed-up infinitive's wrapper tail. The 'di {speed}'
+  # row (JF-1020) selects the intent, but 'accelerare' was no synonym on the
+  # più-veloce value, so the tail never resolved. RED-UNTIL-DEPLOY: the
+  # synonym lands in the template with this change and goes live only at the
+  # next DLL deploy + it-IT rebuild (the orchestrator's batch). Recorded
+  # pre-deploy live state (profile-nlu 2026-12-25, 4/4 stable): NO_SELECTION
+  # with the considered trio [RepeatSingleOnIntent, PlaySongIntent,
+  # SetPlaybackSpeedIntent], the identical pre-recovery signature the 'di
+  # rallentare' anchor showed before its row went live (an unmatched
+  # custom-type value discourages selection, the JF-684 finding applied to
+  # the static SpeedRate type; the lab arms' select-then-elicit shape was a
+  # lab-trainer difference, never observed on the live model).
+  - utterance: "di accelerare"
     expected_intent: SetPlaybackSpeedIntent
     expected_slots:
       speed: {}
