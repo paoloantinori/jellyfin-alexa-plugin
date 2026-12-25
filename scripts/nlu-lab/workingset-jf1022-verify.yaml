@@ -1,0 +1,8 @@
+# The JF-1022 post-rebuild verification (the accelerare pin going green;
+# the rallentare anchor as the sentinel).
+locale: it-IT
+tests:
+  - utterance: "di accelerare"
+    expected_intent: SetPlaybackSpeedIntent
+  - utterance: "di rallentare"
+    expected_intent: SetPlaybackSpeedIntent
