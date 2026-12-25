@@ -473,9 +473,9 @@ public class VideoAudioCache
     /// is never touched here, and since JF-1018 a directory holding either
     /// progressive speed-MP3 artifact (the completed <see cref="SpeedMp3FileName"/>
     /// or the in-flight <see cref="SpeedMp3PartialFileName"/>) is never
-    /// playlist-shaped debris either, so the legacy HLS route's stub cleanup
-    /// cannot delete a live or completed progressive generation of the same
-    /// key during the routes' coexistence window.
+    /// playlist-shaped debris either, so the stub cleanup cannot delete a
+    /// live or completed progressive generation of the same key (the guard
+    /// also shields episode-key collisions).
     /// </summary>
     /// <param name="itemId">The Jellyfin item ID.</param>
     /// <param name="artModifiedTicks">Ticks from the album art's DateModified.</param>
@@ -511,9 +511,8 @@ public class VideoAudioCache
 
         // JF-1018: a progressive speed-MP3 generation (live partial or
         // completed rename target) is never playlist-shaped stub debris;
-        // without this guard the legacy HLS route's stub cleanup would
-        // delete the coexisting progressive generation of the same key
-        // during the two transports' coexistence window.
+        // without this guard the stub cleanup would delete the progressive
+        // generation sharing the key with an episode/audiobook playlist.
         if (File.Exists(Path.Combine(dirPath, SpeedMp3FileName))
             || File.Exists(Path.Combine(dirPath, SpeedMp3PartialFileName)))
         {

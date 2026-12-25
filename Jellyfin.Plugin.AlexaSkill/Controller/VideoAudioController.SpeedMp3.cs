@@ -684,7 +684,7 @@ public partial class VideoAudioController
         var args = new List<string>();
 
         // Input seek BEFORE -i: the served output timeline starts at 0 for
-        // the content position (the JF-636 shape both transports share).
+        // the content position (the JF-636 shape).
         if (startTicks > 0)
         {
             args.Add("-ss");
