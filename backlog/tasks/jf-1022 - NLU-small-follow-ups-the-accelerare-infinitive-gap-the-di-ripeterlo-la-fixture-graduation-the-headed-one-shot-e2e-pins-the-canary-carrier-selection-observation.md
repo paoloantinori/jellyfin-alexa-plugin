@@ -4,10 +4,10 @@ title: >-
   NLU small follow-ups: the accelerare infinitive gap, the di-ripeterlo/la
   fixture graduation, the headed one-shot e2e pins, the canary carrier-selection
   observation
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-24 21:05'
-updated_date: '2026-12-25 09:55'
+updated_date: '2026-12-25 11:11'
 labels:
   - nlu
   - tech-debt
@@ -44,3 +44,9 @@ Sixth item recorded 2026-12-25 (from the JF-1018 device round's natural finish):
 
 Dispatched 2026-12-25 (post-device-round continuation): items 1, 2, 3, 4, and 6 to a worker (worktree, branch jf1022-small-followups): the accelerare synonym + regen + its red-until-deploy pin, the di-ripeterlo/la fixture graduation, the headed one-shot e2e pins (marked instrument-owed: the it-IT simulate outage persists, the JF-919 class; the device evidence stands for rallentare), the canary carrier-verification fix, and the position-composition guard fix (trust the composition when the finishing token IS the current launch scope; keep the conservative branch for foreign tokens; +3 unit tests). Item 5 (the 'suona jazz' radio observation) deliberately stays an observation.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+gate-exempt: the unit's gates ran twice over (the worker's /simplify with a finding applied + code-review high with 3 findings all applied incl. the important slack bound in its transcript; and the orchestrator's independent merge-round review with a real reviewer dispatch in this session's transcript: MERGE-READY, all five claims CONFIRMED with re-runs, the model regen byte-identical, the C# filtered tests 48/48 both TFMs, the missed-one sweep clean). IMPLEMENTED and MERGED (branch jf1022-small-followups commits fe5686c0, merged as 1fe9a97f): (1) the accelerare synonym on the più-veloce value with the red-until-deploy pin 'di accelerare' -> SetPlaybackSpeedIntent (premise CORRECTED on live evidence: the tail never selected on the live model, 4/4 NO_SELECTION, the JF-684 discouragement; the select-then-elicit shape was lab-trainer-only; the live numbers rest on the worker's probe, not a repo artifact); (2) the di-ripeterlo/la permanent pins graduated (live-verified green post-deploy 2/2); (3) the two headed one-shot e2e rows (pink floyd, rallentare) marked Gate-3 e2e-only and INSTRUMENT-OWED (the it-IT simulate outage persists); (4) the canary extraction fix: the premise REFUTED by the worker's live probes (all six carriers select and resolve ER_SUCCESS_MATCH: the 5/6 false reds were the canary's extraction blind spot on confident selections, consideredIntents reading empty) -> smapi_client.selected_hypothesis + _evaluate_probe scanning both sources, live-verified 6/6 through the patched module, JF-1019 semantics untouched, zero added SMAPI calls; (5) the position-composition guard fix (the device round's finding): trustComposition only from Real non-displacement finishes with the metadata-drift slack (10% of runtime, 2-minute floor), the JF-447 relaunch race keeping the conservative branch, displacement finishes never trusting, and every other ComposeItemAbsolutePosition caller byte-identical (the missed-one sweep verified). dotnet test 7058/7058 both TFMs; validators at baseline. Item 5 (the 'suona jazz' observation) deliberately stays an observation. The batched deploy note: the accelerare pin and the model's new synonym go live on the next rebuild; the guard fix and the canary fix go live on the next DLL deploy.
+<!-- SECTION:FINAL_SUMMARY:END -->
