@@ -1,0 +1,48 @@
+# scripts/nlu-lab/workingset-jf-wave1-verify.yaml
+# The 2026-12-25 wave-1 post-deploy verification battery (run --live on the
+# real skill AFTER the DLL deploy + it-IT custom-model rebuild; the deployed
+# model carries the JF-1020 speed row and the JF-1000 genre family A).
+#
+# PIN ROWS (the red-until-deploy fixtures going green on this rebuild):
+#   JF-1020 "di rallentare" -> SetPlaybackSpeedIntent (the recovered wrapper
+#   tail; pre-rebuild: stable NO_SELECTION 6/6).
+#   JF-1000 genre family A, five bare tails -> PlayByGenreIntent
+#   (pre-rebuild: "mettere/riprodurre/suonare/di suonare genere jazz" the
+#   PlaySongIntent free-text steal; "di mettere genere jazz" no_selection).
+#
+# SENTINELS (must stay green, unchanged by the rebuild):
+#   the bare speed form, the PodcastAdvance wrapper (the family whose rebuild
+#   coincidence started the JF-1020 investigation), and the two JF-585
+#   anchored genre rows the arms proved stable.
+#
+# NEGATIVE CONTROLS (the minimal-landing proof: families B and C were NOT
+# landed, so their shapes must keep their pre-rebuild behavior):
+#   "suona musica del genere jazz" must STILL be the PlaySongIntent steal
+#   (arm B's shape), and "suona il genere jazz" stays an observation row
+#   (arm C's shape reads no_selection; profile-nlu cannot pin that).
+locale: it-IT
+tests:
+  - utterance: "di rallentare"
+    expected_intent: SetPlaybackSpeedIntent
+  - utterance: "rallenta"
+    expected_intent: SetPlaybackSpeedIntent
+  - utterance: "di attivare l'avanzamento automatico dei podcast"
+    expected_intent: PodcastAdvanceIntent
+  - utterance: "mettere genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "riprodurre genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "suonare genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "di suonare genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "di mettere genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "metti genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "riproduci genere jazz"
+    expected_intent: PlayByGenreIntent
+  # --- negative controls (minimal landing: B and C not landed) ------------
+  - utterance: "suona musica del genere jazz"
+    expected_intent: PlaySongIntent
+  - utterance: "suona il genere jazz"

@@ -7,7 +7,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-24 16:02'
-updated_date: '2026-12-24 21:05'
+updated_date: '2026-12-25 00:07'
 labels:
   - nlu
   - regression
@@ -39,4 +39,6 @@ Verified regression (2026-12-24 triage, all observed unless labeled). The it-IT 
 
 <!-- SECTION:NOTES:BEGIN -->
 RECOVER IMPLEMENTED AND MERGED (2026-12-24 evening, maintainer-approved): commit 5586320a on the branch, merged as 7055754c. The explicit 'di {speed}' row on SetPlaybackSpeedIntent, single-locale with the exposure marker; the anchor routes 6/6 across two independent lab builds with zero sentinel steals; control-first/last + A/A clean. CAUSATION VERDICT: REBUILD-COINCIDENT (the pre-JF-1017 content fails the anchor identically: the round-8 tail rode trainer generalization that does not survive rebuilds; the PodcastAdvance family measurably perturbs the same 2-token di-region, the 'di attivare' flip on pre content proves the mechanism, but it does not explain the anchor's loss). Two honesty bounds recorded: one build per content arm weakens rather than refutes the PodcastAdvance-caused hypothesis (the JF-877 identical-content-rebuild flip class stands), and the bare tail's pre-rebuild profile-nlu state was never recorded (round 8 verified the HEADED one-shot on device, not the bare tail). PENDING the batched deploy wave (with JF-1000's landing): the DLL deploy + it-IT custom-model rebuild turns the fixture row 'di rallentare' green (RED-UNTIL-DEPLOY), then the nlu-verify live wrapper battery, then the maintainer's device probe of 'chiedi a mia collezione di rallentare' (Gate 3 keeps headed forms outside profile-nlu; 2/2 headed Fallback live is not evidence either way). Follow-up candidates filed as their own task (the accelerare gap, the di-ripeterlo graduation, the headed e2e pins, the canary carrier observation).
+
+WAVE DEPLOYED AND LIVE-VERIFIED (2026-12-25 00:44-01:0x): the batched wave carried this task's model with JF-1000's (fresh DLL embedding the regenerated model, checklist deploy into AlexaSkill_1.3.1.0, config survived, PauseKeepsSession survived the hot-swap, assembly loaded 00:44:48) and the it-IT custom-model rebuild SUCCEEDED. THE PIN IS GREEN: the full-corpus live battery (run 20261225-004755-wave1-postdeploy-verify, 313 rows, 0 expectation failures, build_etag 6TuMGGXo captured) reads 'di rallentare' -> SetPlaybackSpeedIntent ok, with 'rallenta' stable and the PodcastAdvance wrapper sentinel intact. REMAINING LEG: the maintainer's device probe of the headed one-shot 'chiedi a mia collezione di rallentare' (Gate 3 keeps headed forms outside profile-nlu; the device is the arbiter), naturally riding the same household device session as JF-1018's round.
 <!-- SECTION:NOTES:END -->

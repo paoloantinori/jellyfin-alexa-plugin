@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-12-24 16:03'
-updated_date: '2026-12-24 21:05'
+updated_date: '2026-12-25 00:08'
 labels:
   - test
   - decision
@@ -42,6 +42,8 @@ RESOLUTION (a) pausa, 2026-12-24: the maintainer answered directly (AskUserQuest
 Decision recorded 2026-12-24 (maintainer, AskUserQuestion): JF-1020 RECOVER approved (the recommended path); dispatched with the full twin discipline.
 
 RESOLUTION (b) metti pulp fiction, 2026-12-24: the maintainer answered directly (AskUserQuestion): RE-PIN COME SKIP per the JF-864 precedent. LANDED by the orchestrator inline (a single fixture row annotation, no executable change): the row carries a dated comment block documenting the library reality (nothing matches 'pulp fiction'; the JellyfinArtist authority reads ER_SUCCESS_NO_MATCH and the JF-684 gate kills the family) plus skip_reason, with the expected_* fields kept as the record of the shape the row used to guard; the NLU dry-run validates (49 passed, the row excluded from judgment). BOTH HALVES OF THIS TASK ARE NOW RESOLVED.
+
+WATCH RESOLVED (2026-12-25 00:44): the wave-1 DLL hot-swap PRESERVED PauseKeepsSession=true (the config API and the on-disk XML both read true after the deploy, config Users:1 intact). The serializer-rewrite-at-deploy hypothesis is WEAKENED by direct observation: a verified hot-swap did not re-flip the flag; a one-off explicit config save remains the likely cause of the original drift. No further watch needed unless the flag ever flips again, in which case the next hot-swap observation becomes the discriminating datum.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
