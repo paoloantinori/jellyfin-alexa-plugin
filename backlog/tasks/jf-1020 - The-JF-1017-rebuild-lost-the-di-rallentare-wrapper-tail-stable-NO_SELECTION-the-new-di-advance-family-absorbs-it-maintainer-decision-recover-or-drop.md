@@ -4,10 +4,10 @@ title: >-
   The JF-1017 rebuild lost the "di rallentare" wrapper tail (stable
   NO_SELECTION; the new "di {advance}" family absorbs it); maintainer decision:
   recover or drop
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-24 16:02'
-updated_date: '2026-12-25 00:07'
+updated_date: '2026-12-25 09:51'
 labels:
   - nlu
   - regression
@@ -42,3 +42,9 @@ RECOVER IMPLEMENTED AND MERGED (2026-12-24 evening, maintainer-approved): commit
 
 WAVE DEPLOYED AND LIVE-VERIFIED (2026-12-25 00:44-01:0x): the batched wave carried this task's model with JF-1000's (fresh DLL embedding the regenerated model, checklist deploy into AlexaSkill_1.3.1.0, config survived, PauseKeepsSession survived the hot-swap, assembly loaded 00:44:48) and the it-IT custom-model rebuild SUCCEEDED. THE PIN IS GREEN: the full-corpus live battery (run 20261225-004755-wave1-postdeploy-verify, 313 rows, 0 expectation failures, build_etag 6TuMGGXo captured) reads 'di rallentare' -> SetPlaybackSpeedIntent ok, with 'rallenta' stable and the PodcastAdvance wrapper sentinel intact. REMAINING LEG: the maintainer's device probe of the headed one-shot 'chiedi a mia collezione di rallentare' (Gate 3 keeps headed forms outside profile-nlu; the device is the arbiter), naturally riding the same household device session as JF-1018's round.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+gate-exempt: the unit's gates ran twice over (the worker's /simplify + code-review high with two rounds in its transcript, all in-scope findings applied; the orchestrator's independent merge-round review with a real reviewer dispatch in this session's transcript, clean-to-proceed with both commit hazards handled). THE RECOVER IS COMPLETE AND DEVICE-PROVEN: the explicit 'di {speed}' row on SetPlaybackSpeedIntent (the JF-877 F1 lesson, the prefixed-infinitive row is load-bearing) landed with the full twin discipline, lab-proven 6/6 across two independent builds with zero sentinel steals; the causation verdict REBUILD-COINCIDENT (the pre-JF-1017 content fails the anchor identically: the round-8 tail rode trainer generalization that does not survive rebuilds; the PodcastAdvance family perturbs the same di-region, proven by the 'di attivare' flip, but does not explain the anchor's loss); the batched wave deployed it with JF-1000's model (the it-IT rebuild SUCCEEDED) and the full-corpus live battery read 0 expectation failures with 'di rallentare' -> SetPlaybackSpeedIntent green; THE DEVICE LEG CONFIRMED (2026-12-25 morning): a one-shot SetPlaybackSpeed arrived from the Echo mid-listen (session NEW: a real one-shot), was answered cleanly in 35.6ms, and relaunched with a fresh |launch:3 token and the position-advanced URL, the old stream dropped cleanly with zero stale-buffer replay. The maintainer's headed one-shot works on the device (the profile-nlu/simulate divergence never bound the real Echo: the simulate outage had made it untestable in the cloud; the device is the arbiter and it said yes). The accelerare infinitive gap, the di-ripeterlo/la graduation, and the 16-locale exposure are recorded follow-ups (JF-1022 family); the fixture row 'di rallentare' is the durable green pin.
+<!-- SECTION:FINAL_SUMMARY:END -->

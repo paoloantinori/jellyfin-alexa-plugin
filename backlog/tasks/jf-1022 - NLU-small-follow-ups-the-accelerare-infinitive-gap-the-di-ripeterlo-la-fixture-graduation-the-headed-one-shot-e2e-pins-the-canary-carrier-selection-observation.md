@@ -7,7 +7,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-24 21:05'
-updated_date: '2026-12-24 23:21'
+updated_date: '2026-12-25 09:51'
 labels:
   - nlu
   - tech-debt
@@ -39,4 +39,6 @@ Four small NLU guard gaps surfaced by the 2026-12-24 evening workers, recorded p
 
 <!-- SECTION:NOTES:BEGIN -->
 Fifth item recorded 2026-12-24 (from the JF-1000 worker's live observations, not investigated, worth a look if radio misroutes ever surface): 'suona jazz' routes PlayRadioIntent with an EMPTY station slot 4/4 live, a surprising winner: the radio family has NO bare 'suona {station}' row, so this is trainer generalization claiming a genre-shaped bare ask. If it ever surfaces as a user-facing radio misroute, the same anchored-carrier discipline applies.
+
+Sixth item recorded 2026-12-25 (from the JF-1018 device round's natural finish): the position-composition guard fired a FALSE POSITIVE at PlaybackFinished (the composed 1669.4s exceeded the item's METADATA runtime 1620s because the real media is ~1672s: stale IlPost runtime metadata), so the guard mislabeled a legitimate composition a stale launch scope and persisted the conservative rate-adjusted 810.775s without the launch base: the finished episode is marked at 13:31 instead of played. Benign for the daily flow (the next day moves to the new episode); the residual is a re-resume of that item starting ~14 minutes back. Fix shape: trust the composition when the token IS the current launch scope (the serve ends at the real EOF, so a legitimate composition can exceed only stale metadata, never stale state); the guard keeps its stale-scope protection for foreign tokens.
 <!-- SECTION:NOTES:END -->
