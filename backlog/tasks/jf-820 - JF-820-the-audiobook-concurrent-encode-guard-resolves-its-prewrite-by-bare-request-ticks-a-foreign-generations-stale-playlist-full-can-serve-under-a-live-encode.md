@@ -7,7 +7,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-10-08'
-updated_date: '2026-10-08 22:13'
+updated_date: '2026-12-26 19:37'
 labels:
   - bug
   - hls
@@ -72,3 +72,9 @@ foreign-ticks stale prewrite under a live encode must not serve.
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+MAINTAINER DECISION (2026-12-26, relayed via jf-fable): option (b). The caller whose artwork ticks differ from the live generation does NOT get the prewrite: it takes the lock/503 path until the in-progress encode finishes. Fable recommended (a) and the maintainer chose (b) explicitly after the plain-words explanation: NOT re-litigated. DISPATCH QUEUE: LOW priority, AFTER JF-1023 completes. The dispatch carries TWO gates: (1) implement the missing pin the task asks for (a stale prewrite at foreign ticks under a live encode must not serve); (2) the CONDITIONAL STOP: the worker must first verify FROM THE CODE that the 503 on that path is the form the CLIENT already retries, not an audible user-facing failure; if the code shows the 503 reaching the Echo as a spoken failure, the worker STOPS and reports before implementing.
+<!-- SECTION:NOTES:END -->
