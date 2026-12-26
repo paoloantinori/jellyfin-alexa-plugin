@@ -3,9 +3,10 @@ id: JF-1023
 title: >-
   JF-1000 arms B and C, maintainer land-or-drop call: 'musica del genere' (7
   rows) and 'il genere' (6 rows), both lab-proven new carriers
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-24 23:21'
+updated_date: '2026-12-26 19:35'
 labels:
   - nlu
   - decision
@@ -32,3 +33,9 @@ From JF-1000's Gate-5 lab card (2026-12-24 evening, the full evidence in scripts
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+MAINTAINER DECISION (2026-12-26 evening, relayed via jf-fable): LAND BOTH FAMILIES. Dispatched with the standing gates: the card's exact row lists (B's 7, C's 6, both lab-proven with zero outside-family changes), the JF-965 twin rule in the same change (a losing twin is dropped and documented, never shipped), the B rows staying qualified with 'del genere' (never competing with the mood family's SAME-CARRIER shape), nlu-verify before the batched deploy, bare-tail fixture pins with the per-source failure-mode disclosure. Worktree branch jf1023-genre-families-bc.
+<!-- SECTION:NOTES:END -->

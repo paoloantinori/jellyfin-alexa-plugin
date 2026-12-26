@@ -1,10 +1,10 @@
 ---
 id: JF-287
 title: Submit jellyfin-alexa-plugin to awesome-jellyfin
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-06-09 15:06'
-updated_date: '2026-10-18 05:35'
+updated_date: '2026-12-26 19:33'
 labels:
   - external
   - awesome-jellyfin
@@ -52,3 +52,9 @@ SUBMITTED 2026-10-12 (maintainer's blanket approval, the JF-855 discussion round
 
 UPSTREAM TRACKING 2026-10-18 ~08:1x (maintainer asked 'fai 287'; the notes-first check showed submission already done 2026-10-12): PR awesome-jellyfin/awesome-jellyfin#695 re-verified live - OPEN, +1/-0, reviewer TomRomeo requested, ZERO inline comments, ZERO issue comments, ZERO reviews after 6 days. Nothing to respond to; the row stays In Progress as an upstream-tracking tracker until the PR merges or feedback lands. Re-check cadence: on request or with the weekly sweep.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Closed 2026-12-26 on live verification. The upstream PR awesome-jellyfin/awesome-jellyfin#695 is MERGED (mergedAt 2026-10-19T12:56:58Z, one review, zero comments) and the tracking issue #694 is CLOSED as COMPLETED one second later. The plugin line is present in the upstream README on the default branch (line 87, read on 2026-12-26). The task sat In Progress for two months as an upstream tracker after the merge had already happened; nothing further is owed. gate-exempt: no code or configuration changed in this repo, the task is a one-line submission to a third-party list, so /simplify, code-review and the build/test DoD rows do not apply.
+<!-- SECTION:FINAL_SUMMARY:END -->
