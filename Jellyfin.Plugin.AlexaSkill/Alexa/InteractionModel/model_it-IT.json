@@ -260,7 +260,20 @@
           "Suonare genere {genre}",
           "Mettere genere {genre}",
           "Di suonare genere {genre}",
-          "Di mettere genere {genre}"
+          "Di mettere genere {genre}",
+          "Musica del genere {genre}",
+          "Suona musica del genere {genre}",
+          "Metti musica del genere {genre}",
+          "Di suonare musica del genere {genre}",
+          "Di mettere musica del genere {genre}",
+          "Suonare musica del genere {genre}",
+          "Mettere musica del genere {genre}",
+          "Suona il genere {genre}",
+          "Metti il genere {genre}",
+          "Di suonare il genere {genre}",
+          "Di mettere il genere {genre}",
+          "Suonare il genere {genre}",
+          "Mettere il genere {genre}"
         ],
         "slots": [
           {

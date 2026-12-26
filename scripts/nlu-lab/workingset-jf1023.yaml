@@ -1,0 +1,35 @@
+# scripts/nlu-lab/workingset-jf1023.yaml
+# JF-1023 it-IT landing verification battery (the B+C combined-model lab round).
+#
+# The 13 candidate tails (B 'musica del genere' x7 + C 'il genere' x6) ride
+# via the it-IT FIXTURE CORPUS (pinned in tests/integration/fixtures/it-IT.yaml
+# in this same change, RED UNTIL the batched deploy+rebuild), as does the
+# family-A five (pinned by the JF-1000 landing), so neither group is repeated
+# here; this workingset carries only the rows the corpus lacks: the two
+# EXISTING JF-585 anchored rows the landing must not dislodge, the four
+# same-carrier/sibling sentinels from the JF-1000 card battery, and the two
+# bare verb+genre observation rows judged on stability only.
+# Control arm = template HEAD (family A landed, no B/C); candidate arm =
+# HEAD + families B and C. Expected candidate table: exactly the 13 corpus
+# pins flip to PlayByGenreIntent with genre filled; every other row identical
+# to control (A/A per Gate 4 before attribution; control-first/control-last
+# per the card's discipline).
+locale: it-IT
+tests:
+  # --- JF-585 anchors (existing anchored rows; must not dislodge) ---------
+  - utterance: "metti genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "riproduci genere jazz"
+    expected_intent: PlayByGenreIntent
+  # --- sentinels (the JF-1000 card battery set) -----------------------------
+  - utterance: "musica rilassante"
+    expected_intent: PlayMoodMusicIntent
+  - utterance: "mettere magnolia"
+    expected_intent: PlaySongIntent
+  - utterance: "suona pink floyd"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "suona il film ada"
+    expected_intent: PlayMovieIntent
+  # --- observation rows (stability judged, no expectation) -----------------
+  - utterance: "suona jazz"
+  - utterance: "metti blues"

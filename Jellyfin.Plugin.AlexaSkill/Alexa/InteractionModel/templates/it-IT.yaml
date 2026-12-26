@@ -436,12 +436,47 @@ explicit_intents:
       # completes rows the live model already routes 4/4, the others
       # mint new carriers); their lab results are recorded in the
       # committed experiment card, and the follow-up-or-drop call is
-      # the maintainer's.
+      # the maintainer's. Superseded 2026-12-26 (JF-1023, the
+      # maintainer's land-both decision): both families land below.
       - Riprodurre genere {genre}
       - Suonare genere {genre}
       - Mettere genere {genre}
       - Di suonare genere {genre}
       - Di mettere genere {genre}
+      # JF-1023 (maintainer land decision 2026-12-26: BOTH families land):
+      # the B 'musica del genere' family (7 rows, arm 20261224-230506)
+      # and the C 'il genere' family (6 rows, arm 20261224-232512) from
+      # the JF-1000 Gate-5 card, landed with family A (the same card's
+      # minimal-change pick, merged as 9c1c7b37) already in place above;
+      # each arm flipped exactly its own probes with zero outside-family
+      # changes, on the control chain the family-A comment above already
+      # narrates. Live evidence for the shapes they repair (run
+      # 20261224-190741, 4/4 stable): 'suona musica del genere jazz' was
+      # stolen by PlaySongIntent song='musica del genere jazz'; 'suona il
+      # genere jazz' was no_selection. Combined-model verification (the
+      # 2026-12-26 round recorded in the card's results): candidate run
+      # 20261226-213403 flipped exactly the 13 pins green with zero
+      # cross-family interference. CONSTRAINTS kept here: the B rows stay
+      # QUALIFIED with 'del genere' because the unqualified
+      # 'musica {mood}' shape is PlayMoodMusic's SAME-CARRIER family
+      # (Gate-1 carriers lookup re-run on this template: all 13 rows
+      # ABSENT); the C rows keep the article 'il genere'; NO bare rows
+      # (the JF-459/JF-766 discipline); every bare-infinitive row ships
+      # with its Di wrapper twin in the same change (anti-pattern #12,
+      # JF-965), and no twin lost its arbitration in the lab arms.
+      - Musica del genere {genre}
+      - Suona musica del genere {genre}
+      - Metti musica del genere {genre}
+      - Di suonare musica del genere {genre}
+      - Di mettere musica del genere {genre}
+      - Suonare musica del genere {genre}
+      - Mettere musica del genere {genre}
+      - Suona il genere {genre}
+      - Metti il genere {genre}
+      - Di suonare il genere {genre}
+      - Di mettere il genere {genre}
+      - Suonare il genere {genre}
+      - Mettere il genere {genre}
     slots:
       - name: genre
         type: AMAZON.SearchQuery
