@@ -4,10 +4,11 @@ title: >-
   Resume after stop discards the device pointer for any song the user has ever
   finished (sticky Played flag): bare 'riprendi' falls to server progress or to
   'nothing playing'
-status: To Do
+status: In Progress
 assignee:
   - zai
 created_date: '2026-12-26 20:03'
+updated_date: '2026-12-26 20:05'
 labels:
   - resume
   - bug
@@ -49,6 +50,12 @@ OUT OF SCOPE. No interaction-model change, no locale strings. Real-device confir
 - [ ] #4 The existing pin ResumeIntent_FallsBackToDeviceQueue_WhenTokenAndSessionItemAreBothNull is strengthened or twinned so the Played gate is actually evaluated (a resolvable session user)
 - [ ] #5 Deployed to minix and the simulator sequence play, resume on one fake device no longer logs the played-elsewhere rejection as the reason a just-launched song is skipped
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Dispatched 2026-12-26 (HIGH priority, parallel with the in-flight JF-1023: disjoint code areas) to a fix worker (worktree, branch jf1025-sticky-played-resume): reproduce first from the saved repro patch (.audit/jf619-played-song-resume-repro.patch, the Failed 1/Passed 1 proof), verify the flagged premise against the Jellyfin source at the exact tag (a later partial listen must not reset Played, with file/line evidence), implement the task's preferred fix (the stamp comparison: reject on Played only when LastPlayedDate is newer than the pointer's write stamp, null stamps keeping the legacy tie; the Audio-exempt alternative only if the stamps prove unsound), check and fix the SAME gate symmetrically on the LaunchRequest offer (the JF-619 invariant), and upgrade the existing pin's blind spot (session.UserId unresolved: the new pins resolve the user so the gate is exercised: the incident shape green post-fix, the gate's real rejection still held, the null-stamp tie unchanged). No interaction-model or locale changes in scope.
+<!-- SECTION:NOTES:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
