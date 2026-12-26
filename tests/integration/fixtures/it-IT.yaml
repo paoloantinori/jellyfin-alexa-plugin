@@ -593,6 +593,90 @@ tests:
     expected_slots:
       genre: {}
 
+  # JF-1023 (maintainer land decision 2026-12-26: BOTH families): the
+  # pins for the 'musica del genere' family (B, 7 rows) and the 'il
+  # genere' family (C, 6 rows), bare tails per the tails-never-headed
+  # rule (the one-shot 'chiedi a mia collezione di suonare musica del
+  # genere jazz' presents the bare tail to the model). RED UNTIL
+  # DEPLOY: these route PlayByGenreIntent only after the JF-1023
+  # template rows land via the batched deploy+rebuild. The pre-deploy
+  # failure modes, by source: 'suona musica del genere jazz' read as
+  # the PlaySongIntent steal song='musica del genere jazz' live (run
+  # 20261224-190741, 4/4) and 'suona il genere jazz' as no_selection
+  # live (same run); the lab control (20261224-220216) reproduced
+  # 'musica del genere jazz' as no_selection, 'di suonare musica del
+  # genere jazz' as a PlayMoodMusicIntent steal, and all six C tails
+  # as no_selection. Lab-proven green on arm B (run 20261224-230506,
+  # 7/7) and arm C (run 20261224-232512, 6/6) of the JF-1000 card with
+  # zero rows outside the families changed (control A/A 20261224-222455
+  # 0/322). If a post-deploy reading still steals, that is the
+  # catalog-state arbitration to check FIRST (the lab skill has no
+  # catalog wiring), not a trainer flip.
+  - utterance: "suona musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "metti musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "di suonare musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "di mettere musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "suonare musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "mettere musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "suona il genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "metti il genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "di suonare il genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "di mettere il genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "suonare il genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
+  - utterance: "mettere il genere jazz"
+    expected_intent: PlayByGenreIntent
+    expected_slots:
+      genre: {}
+
   # -------------------------------------------------------------------------
   # 6b. PlayByDecadeIntent (decade)
   # -------------------------------------------------------------------------
