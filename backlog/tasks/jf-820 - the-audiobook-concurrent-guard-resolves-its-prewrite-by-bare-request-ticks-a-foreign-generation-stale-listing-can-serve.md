@@ -72,6 +72,7 @@ foreign-ticks stale prewrite under a live encode must not serve.
 <!-- DOD:END -->
 
 ## Implementation Notes
+SUPERSEDED-NOTE (the JF-820 reconciliation from the option-(b) worker's discovery): this card is the STALE October duplicate that records the option (a) round (the resolution that shipped in merge df8448de: TryResolveLiveEncodeHlsDirectory + PickLiveGenerationTicks). Its status stays Done as the record of the (a) design's ship, but its design is NO LONGER the live behavior: the maintainer's 2026-12-26 decision (relayed via jf-fable) chose option (b) explicitly, and the (b) implementation on the OPERATIVE card (the sibling file named 'JF-820-the-audiobook-concurrent-encode-guard...') reverses this design: the foreign-ticks caller now takes the lock/503 path, PickLiveGenerationTicks and the (a) resolver's serve arm are deleted, and the pins were rebased to lock the (b) behavior. Read this card ONLY as the October history; the operative card carries the current state.
 
 <!-- SECTION:NOTES:BEGIN -->
 FOLDED FROM RAW TAIL (2026-10-09, the truncation sweep; content verbatim, previously outside the managed sections):
