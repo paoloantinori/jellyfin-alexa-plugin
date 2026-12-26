@@ -1,0 +1,28 @@
+# The 2026-12-26 wave-3 post-deploy verification battery (run --live AFTER the
+# DLL deploy carrying the JF-1025 resume fix + the it-IT rebuild carrying the
+# JF-1023 genre families B and C).
+#
+# PIN ROWS: the JF-1023 bare tails (all 13 landing via the fixture corpus, so
+# this workingset carries only the headline shapes) + the standing sentinels.
+# OBSERVATION ROWS (the merge-round suggestion: the nearest-carrier shapes the
+# batteries lacked): 'suona il gruppo radiohead' (the artist nearest-carrier)
+# and bare 'suona musica' (the mood nearest-carrier), judged on stability only.
+locale: it-IT
+tests:
+  - utterance: "suona musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "di suonare musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "suona il genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "di mettere il genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "metti genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "di rallentare"
+    expected_intent: SetPlaybackSpeedIntent
+  - utterance: "di accelerare"
+    expected_intent: SetPlaybackSpeedIntent
+  # --- observation rows (nearest-carrier shapes, stability only) ----------
+  - utterance: "suona il gruppo radiohead"
+  - utterance: "suona musica"
