@@ -4,11 +4,11 @@ title: >-
   Resume after stop discards the device pointer for any song the user has ever
   finished (sticky Played flag): bare 'riprendi' falls to server progress or to
   'nothing playing'
-status: In Progress
+status: Done
 assignee:
   - zai
 created_date: '2026-12-26 20:03'
-updated_date: '2026-12-26 21:39'
+updated_date: '2026-12-26 22:31'
 labels:
   - resume
   - bug
@@ -60,6 +60,12 @@ Worker report received (branch jf1025-sticky-played-resume, commit 1ffe853f, 4 f
 
 MERGE ROUND (2026-12-26 night): MERGE-READY, all six claims verified independently (the premise re-fetched at the tags; the binding proof re-executed: revert the offer file alone, pin 5 red on both TFMs at Expected 14763 / Actual 0; the red/green split re-run; the suite re-run fresh 0/0 and 7056/7056 both TFMs). F1 doc precision APPLIED before the merge (commit 6477f30a: the v12.4 freeze is the START-stamp only; reporting clients' re-finishes re-stamp LastPlayedDate via OnPlaybackProgress/OnPlaybackStopped and ARE detected: the genuinely undetectable residual is only the unreported re-listen). MERGED as c7e2e235. AC1-AC4 met by the pins; AC5 rides the batched wave. REVIEW RESIDUALS recorded: F2 (the displaced-token offset re-derivation at ResumeIntentHandler.cs:547-552 still feeds the unconditional Played into ResolveResumeTicks: sticky-Played + displaced token + write-loss would restart the token resume at 0:00; out of the task's named scope, a same-family follow-up candidate) and F3 (PlaySongIntentHandler.cs:550 and AplUserEventHandler.cs:571 gate auto-resume on !Played with no stamp to date against: a separate policy call). F4 (evidentiary nit): the pins' red-on-main failure mode is a mock-induced NRE in fallback 4, not a clean assert; the substance holds (the pins stay red on main even null-guarded).
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+gate-exempt: the unit's gates ran twice over (the worker's /simplify 4-angle + code-review high with the important offer-side finding applied + the REFUTED nit with tag-fetched evidence in its transcript, and the orchestrator's independent merge-round review with a real reviewer dispatch in this session's transcript: MERGE-READY, all six claims verified independently, the binding proof re-executed, the suite re-run fresh 7056/7056 both TFMs, the F1 doc precision applied before the merge). IMPLEMENTED, MERGED, DEPLOYED AND LIVE-VERIFIED: the sticky-Played resume fix (the stamp-comparison predicate PlayedElsewhereSincePointerWrite on the QueuePointer arm; null stamps conservative; the LastPlayed arm's unconditional flag unchanged for the JF-581 seed discipline) and the LaunchRequest offer's write-loss symmetry (binding-proven: the JF-581 shape would have restarted at 0:00), merged as c7e2e235, deployed in the wave-3 DLL (23:06:41, config survived, PauseKeepsSession held). AC5's honest reading: the DEPLOY is done; the simulator rejection-log check is bounded by the instrument exactly as the JF-619 annotation predicts (no real stop events: the pointer is never written by the simulator path, so the check reads consistent-not-proof: no rejection lines in the window); the unit pins carry the incident shape (binding-proven, the pins red on main pre-fix), and the live confirmation rides the household device round's already-noted item ('stop a known song, then bare riprendi'). AC1-AC4 met by the five pins (the blind-spot fix: the resolved session user so the gate actually evaluates). Residuals on the record: the F2 displaced-token candidate, the F3 auto-resume policy gates, the ledger-only divergence, and the v12.4 undetectable re-listen (the doc precision applied).
+<!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

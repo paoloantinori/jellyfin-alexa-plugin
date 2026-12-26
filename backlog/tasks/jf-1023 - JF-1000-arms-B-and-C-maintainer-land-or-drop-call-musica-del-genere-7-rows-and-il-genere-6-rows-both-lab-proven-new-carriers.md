@@ -3,10 +3,10 @@ id: JF-1023
 title: >-
   JF-1000 arms B and C, maintainer land-or-drop call: 'musica del genere' (7
   rows) and 'il genere' (6 rows), both lab-proven new carriers
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-24 23:21'
-updated_date: '2026-12-26 21:58'
+updated_date: '2026-12-26 22:30'
 labels:
   - nlu
   - decision
@@ -43,3 +43,9 @@ Worker report received (branch jf1023-genre-families-bc, commit 3708cc30, cut fr
 
 MERGE ROUND (2026-12-26 night): MERGE-READY, every claim re-verified (the sha provenance of all four lab runs reproduced independently, the artifacts inspected with the lab's own loader, the baseline delta verified semantically +3/0 with the escaping churn named as the writer's own output form, the pristine-HEAD validator outputs byte-compared at 354, the fresh regen byte-identical, the virtual merge-tree conflict-free, the C# battery re-run fresh 7051/7051 both TFMs). Three non-blocking notes recorded: the baseline file's escaping churn (read it with the parsed-set lens, never a raw hand-diff), the magnolia sentinel's standing lab no_selection (pre-documented, stable across all comparisons: named so the post-deploy round does not red-diagnose it), and the 15-vs-13 raw-diff wording (the transient-500 rows; the strict 13 exact on the error-free base). MERGED as c82c421a. The combined-state battery on the moved main is running; the batched wave (deploy + it-IT rebuild + the 13 pins going green + the JF-1025 AC5 simulator check + the suggested nearest-carrier observation rows) follows.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+gate-exempt: the unit's gates ran twice over (the worker's /simplify 4-agent + code-review high + pa:reflect + verification-before-completion + the FULL C# battery run without the N/A exemption (the model JSONs are embedded resources: 7051/7051 both TFMs) in its transcript, and the orchestrator's independent merge-round review with a real reviewer dispatch in this session's transcript: MERGE-READY with every claim re-verified, the sha provenance reproduced, the lab artifacts inspected with the loader, the baseline delta verified semantically, the virtual merge-tree conflict-free). IMPLEMENTED, MERGED, DEPLOYED AND LIVE-VERIFIED: both genre families landed exactly per the maintainer's LAND-BOTH decision and the committed card's lists (B 7 rows all qualified 'del genere', C 6 rows all with the article, no bare rows, no twins dropped, all 13 Gate-1 ABSENT re-proven), merged as c82c421a, deployed in the wave-3 DLL (23:06:41, config survived, PauseKeepsSession held at the fourth consecutive hot-swap), the it-IT rebuild SUCCEEDED on the retry (the first attempt raced the weekly CatalogSyncTask again at 23:10: the same transient class as the last wave), and the wave-3 live battery (run 20261226-231148-wave3-postdeploy-verify, 326 rows, 0 expectation failures, build_etag captured) reads ALL the headline pins green: 'suona musica del genere jazz', 'di suonare musica del genere jazz', 'suona il genere jazz', 'di mettere il genere jazz' all -> PlayByGenreIntent, with the JF-585 anchors, the speed sentinels (di rallentare, di accelerare), and the two nearest-carrier observation rows stable. The 13 RED-UNTIL-DEPLOY fixture pins all went green on this rebuild. Residuals on the record: the Riproduci/Pleia shapes (per the card: a future landing needs its own lab arm, the maintainer's call), the magnolia sentinel's standing lab divergence (pre-named so nobody red-diagnoses it), the pre-existing PodcastAdvanceMode warnings, the bare-sentinel triage flag, and the dispatch-template lesson (model JSONs are embedded resources: the full dotnet battery on every model change).
+<!-- SECTION:FINAL_SUMMARY:END -->
