@@ -2993,8 +2993,11 @@ public partial class VideoAudioController : ControllerBase
     /// ContainsKey sees) is present whenever at least one slot is live (plus
     /// the brief mid-registration window between the entry's creation and the
     /// slot write, where every PRESENCE reader errs in the conservative
-    /// direction: serve pre-written instead of a second ffmpeg, hold a segment;
-    /// the near-ahead hold and the audiobook guard are that family. The four
+    /// direction, never a second ffmpeg: the near-ahead hold holds a segment,
+    /// and the audiobook guard REFUSES with its 503 since JF-820 option (b)
+    /// (its serve arms accept only the caller's own LIVE generation, so no
+    /// slot yet means no serve; the canonical account lives on
+    /// <see cref="TryResolveOwnLiveEncodeHlsDirectory"/>). The four
     /// prewrite serve gates LEFT the presence-reader family in JF-675: they
     /// read own-ticks liveness through
     /// <see cref="ActiveEncodeGenerations.IsTickLive"/> (whose doc holds the
@@ -3075,14 +3078,18 @@ public partial class VideoAudioController : ControllerBase
     /// cache serve (ffmpeg's ENDLIST playlist for a completed encode) instead
     /// of the pre-written no-ENDLIST listing, which bare presence would serve
     /// for the sibling generation's whole remaining duration. The CONSERVATIVE
-    /// readers keep bare any-generation presence, each for its own reason: the
+    /// reader keeps bare any-generation presence for its own reason: the
     /// near-ahead hold asks whether ANY live writer of the key exists (its
-    /// directory resolution is tick-blind by construction), and the audiobook
-    /// concurrent-encode guard is a SERVE/bound decision; it serves the caller
-    /// or 503s instead of starting a second ffmpeg, and own-ticks matching
-    /// there would newly allow two concurrent encodes of one book under
-    /// different ticks (JF-669). The debris verdicts LEFT this family in JF-676:
-    /// they read <see cref="OwnTicksGenerationLiveOrRegistering"/> and scope
+    /// directory resolution is tick-blind by construction). The audiobook
+    /// concurrent-encode guard keeps bare presence only at its ENTRY (the
+    /// second-encode bound: own-ticks matching at the entry would newly allow
+    /// two concurrent encodes of one book under different ticks, JF-669) and
+    /// reads THIS own-ticks rule for its serve arms through
+    /// <see cref="TryResolveOwnLiveEncodeHlsDirectory"/> (JF-820, the
+    /// maintainer's option (b): a foreign-ticks caller answers the guard's
+    /// 503 instead of any generation's listing). The debris verdicts LEFT
+    /// this family in JF-676: they read
+    /// <see cref="OwnTicksGenerationLiveOrRegistering"/> and scope
     /// their CLEANUP to the caller's own ticks directory, so directory
     /// protection no longer depends on holding the verdict back.
     /// </summary>
@@ -3131,146 +3138,82 @@ public partial class VideoAudioController : ControllerBase
 
     /// <summary>
     /// The audiobook concurrent-encode guard's prewrite directory resolution
-    /// (JF-820, the design decision recorded on the task: resolve through the
-    /// LIVE REGISTRATION's directory when ANY generation of the key runs).
-    /// The guard stays BARE-PRESENCE (own-ticks matching there would newly
-    /// allow two concurrent encodes of one book under different ticks,
-    /// JF-669; the canonical account lives on <see cref="OwnTicksGenerationLive"/>),
-    /// so a FOREIGN-ticks caller can reach the serve row while its own
-    /// generation's directory is dead. Resolving the prewrite by the REQUEST
-    /// ticks alone served whatever playlist-full.m3u8 sat in that dead dir:
-    /// a foreign generation's stale leftover (the documented undeletable
-    /// debris class, the per-file backstop removes stream.m3u8 and segments
-    /// but not the prewrite), whose full listing's embedded JF-309 token is
-    /// expired and 401s every segment fetch for the rest of the encode
-    /// window. The audio concat timeline is generation-independent (art ticks
-    /// affect only the cover/black-frame video track), so serving the RUNNING
-    /// encode's listing to a foreign-ticks caller is correct; refusal would
-    /// buy lock-waits and 503s for zero safety gain.
-    /// RESOLUTION ORDER (gate-marker tail F1/F2/F3): the caller's own ticks
-    /// when that generation is the live one (the same-ticks row, byte-identical
-    /// to the pre-JF-820 serve); else among the LIVE generations the one whose
-    /// registered generation dir IS the per-key registration's dir (the
-    /// match is exact: <see cref="VideoAudioCache.RegisterHlsDirectoryPath"/>
-    /// writes both maps with the same value, so the per-key slot names the
-    /// last-registered live encode's dir; the segment endpoint's tick-blind
-    /// resolution reads the per-key slot, so serving THAT generation's
-    /// listing keeps the listing and the segment dir consistent), falling
-    /// back to an arbitrary live generation only when the comparison cannot
-    /// be made (no per-key registration, or no live generation carries a
-    /// generation registration to compare) and DECLINING (false) when the
-    /// comparison was made and matched none (a listing whose segments the
-    /// per-key resolution cannot find must not serve). FALSE (the caller
-    /// declines the guard row and falls through to the normal cache/lock
-    /// rows) when: the picked generation's slot is no longer live at the
-    /// re-verify (F2, the exit race: a COMPLETED generation's playlist-full
-    /// must not serve as live; the fall-through rows serve the completed
-    /// ENDLIST cache correctly), or the entry is in the brief mid-registration
-    /// window with no usable registration (F3 fail-closed; the window is the
-    /// milliseconds between the registry store and the first slot write, both
-    /// inside the marking caller's own lock, and no trustworthy directory
-    /// exists there; the accepted cost is that a foreign-ticks caller in that
-    /// window can reach the lock path, the pre-JF-820 shape for the window).
-    /// TOKEN AGE (F6, documented residual): the served listing is rewritten
-    /// with the REQUEST's own JF-309 token at serve time, so it inherits the
-    /// running encode's token mint; a mid-encode secret rotation remains the
-    /// shared residual of every token consumer, unchanged here.
+    /// (JF-820; the design decision RESTATED 2026-12-26: the maintainer chose
+    /// option (b), explicitly reversing the original (a) foreign-generation
+    /// serve, and the reversal is not to be re-litigated). The guard row
+    /// enters on BARE presence of the key (the second-ffmpeg bound:
+    /// own-ticks matching at the ENTRY would newly allow two concurrent
+    /// encodes of one book under different ticks, JF-669; the canonical
+    /// account lives on <see cref="OwnTicksGenerationLive"/>), but the serve
+    /// arms accept only the caller's OWN live generation: the request's art
+    /// ticks must match the live registration's generation (the registry
+    /// slot carries the encode's art ticks). A foreign-ticks caller (the
+    /// art-revert shape: cover refreshed A -> B mid-encode, then the art
+    /// read returns A again for a later request; or a library read returning
+    /// stale image metadata) must not be served ANY generation's listing:
+    /// its own request-ticks directory may hold a foreign generation's
+    /// leftover playlist-full.m3u8 (the documented undeletable debris class:
+    /// the per-file backstop removes stream.m3u8 and segments but not the
+    /// prewrite), whose fully-encoded dir defeats the window cap
+    /// (head + 1 >= total) and whose full listing's embedded JF-309 token is
+    /// expired, 401ing every segment fetch for the rest of the encode
+    /// window; and serving the RUNNING encode's listing instead (the (a)
+    /// choice) was reversed by the maintainer: the caller answers the
+    /// guard's 503 until the in-progress encode finishes, the designed
+    /// client-retryable transient (the Echo's own playlist poll re-fetches
+    /// it; the JF-676 record's one-retry-later degraded answer).
+    /// FALSE therefore declines the serve arms for EVERY non-own-ticks
+    /// shape: a foreign generation live, the brief mid-registration window
+    /// (zero slots: no trustworthy directory exists there either, and the
+    /// caller waits out the window's milliseconds), or the caller's own
+    /// generation exiting between the row's reads (the exit race's
+    /// residual: the retry re-reads fresh and reaches the completed
+    /// ENDLIST cache rows once the registry clears).
+    /// TOKEN AGE (F6, documented residual, unchanged): the served listing is
+    /// rewritten with the REQUEST's own JF-309 token at serve time, so it
+    /// inherits the running encode's token mint; a mid-encode secret
+    /// rotation remains the shared residual of every token consumer.
     /// </summary>
-    /// <param name="cache">The HLS cache owning the registration maps.</param>
     /// <param name="activeGenerations">The key's registry entry (bare presence already proven).</param>
     /// <param name="cacheKey">The encode's cache key (GUID-validated by the caller).</param>
     /// <param name="requestTicks">The caller's art ticks (its own cache directory generation).</param>
     /// <param name="hlsDir">The resolved directory whose prewrite (or, for
-    /// albums, whose live stream.m3u8) the guard serves.</param>
-    /// <param name="servedTicks">The PICKED generation's art ticks (the
-    /// generation whose prewrite <paramref name="hlsDir"/> serves; the
-    /// caller's own on the own-ticks arm, the live foreign generation's on
-    /// the foreign arm). The guard's prewrite serve threads THIS value, not
-    /// <paramref name="requestTicks"/>, into the windowed serve's
-    /// registry-keyed honor-band latch (JF-859 code-review F1: threading the
-    /// caller's ticks made the latch miss on every foreign-arm poll, so the
-    /// drop line never reached Information for the whole encode window).
-    /// 0 when the resolution declined.</param>
-    /// <returns>True when the guard row may serve from <paramref name="hlsDir"/>;
-    /// false declines the guard row (the caller falls through to the normal
-    /// cache/lock rows).</returns>
-    private bool TryResolveLiveEncodeHlsDirectory(
-        VideoAudioCache cache,
+    /// albums, whose live stream.m3u8) the guard serves; the CALLER'S OWN
+    /// generation dir (the ticks match is the acceptance condition), so the
+    /// windowed serve's registry-keyed honor-band latch (JF-859) keys the
+    /// caller's own slot by construction. Empty when the resolution
+    /// declined.</param>
+    /// <returns>True when the caller's own generation is the live one and the
+    /// guard's serve arms may serve from <paramref name="hlsDir"/>; false
+    /// declines the serve arms (the caller answers the guard's 503).</returns>
+    private bool TryResolveOwnLiveEncodeHlsDirectory(
         ActiveEncodeGenerations activeGenerations,
         string cacheKey,
         long requestTicks,
-        out string hlsDir,
-        out long servedTicks)
+        out string hlsDir)
     {
-        long? pickedTicks = PickLiveGenerationTicks(cache, activeGenerations, cacheKey, requestTicks);
-        if (pickedTicks is long ticks && activeGenerations.IsTickLive(ticks))
+        if (!activeGenerations.IsTickLive(requestTicks))
         {
-            string? registered = cache.TryGetRegisteredGenerationHlsDirectory(cacheKey, ticks);
-            if (registered == null)
-            {
-                // The JF-782 register-before-mark invariant makes this leg dead
-                // in production (every encode registers before the mark); the
-                // derived-path fallback exists so a broken invariant degrades
-                // to a (probably prewrite-less) serve instead of a crash, and
-                // the log keeps the break visible instead of papering over it
-                // (code-review F6).
-                _logger.LogWarning(
-                    "VideoAudio audiobook HLS: live generation at ticks {LiveTicks} of {ParentId} has NO directory registration (register-before-mark invariant broken?); falling back to the derived cache-root path",
-                    ticks, cacheKey);
-            }
-
-            hlsDir = registered ?? cache.GetHlsDirectoryPath(cacheKey, ticks);
-            servedTicks = ticks;
-            return true;
+            hlsDir = string.Empty;
+            return false;
         }
 
-        hlsDir = string.Empty;
-        servedTicks = 0;
-        return false;
-    }
-
-    /// <summary>
-    /// The F1 pick of WHICH live generation the guard's foreign-ticks arm
-    /// serves: the caller's own ticks when live, else the live generation
-    /// whose registered dir IS the per-key registration's dir (the exact-match
-    /// rule's rationale is on <see cref="TryResolveLiveEncodeHlsDirectory"/>),
-    /// else an arbitrary live generation only when the comparison cannot be
-    /// made; null declines the guard row (comparison made and matched none, or
-    /// no live slot at all: the mid-registration window's F3 fail-closed).
-    /// </summary>
-    private long? PickLiveGenerationTicks(
-        VideoAudioCache cache,
-        ActiveEncodeGenerations activeGenerations,
-        string cacheKey,
-        long requestTicks)
-    {
-        if (activeGenerations.IsTickLive(requestTicks))
+        string? registered = _cache.TryGetRegisteredGenerationHlsDirectory(cacheKey, requestTicks);
+        if (registered == null)
         {
-            return requestTicks;
+            // The JF-782 register-before-mark invariant makes this leg dead
+            // in production (every encode registers before the mark); the
+            // derived-path fallback exists so a broken invariant degrades
+            // to a (probably prewrite-less) serve instead of a crash, and
+            // the log keeps the break visible instead of papering over it
+            // (code-review F6).
+            _logger.LogWarning(
+                "VideoAudio audiobook HLS: live generation at ticks {LiveTicks} of {ParentId} has NO directory registration (register-before-mark invariant broken?); falling back to the derived cache-root path",
+                requestTicks, cacheKey);
         }
 
-        List<long> liveTicks = activeGenerations.GetLiveTicksSnapshot();
-        if (liveTicks.Count == 0)
-        {
-            return null;
-        }
-
-        string? perKeyDir = cache.TryGetRegisteredHlsDirectory(cacheKey);
-        if (perKeyDir == null)
-        {
-            return liveTicks[0];
-        }
-
-        foreach (long ticks in liveTicks)
-        {
-            string? generationDir = cache.TryGetRegisteredGenerationHlsDirectory(cacheKey, ticks);
-            if (string.Equals(generationDir, perKeyDir, StringComparison.Ordinal))
-            {
-                return ticks;
-            }
-        }
-
-        return null;
+        hlsDir = registered ?? _cache.GetHlsDirectoryPath(cacheKey, requestTicks);
+        return true;
     }
 
     /// <summary>
@@ -3443,32 +3386,16 @@ public partial class VideoAudioController : ControllerBase
         /// account of the own-ticks rule. Also false inside the brief
         /// mid-registration window before the first slot write (see
         /// <see cref="MarkEncodeActive"/>), where bare presence already reads
-        /// true: the serve gate errs toward ffmpeg's own playlist there, the
-        /// same file the prewrite-missing fallback would serve.
+        /// true: the song and episode serve gates err toward ffmpeg's own
+        /// playlist there (the same file the prewrite-missing fallback would
+        /// serve), while the audiobook guard's own-ticks resolution declines
+        /// and answers its 503 (JF-820 option (b)).
         /// </summary>
         internal bool IsTickLive(long artModifiedTicks)
         {
             lock (_gate)
             {
                 return _slotsByTicks.ContainsKey(artModifiedTicks);
-            }
-        }
-
-        /// <summary>
-        /// A snapshot of the ticks of EVERY live generation of this key, under
-        /// the gate (JF-820 gate-marker tail F1: the controller's pick needs
-        /// the WHOLE live set to match against the per-key registration, not
-        /// just an arbitrary first slot). The ONE consumer and the full design
-        /// rationale live on <see cref="TryResolveLiveEncodeHlsDirectory"/>,
-        /// the canonical doc. Empty in the brief mid-registration window (zero
-        /// slots). Allocation acceptable: the guard row runs at most once per
-        /// request and the live set is 1-2 entries.
-        /// </summary>
-        internal List<long> GetLiveTicksSnapshot()
-        {
-            lock (_gate)
-            {
-                return new List<long>(_slotsByTicks.Keys);
             }
         }
 
@@ -3482,9 +3409,12 @@ public partial class VideoAudioController : ControllerBase
         /// starting encode may be about to write into. One gate read: composing
         /// <see cref="IsTickLive"/> with <see cref="Count"/> at the caller would
         /// race a registration landing between the two reads. The serve gates do
-        /// NOT use this: they read bare <see cref="IsTickLive"/> and err toward
-        /// ffmpeg's own playlist in the same window (the JF-675 split, canonical
-        /// account on <see cref="OwnTicksGenerationLive"/>).
+        /// NOT use this: the song and episode gates read bare
+        /// <see cref="IsTickLive"/> and err toward ffmpeg's own playlist in
+        /// the same window (the JF-675 split, canonical account on
+        /// <see cref="OwnTicksGenerationLive"/>), while the audiobook guard,
+        /// the fifth strict-form reader since JF-820 option (b), REFUSES with
+        /// its 503 there (no own-live slot means no serve).
         /// JF-782 LEG 2 NARROWING, the canonical account of the mid-registration
         /// verdict rule: the DEBRIS VERDICT no longer consumes this bool directly
         /// but <see cref="ReadTickLiveness"/>'s tri-state plus the cache's
@@ -4238,26 +4168,55 @@ public partial class VideoAudioController : ControllerBase
         }
 
         // Guard: if an encode is already running for this audiobook (from a concurrent
-        // Echo Show request), serve the pre-written event playlist instead of starting
-        // another ffmpeg: WINDOWED to the encoded region while the encode runs (JF-817;
-        // the full prewrite's live edge sits on the un-encoded tail), resume-sliced
-        // inside the honor band.
+        // Echo Show request), answer WITHOUT starting another ffmpeg: the row enters on
+        // BARE registry presence (the second-encode bound, JF-669) and ALWAYS answers.
+        // The serve arms below run only when the caller's OWN art ticks are the live
+        // generation's; every other caller takes the 503 (JF-820, the maintainer's
+        // option (b) decision of 2026-12-26, reversing the original (a)
+        // foreign-generation serve; the canonical account and the Echo-retry
+        // rationale live on TryResolveOwnLiveEncodeHlsDirectory). The served prewrite
+        // is WINDOWED to the encoded region while the encode runs (JF-817; the full
+        // prewrite's live edge sits on the un-encoded tail), resume-sliced inside the
+        // honor band.
         // JF-678: this block's serves and the first-fetch prewrite row below are the
         // UNTRANSLATED rows of the vanish family (coverage boundary on
         // ResolveServeContentAsync).
-        if (_activeAudiobookEncodes.TryGetValue(parentId, out ActiveEncodeGenerations? activeGenerations)
-            && TryResolveLiveEncodeHlsDirectory(_cache, activeGenerations, parentId, artModifiedTicks, out string? guardedHlsDir, out long guardedTicks))
+        if (_activeAudiobookEncodes.TryGetValue(parentId, out ActiveEncodeGenerations? activeGenerations))
         {
+            // JF-820 option (b): the caller's art ticks are not the live
+            // generation's (a foreign generation runs, the entry sits in the brief
+            // mid-registration window, or the caller's own generation exited
+            // between the row's reads): no generation's listing is served and the
+            // lock path stays closed while the entry exists (the second-encode
+            // bound). The 503 is the designed client-retryable transient this guard
+            // already answers in the [mark, prewrite] window; the per-poll Warning
+            // is deliberate (the device's bounded pre-roll poll loop re-fetches a
+            // handful of times before giving up, and the refusal is the incident
+            // signature the maintainer's triage greps for; a once-per-generation
+            // latch has no own slot to key here, since the caller's generation is
+            // not the live one, and a path-keyed static latch is the JF-859-deleted
+            // shape).
+            if (!TryResolveOwnLiveEncodeHlsDirectory(activeGenerations, parentId, artModifiedTicks, out string? guardedHlsDir))
+            {
+                // Neutral wording on purpose: only the art-revert shape is
+                // truly "foreign" ticks; the registering-window and exit-race
+                // callers land here with non-foreign ticks of their own.
+                _logger.LogWarning(
+                    "VideoAudio audiobook HLS: encode already in progress for {ParentId} with no live generation at art ticks {RequestTicks}, returning 503",
+                    parentId, artModifiedTicks);
+                return StatusCode(503, "Encode in progress");
+            }
+
             _logger.LogDebug("VideoAudio audiobook HLS: encode already in progress for {ParentId}, serving pre-written playlist", parentId);
 #pragma warning disable CA3003
             string prewrittenPath = Path.Combine(guardedHlsDir, PrewrittenPlaylistFileName);
             if (System.IO.File.Exists(prewrittenPath))
             {
-                // guardedTicks, NOT artModifiedTicks: on the foreign-ticks arm
-                // the served prewrite belongs to the PICKED live generation,
-                // and the honor-band latch keys that generation's slot
-                // (JF-859 code-review F1).
-                return await ServeWindowedAudiobookPrewriteAsync(prewrittenPath, parentId, guardedTicks, startTicks).ConfigureAwait(false);
+                // artModifiedTicks IS the live generation's ticks on this arm (the
+                // resolver accepts only the caller's own live generation), so the
+                // honor-band latch keys the caller's own slot by construction
+                // (JF-859's foreign-ticks threading died with the foreign arm).
+                return await ServeWindowedAudiobookPrewriteAsync(prewrittenPath, parentId, artModifiedTicks, startTicks).ConfigureAwait(false);
             }
 
             // JF-625: album encodes write NO pre-written listing (the live-edge rule
@@ -4285,8 +4244,8 @@ public partial class VideoAudioController : ControllerBase
 
             _logger.LogWarning("VideoAudio audiobook HLS: pre-written playlist not available for {ParentId}, returning 503", parentId);
             return StatusCode(503, "Encode in progress");
-        }
 #pragma warning restore CA3003
+        }
 
         // Cache miss — acquire per-parent lock
         using (await LockHlsItemAsync(parentId, artModifiedTicks).ConfigureAwait(false))
@@ -5579,7 +5538,7 @@ public partial class VideoAudioController : ControllerBase
     /// </summary>
     /// <param name="prewrittenPath">The pre-write playlist path (the caller existence-gated it).</param>
     /// <param name="entityId">The served entity's ID string (episode/song itemId or audiobook parentId; ALSO the family registry's cache key, the honor-band latch's lookup).</param>
-    /// <param name="artModifiedTicks">The SERVED prewrite's generation ticks (its cache-directory generation; the honor-band latch's slot in the family registry). The four own-generation call sites pass the caller's own ticks; the audiobook guard row passes the PICKED live generation's, which on the foreign-ticks arm is not the caller's (JF-859 code-review F1).</param>
+    /// <param name="artModifiedTicks">The SERVED prewrite's generation ticks (its cache-directory generation; the honor-band latch's slot in the family registry). Every call site passes the caller's own ticks: the audiobook guard row serves only the caller's OWN live generation (JF-820 option (b)), so the latch keys the caller's slot by construction (the JF-859 foreign-arm threading died with the arm).</param>
     /// <param name="startTicks">Resume position in .NET ticks (0 serves unsliced).</param>
     /// <param name="family">The family's calibration and log identity (its own encode registry included).</param>
     /// <param name="overrideToken">Chapter-scoped token overriding the request's own (the song family's single-chapter audiobook redirect); null uses the request's own.</param>
@@ -5736,9 +5695,10 @@ public partial class VideoAudioController : ControllerBase
         // JF-820 SEAM HAZARD: the clear arm below is ticks-BLIND (it TryRemoves
         // the WHOLE key entry), so with two simultaneously marked generations
         // of one key (only the explicit-ticks arm can produce that) clearing
-        // one clears BOTH. Every current caller owns its key exclusively; a
-        // future two-live-generations pin must clear through per-generation
-        // handles, not this seam.
+        // one clears BOTH. The two-live-generations pin deliberately clears
+        // BOTH (its teardown owns the whole key); a pin that must preserve
+        // ONE of two live slots must clear through per-generation handles,
+        // not this seam.
         var registry = EncodeRegistryFor(audiobook, song);
         if (active)
         {
@@ -6336,7 +6296,7 @@ public partial class VideoAudioController : ControllerBase
     /// </summary>
     /// <param name="prewrittenPath">The prewrite playlist path (playlist-full.m3u8; both callers existence-gate it).</param>
     /// <param name="parentId">The audiobook parent GUID string (logging; also the audiobook registry's cache key).</param>
-    /// <param name="artModifiedTicks">The SERVED prewrite's generation ticks (the guard row's PICKED live generation's on the foreign-ticks arm, JF-859 code-review F1; the first-fetch row's own just-marked generation's).</param>
+    /// <param name="artModifiedTicks">The SERVED prewrite's generation ticks (the caller's OWN live generation's on the guard row since JF-820 option (b) deleted the foreign arm; the first-fetch row's own just-marked generation's).</param>
     /// <param name="startTicks">Resume position in .NET ticks (null/0 serves unsliced).</param>
     /// <returns>The windowed (and, inside the honor band, resume-sliced) playlist response.</returns>
     private Task<ActionResult> ServeWindowedAudiobookPrewriteAsync(string prewrittenPath, string parentId, long artModifiedTicks, long? startTicks)

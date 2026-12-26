@@ -6329,15 +6329,14 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
     /// ticks-A verdict fetch must fire (its own generation is dead) while gen
     /// B's directory SURVIVES: the cleanup is scoped to the caller's own ticks
     /// directory. The fetch itself then hits the pre-existing
-    /// concurrent-encode guard (deliberately any-generation, JF-669/JF-675),
-    /// which since JF-820 resolves the prewrite through the LIVE generation's
-    /// directory and serves gen B's windowed prewrite (2 entries, no ENDLIST)
-    /// to this foreign-ticks caller instead of the pre-JF-820 503 (the
-    /// degradation the JF-820 design decision traded away: the audio concat
-    /// timeline is generation-independent, so serving the running encode's
-    /// listing is correct and the lock-wait/503 bought nothing). The verdict
-    /// and cleanup asserts below are UNCHANGED by JF-820: the ticks-A debris
-    /// is still invalidated and cleaned, gen B's directory still survives.
+    /// concurrent-encode guard (entry deliberately any-generation, JF-669/JF-675),
+    /// which since JF-820 option (b) (the maintainer's 2026-12-26 decision,
+    /// reversing the (a) foreign-generation serve) answers its foreign-ticks
+    /// 503 to this caller, the pre-JF-820 and JF-676-era shape RESTORED: the
+    /// caller waits out gen B's encode instead of being served any listing.
+    /// The verdict and cleanup asserts below are UNCHANGED by the JF-820
+    /// rounds: the ticks-A debris is still invalidated and cleaned, gen B's
+    /// directory still survives.
     /// Red proof: with the validator reverted to the ungated key-wide shape
     /// (the pre-JF-676 body) the pin fails showing dir_B wiped.
     /// </summary>
@@ -6423,13 +6422,11 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
             // gen B (ticks B) is live: the verdict must fire TICKS-SCOPED.
             artImage.DateModified = artA;
             ActionResult second = await controller.StreamHlsAudiobook(parentIdStr);
-            // JF-820: the guard serves gen B's live prewrite (window 2: head
-            // seg_0000 only, floor 2) to this foreign-ticks caller instead of
-            // the pre-JF-820 503.
-            var liveServe = Assert.IsType<ContentResult>(second);
-            Assert.Equal(2, VideoAudioController.CountSegmentsInPlaylist(liveServe.Content));
-            Assert.Contains("seg_0000.ts?token=", liveServe.Content, StringComparison.Ordinal);
-            Assert.DoesNotContain("#EXT-X-ENDLIST", liveServe.Content, StringComparison.Ordinal);
+            // JF-820 option (b): the guard answers its foreign-ticks 503 to
+            // this caller (the pre-JF-820/JF-676 shape RESTORED by the
+            // maintainer's decision reversing the (a) serve); the verdict
+            // and cleanup asserts below are unchanged.
+            AssertGuardRefusal(second);
 
             Assert.True(
                 File.Exists(Path.Combine(dirB, "stream.m3u8")),
@@ -7747,16 +7744,8 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
         string parentIdStr = parentId.ToString("D");
         const long liveTicks = 12345L;
 
-        // The STALE generation through the shared core at the REQUEST ticks,
-        // with the head = the FULL segment count (the fully-encoded shape) and
-        // an OLD prewrite mtime: the aging is what makes the window's growth
-        // term (elapsed + lead) reach the segment-count cap and the
-        // fully-encoded dir's head cap (head + 1 >= total) defeat the
-        // windowing entirely - the filed full-stale-listing serve shape.
         int totalSegments = (int)Math.Ceiling(totalRuntime.TotalSeconds / 10.0);
-        (string staleHlsDir, string stalePrewritePath) =
-            PlantLiveAudiobookEncodeCore(parentIdStr, 0, chapters, totalSegments);
-        File.SetLastWriteTimeUtc(stalePrewritePath, DateTime.UtcNow.AddSeconds(-600));
+        (string staleHlsDir, _) = PlantFullyEncodedStaleDebris(parentIdStr, chapters, totalSegments);
 
         (string liveHlsDir, string livePrewritePath) =
             PlantLiveAudiobookEncodeCore(parentIdStr, liveTicks, chapters, liveHeadSegmentCount);
@@ -7766,25 +7755,63 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
     }
 
     /// <summary>
-    /// JF-820 core pin (the filed defect, red on the unmodified guard): a
-    /// FOREIGN-ticks request (its own art-ticks dir is dead) reaching the
-    /// audiobook concurrent-encode guard while a live encode of the SAME key
-    /// runs must be served the RUNNING generation's listing, not the stale
-    /// foreign playlist-full.m3u8 sitting in its own dead dir. The stale dir
-    /// here is the fully-encoded shape (all 60 segments + full prewrite), so
-    /// the pre-fix guard's window cap reads head + 1 >= total and serves the
-    /// FULL stale listing: the resume slice then spans seg_0021..seg_0059 (39
-    /// entries) whose listing is a foreign generation's debris. The live
-    /// generation (head at seg_0022, prewrite aged 200s: window 23 entries;
-    /// 210s resolves to segment 21, inside the honor band) serves the 2-entry
-    /// slice seg_0021..seg_0022, and the stale tail (seg_0059) must stay
-    /// absent. RED PROOF (run before the fix, output in the task notes): the
-    /// unmodified guard resolved the prewrite by the bare REQUEST ticks, found
-    /// the stale listing, and served its full 39-entry tail
-    /// (expected 2 / actual 39, seg_0059 present).
+    /// The stale-debris planting step every JF-820 pin shares: a fully-encoded
+    /// FOREIGN generation at the REQUEST ticks (0) with all
+    /// <paramref name="totalSegments"/> segment files plus the full prewrite,
+    /// the prewrite mtime aged past the window's growth term so the dir
+    /// defeats the windowing entirely (head + 1 >= total) - the filed
+    /// full-stale-listing serve shape a reintroduced foreign arm would serve.
+    /// </summary>
+    private (string StaleDir, string StalePrewritePath) PlantFullyEncodedStaleDebris(
+        string parentIdStr, List<MediaBrowser.Controller.Entities.BaseItem> chapters, int totalSegments)
+    {
+        (string staleDir, string stalePrewritePath) =
+            PlantLiveAudiobookEncodeCore(parentIdStr, 0, chapters, totalSegments);
+        File.SetLastWriteTimeUtc(stalePrewritePath, DateTime.UtcNow.AddSeconds(-600));
+        return (staleDir, stalePrewritePath);
+    }
+
+    /// <summary>
+    /// The audiobook concurrent-encode guard's refusal shape (JF-820 option
+    /// (b)): the 503 "Encode in progress" ObjectResult every declining arm
+    /// answers (foreign ticks, the mid-registration window, the exit race).
+    /// Returns the ObjectResult so a pin can keep its own extras (log
+    /// discriminators, disk probes) at the call site.
+    /// </summary>
+    private static ObjectResult AssertGuardRefusal(ActionResult result)
+    {
+        ObjectResult refused = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(503, refused.StatusCode);
+        Assert.Equal("Encode in progress", refused.Value);
+        return refused;
+    }
+
+    /// <summary>
+    /// JF-820 core pin, REBASED to the maintainer's option (b) decision
+    /// (2026-12-26, explicitly reversing the original (a) foreign-generation
+    /// serve): a FOREIGN-ticks request (its own art-ticks dir holds a foreign
+    /// generation's fully-encoded stale prewrite, the art-revert shape)
+    /// reaching the audiobook concurrent-encode guard while a live encode of
+    /// the SAME key runs at different ticks must NOT be served ANY listing:
+    /// not its own stale playlist-full.m3u8 (the filed defect: the
+    /// fully-encoded dir defeats the window cap, head + 1 >= total, and
+    /// serves the FULL stale listing whose embedded JF-309 token is expired,
+    /// 401ing every segment fetch for the rest of the encode window) and not
+    /// the running generation's windowed slice (the (a) behavior this pin
+    /// used to lock). The caller answers the guard's 503 until the live
+    /// encode finishes (the designed client-retryable transient: the Echo's
+    /// own playlist poll re-fetches it), and the lock path stays closed
+    /// while the entry exists: no second encode of the book may start (the
+    /// JF-669 bound), so the request-ticks dir gains no chapters.txt and the
+    /// registry still holds exactly the one live generation. RED on the (a)
+    /// tree: the guard resolved the prewrite through the picked live
+    /// generation and served the 2-entry slice seg_0021..seg_0022 (a
+    /// ContentResult, not the 503); RED on the pre-JF-820 tree for the
+    /// original defect: the full 39-entry stale tail (expected 2 / actual
+    /// 39, seg_0059 present).
     /// </summary>
     [Fact]
-    public async Task StreamHlsAudiobook_ForeignTicksRequestUnderLiveEncode_ServesLiveGenerationListingNotStalePrewrite()
+    public async Task StreamHlsAudiobook_ForeignTicksRequestUnderLiveEncode_Answers503NotAnyListing()
     {
         (string parentIdStr, _, string livePrewritePath, string staleHlsDir, long liveTicks) =
             PlantForeignGenerationAudiobookFixture(
@@ -7799,13 +7826,12 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
 
             ActionResult result = await controller.StreamHlsAudiobook(parentIdStr, TimeSpan.FromSeconds(210).Ticks);
 
-            var content = Assert.IsType<ContentResult>(result);
-            Assert.Equal(2, VideoAudioController.CountSegmentsInPlaylist(content.Content));
-            Assert.Contains("seg_0021.ts?token=", content.Content, StringComparison.Ordinal);
-            Assert.Contains("seg_0022.ts?token=", content.Content, StringComparison.Ordinal);
-            Assert.DoesNotContain("seg_0059", content.Content, StringComparison.Ordinal);
-            Assert.DoesNotContain("#EXT-X-ENDLIST", content.Content, StringComparison.Ordinal);
-            Assert.True(!File.Exists(Path.Combine(staleHlsDir, "stream.m3u8")), "stale dir must not gain a live listing");
+            AssertGuardRefusal(result);
+            Assert.False(File.Exists(Path.Combine(staleHlsDir, "stream.m3u8")), "stale dir must not gain a live listing");
+            Assert.False(
+                File.Exists(Path.Combine(staleHlsDir, "chapters.txt")),
+                "the foreign-ticks refusal must not fall through to the lock path (no second encode of the book)");
+            Assert.Equal(1, VideoAudioController.EncodeGenerationCountForTest(parentIdStr, audiobook: true));
         }
         finally
         {
@@ -7814,21 +7840,21 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
     }
 
     /// <summary>
-    /// JF-859 code-review F1 pin: the audiobook guard row's foreign-ticks arm
-    /// serves the PICKED live generation's prewrite, so the honor-band drop
-    /// latch must key the PICKED generation's ticks, not the caller's own
-    /// (whose art-ticks dir is dead). RED on the caller-ticks threading this
-    /// pins against: the latch lookup missed the live generation's slot on
-    /// every foreign-arm poll, so the drop line never reached Information
-    /// for the whole encode window (the pre-JF-859 path-keyed latch DID log
-    /// Information here; the miss was introduced and fixed within JF-859).
-    /// Shape: the JF-820 foreign-ticks fixture with an OUT-of-band resume
-    /// (8s resolves to segment 1; the live window is head-capped at 23
-    /// entries, 23 - 1 > the 3-entry lead), so the serve drops the offset
-    /// and the latch decides the line's level.
+    /// JF-859 code-review F1 residual, REBASED to the (b) guard: the
+    /// foreign-ticks arm whose latch-keying this pin originally locked is
+    /// DELETED (the maintainer's option (b) decision of 2026-12-26), so a
+    /// foreign-ticks caller under a live encode never reaches the windowed
+    /// serve at all: it answers the guard's foreign-ticks 503 and the
+    /// honor-band drop latch stays cold. A reintroduced foreign-arm serve
+    /// (the JF-859 shape) would serve the head-capped 23-entry window and
+    /// emit the drop log on this OUT-of-band resume (8s resolves to segment
+    /// 1; 23 - 1 > the 3-entry lead), which is exactly what the zero-count
+    /// assert forbids; the foreign-ticks warning line is the discriminator
+    /// that the refusal came from the (b) arm, not the [mark, prewrite]
+    /// prewrite-missing arm.
     /// </summary>
     [Fact]
-    public async Task StreamHlsAudiobook_ForeignTicksRequestDropLog_KeysPickedGenerationForLatch()
+    public async Task StreamHlsAudiobook_ForeignTicksRequestUnderLiveEncode_NoWindowedServe_HonorBandLatchStaysCold()
     {
         (string parentIdStr, _, string livePrewritePath, _, long liveTicks) =
             PlantForeignGenerationAudiobookFixture(
@@ -7846,19 +7872,74 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
 
             ActionResult result = await controller.StreamHlsAudiobook(parentIdStr, TimeSpan.FromSeconds(8).Ticks);
 
-            var content = Assert.IsType<ContentResult>(result);
-            // The windowed serve shape: head-capped at 23 entries, offset dropped.
-            Assert.Equal(23, VideoAudioController.CountSegmentsInPlaylist(content.Content));
-            Assert.DoesNotContain("#EXT-X-ENDLIST", content.Content, StringComparison.Ordinal);
+            AssertGuardRefusal(result);
 
             var snapshot = TestCaptureLogger.Snapshot(logRecords);
             Assert.Equal(
-                1,
-                snapshot.Count(r => r.Level == LogLevel.Information && r.Message.Contains("outside the encode window's honor band", StringComparison.Ordinal)));
+                0,
+                snapshot.Count(r => r.Message.Contains("outside the encode window's honor band", StringComparison.Ordinal)));
+            Assert.Contains(snapshot, r => r.Level == LogLevel.Warning && r.Message.Contains("with no live generation at art ticks", StringComparison.Ordinal));
         }
         finally
         {
             VideoAudioController.SetEncodeActiveForTest(parentIdStr, active: false, audiobook: true, artModifiedTicks: liveTicks);
+        }
+    }
+
+    /// <summary>
+    /// JF-820 (b) review finding 2 pin: the resolver's REGISTERED-directory
+    /// leg (the production green path, JF-782 register-before-mark) lost its
+    /// only green coverage when the (a) foreign-arm pin was rebased to the
+    /// 503 (that pin's serve read the LIVE generation's registration; every
+    /// other own-live pin plants NO registration, so they all serve through
+    /// the derived-path fallback with the invariant-broken warning). This
+    /// pin plants the caller's OWN live generation WITH its cache
+    /// registration at the caller's ticks, exactly the way the production
+    /// encode start does: the serve must come from the registered leg (the
+    /// windowed slice seg_0021..seg_0022; head 23, prewrite aged 200s:
+    /// window 23; resume 210s = segment 21, inside the honor band) and the
+    /// register-before-mark warning must stay cold. The registered and
+    /// fallback legs derive the SAME directory, so the warning count is the
+    /// ONLY discriminator; a regression onto the fallback leg fails the
+    /// zero-count assert while the serve bytes stay green.
+    /// </summary>
+    [Fact]
+    public async Task StreamHlsAudiobook_OwnLiveRegisteredGeneration_ServesThroughRegisteredDir_NotFallback()
+    {
+        (Guid parentId, var chapters) = SetupAudiobookParentAndChapters(
+            "JF-820 Registered Leg Book", TimeSpan.FromSeconds(600));
+        string parentIdStr = parentId.ToString("D");
+
+        // The caller's OWN live generation at the request ticks (0), WITH the
+        // generation registration the production encode start writes before
+        // the mark (JF-782).
+        (string hlsDir, string prewritePath) = PlantLiveAudiobookEncodeCore(parentIdStr, 0, chapters, headSegmentCount: 23);
+        _cache.RegisterHlsDirectoryPath(parentIdStr, 0, hlsDir);
+
+        File.SetLastWriteTimeUtc(prewritePath, DateTime.UtcNow.AddSeconds(-200));
+
+        var logRecords = new List<(LogLevel Level, string Message)>();
+        using var loggerFactory = TestCaptureLogger.CreateCaptureLoggerFactory(logRecords);
+
+        VideoAudioController.SetEncodeActiveForTest(parentIdStr, active: true, audiobook: true);
+        try
+        {
+            var controller = CreateController(parentIdStr, loggerFactory, ffmpegPath: WriteRecordingFakeFfmpeg("fake-ffmpeg-jf820-registered"));
+
+            ActionResult result = await controller.StreamHlsAudiobook(parentIdStr, TimeSpan.FromSeconds(210).Ticks);
+
+            var content = Assert.IsType<ContentResult>(result);
+            Assert.Equal(2, VideoAudioController.CountSegmentsInPlaylist(content.Content));
+            Assert.Contains("seg_0021.ts?token=", content.Content, StringComparison.Ordinal);
+            Assert.Contains("seg_0022.ts?token=", content.Content, StringComparison.Ordinal);
+
+            Assert.Equal(
+                0,
+                TestCaptureLogger.Snapshot(logRecords).Count(r => r.Message.Contains("has NO directory registration", StringComparison.Ordinal)));
+        }
+        finally
+        {
+            VideoAudioController.SetEncodeActiveForTest(parentIdStr, active: false, audiobook: true);
         }
     }
 
@@ -7919,22 +8000,22 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
     }
 
     /// <summary>
-    /// JF-820 gate-marker tail F1 pin: with TWO simultaneously live
-    /// generations of one key (the seam CAN plant that: two
-    /// SetEncodeActiveForTest marks at different ticks land as two slots of
-    /// the same holder; only the CLEAR is whole-key), the foreign-ticks guard
-    /// must serve the generation whose registered dir IS the per-key
-    /// registration's dir (the last-registered, gen B here), because the
-    /// segment endpoint's tick-blind resolution reads the per-key slot: gen
-    /// A's listing would name segments that 404 in the dir actually used.
-    /// Gen B's prewrite (head 23, aged 200s: window 23; resume 210s = segment
-    /// 21, inside the honor band) serves the 2-entry slice seg_0021..seg_0022;
-    /// gen A's fresh prewrite would serve its head-floored 3-entry prefix from
-    /// seg_0000, and the stale request-ticks dir's debris the full listing.
-    /// All three wrong sources are discriminated against.
+    /// JF-820 gate-marker tail F1 pin, REBASED to the (b) guard: with TWO
+    /// simultaneously live generations of one key (the seam CAN plant that:
+    /// two SetEncodeActiveForTest marks at different ticks land as two slots
+    /// of the same holder; only the CLEAR is whole-key) and the caller's
+    /// ticks dead, the (a) pick (serve the generation whose registered dir IS
+    /// the per-key registration's dir) is DELETED: the caller answers the
+    /// guard's foreign-ticks 503 and no generation's listing serves. A
+    /// reintroduced foreign pick would answer content from one of three
+    /// wrong sources (gen B's 2-entry slice seg_0021..seg_0022, gen A's
+    /// fresh head-floored 3-entry prefix from seg_0000, or the stale
+    /// request-ticks dir's 60-entry tail with seg_0059): a ContentResult
+    /// instead of the 503 fails the pin. Both live slots survive the
+    /// refusal untouched, and no second encode may start.
     /// </summary>
     [Fact]
-    public async Task StreamHlsAudiobook_TwoLiveGenerations_ServesThePerKeyRegisteredGeneration()
+    public async Task StreamHlsAudiobook_TwoLiveGenerations_ForeignTicksCaller_Answers503NeitherListingServes()
     {
         (Guid parentId, var chapters) = SetupAudiobookParentAndChapters(
             "JF-820 Two Live Book", TimeSpan.FromSeconds(600));
@@ -7943,13 +8024,10 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
         const long ticksB = 12345L;
 
         // Stale debris at the REQUEST ticks (0): full listing + all segments.
-        int totalSegments = 60;
-        (string staleDir, string stalePrewritePath) =
-            PlantLiveAudiobookEncodeCore(parentIdStr, 0, chapters, totalSegments);
-        File.SetLastWriteTimeUtc(stalePrewritePath, DateTime.UtcNow.AddSeconds(-600));
+        (string staleDir, _) = PlantFullyEncodedStaleDebris(parentIdStr, chapters, totalSegments: 60);
 
         // Gen A (registered FIRST): its prewrite would serve a fresh 3-entry
-        // prefix from seg_0000 if the pick chose it.
+        // prefix from seg_0000 if a reintroduced pick chose it.
         (string dirA, string prewriteA) =
             PlantLiveAudiobookEncodeCore(parentIdStr, ticksA, chapters, headSegmentCount: 2);
         _cache.RegisterHlsDirectoryPath(parentIdStr, ticksA, dirA);
@@ -7969,13 +8047,11 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
 
             ActionResult result = await controller.StreamHlsAudiobook(parentIdStr, TimeSpan.FromSeconds(210).Ticks);
 
-            var content = Assert.IsType<ContentResult>(result);
-            // Gen B's windowed slice, not gen A's prefix and not the stale tail.
-            Assert.Equal(2, VideoAudioController.CountSegmentsInPlaylist(content.Content));
-            Assert.Contains("seg_0021.ts?token=", content.Content, StringComparison.Ordinal);
-            Assert.Contains("seg_0022.ts?token=", content.Content, StringComparison.Ordinal);
-            Assert.DoesNotContain("#EXT-X-MEDIA-SEQUENCE:0", content.Content, StringComparison.Ordinal);
-            Assert.DoesNotContain("seg_0059", content.Content, StringComparison.Ordinal);
+            AssertGuardRefusal(result);
+            Assert.False(
+                File.Exists(Path.Combine(staleDir, "chapters.txt")),
+                "the two-live refusal must not fall through to the lock path (no second encode of the book)");
+            Assert.Equal(2, VideoAudioController.EncodeGenerationCountForTest(parentIdStr, audiobook: true));
         }
         finally
         {
@@ -7986,47 +8062,40 @@ public class VideoAudioControllerTests : VideoAudioControllerTestHarness
     }
 
     /// <summary>
-    /// JF-820 gate-marker tail F3 pin: the zero-slot mid-registration window
-    /// FAILS CLOSED. A foreign-ticks caller reaching the guard while an entry
-    /// exists with NO live slots (the seam's registering arm) must NOT serve
-    /// the request-ticks dir's stale foreign playlist-full (the pre-tail
-    /// fallback's serve); declining the guard row falls through to the normal
-    /// lock rows, which here run the concat encode (the JF-817 first-fetch
-    /// fake) and serve the fresh prewrite's small window - the stale 60-entry
-    /// listing (seg_0059) must stay absent either way.
+    /// JF-820 gate-marker tail F3 pin, REBASED to the (b) guard: the
+    /// zero-slot mid-registration window (the seam's registering arm) now
+    /// answers the guard's 503 instead of declining to the lock path. The
+    /// entry exists, the caller's ticks cannot be live (no slots), and the
+    /// (a)-era lock-path fall-through (which ran the fresh concat encode and
+    /// served its small window) would reopen the second-encode bound's hole
+    /// for the window's caller; the 503 keeps the window fail-closed with
+    /// the caller waiting out the marking caller's milliseconds (its retry
+    /// lands on the normal rows with the slot live). The stale 60-entry
+    /// listing (seg_0059) must stay unserved, no encode may run (no
+    /// chapters.txt in the request-ticks dir), and the holder stays
+    /// zero-slot.
     /// </summary>
     [Fact]
-    public async Task StreamHlsAudiobook_RegisteringWindow_FailsClosed_DoesNotServeStalePrewrite()
+    public async Task StreamHlsAudiobook_RegisteringWindow_Answers503_DoesNotServeStalePrewrite()
     {
         (Guid parentId, var chapters) = SetupAudiobookParentAndChapters(
             "JF-820 Registering Window Book", TimeSpan.FromSeconds(600));
         string parentIdStr = parentId.ToString("D");
 
-        int totalSegments = 60;
-        (string staleDir, string stalePrewritePath) =
-            PlantLiveAudiobookEncodeCore(parentIdStr, 0, chapters, totalSegments);
-        File.SetLastWriteTimeUtc(stalePrewritePath, DateTime.UtcNow.AddSeconds(-600));
+        (string staleDir, _) = PlantFullyEncodedStaleDebris(parentIdStr, chapters, totalSegments: 60);
 
         VideoAudioController.SetEncodeRegisteringForTest(parentIdStr, registering: true, audiobook: true);
         try
         {
-            string fakeFfmpegPath = WriteFakeFfmpeg("fake-ffmpeg-jf820-registering",
-                "for playlist_path in \"$@\"; do :; done\n" +
-                "playlist_dir=\"$(dirname \"$playlist_path\")\"\n" +
-                "dd if=/dev/zero bs=1024 count=4 of=\"$playlist_dir/seg_0000.ts\" 2>/dev/null\n" +
-                "dd if=/dev/zero bs=1024 count=4 of=\"$playlist_dir/seg_0001.ts\" 2>/dev/null\n" +
-                "printf '#EXTM3U\\n#EXT-X-VERSION:3\\n#EXTINF:10.000,\\nseg_0000.ts\\n#EXTINF:10.000,\\nseg_0001.ts\\n' > \"$playlist_path\"\n" +
-                "exit 0\n");
-
-            var controller = CreateController(parentIdStr, ffmpegPath: fakeFfmpegPath);
+            var controller = CreateController(parentIdStr, ffmpegPath: WriteRecordingFakeFfmpeg("fake-ffmpeg-jf820-registering"));
 
             ActionResult result = await controller.StreamHlsAudiobook(parentIdStr);
 
-            var content = Assert.IsType<ContentResult>(result);
-            Assert.True(
-                VideoAudioController.CountSegmentsInPlaylist(content.Content) <= 3,
-                $"the registering window must not serve the stale 60-entry listing (served {VideoAudioController.CountSegmentsInPlaylist(content.Content)} entries)");
-            Assert.DoesNotContain("seg_0059", content.Content, StringComparison.Ordinal);
+            AssertGuardRefusal(result);
+            Assert.False(
+                File.Exists(Path.Combine(staleDir, "chapters.txt")),
+                "the registering-window refusal must not fall through to the lock path (no encode may run in the window)");
+            Assert.Equal(0, VideoAudioController.EncodeGenerationCountForTest(parentIdStr, audiobook: true));
         }
         finally
         {
