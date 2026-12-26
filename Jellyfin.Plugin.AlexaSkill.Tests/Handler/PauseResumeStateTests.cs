@@ -351,6 +351,10 @@ public class PauseResumeStateTests : PluginTestBase, IDisposable
         // carries a null AudioPlayer token AND a null session now-playing item. The
         // queue lookup used to sit inside the item_id!=null guard, so this shape fell
         // straight to server-side progress and resumed a stale unrelated episode.
+        // JF-1025: this pin's session user stays UNRESOLVED, so the Played gate is
+        // never evaluated here (queueUser null => pointerData null); the
+        // JF-1025 pins below twin this shape WITH a resolvable user so the gate
+        // actually runs.
         var queue = _queueManager.GetOrCreateQueue(DeviceId);
         queue.CurrentItemId = TestItemId;
         queue.CurrentPositionTicks = TimeSpan.FromMilliseconds(14763).Ticks;
@@ -380,6 +384,318 @@ public class PauseResumeStateTests : PluginTestBase, IDisposable
         Assert.Equal(TestItemId, directive.AudioItem.Stream.Token);
         Assert.Equal(14763, directive.AudioItem.Stream.OffsetInMilliseconds);
         Assert.True(response.Response.ShouldEndSession);
+    }
+
+    // ---- JF-1025: the sticky Played flag vs the device resume pointer ----
+    // For music, Jellyfin's Played flag survives later partial listens on the
+    // 12.x server lines this plugin ships against (verified in the Jellyfin
+    // source at v12.0/v12.4: OnPlaybackStart no longer clears it, and v12.4
+    // additionally freezes LastPlayedDate for already-played items; only the
+    // 10.11.8 line clears Played at a listen's start, and the plugin's own
+    // PlaybackStarted report rides that path there). The pins in this section
+    // all RESOLVE the session user so the Played gate is actually evaluated:
+    // the older pins above leave session.UserId unresolved, so queueUser is
+    // null, pointerData is null and the gate never runs - the blind spot that
+    // let the defect live under a green suite (the JF-1025 repro's finding).
+
+    /// <summary>
+    /// The JF-1025 pins' shared seeding: resolves the session user (the blind
+    /// spot the older pins left open) and wires a fresh session to it, serving
+    /// the given UserData for every item. The UserItemData literal stays at the
+    /// call site because it is each pin's visible delta: the LastPlayedDate is
+    /// what dates the finish against the pointer stamp.
+    /// </summary>
+    private SessionInfo CreateResolvedUserSession(UserItemData userData)
+    {
+        var jellyfinUser = TestHelpers.CreateJellyfinUser();
+        var sessionUserId = Guid.NewGuid();
+        _fx.UserManager.Setup(x => x.GetUserById(sessionUserId)).Returns(jellyfinUser);
+        _fx.UserDataManager.Setup(x => x.GetUserData(It.IsAny<Jellyfin.Database.Implementations.Entities.User>(), It.IsAny<BaseItem>()))
+            .Returns(userData);
+
+        var session = TestHelpers.CreateTestSession(_fx.SessionManager.Object, _fx.LoggerFactory);
+        session.UserId = sessionUserId;
+        session.PlayState = new PlayerStateInfo();
+        return session;
+    }
+
+    /// <summary>
+    /// JF-1025 AC #1, the incident shape (2026-09-22, JF-617/JF-619): a song the
+    /// user finished WEEKS AGO (sticky Played=true, months-old LastPlayedDate)
+    /// was stopped on the Echo mid-listen seconds ago; the post-stop one-shot
+    /// resume (null token, null session item, the queue pointer at 14.7s) must
+    /// resume THE QUEUE ITEM at the pointer position, not reject it as "marked
+    /// played elsewhere" and fall to fallback 4. On main this shape failed with
+    /// no AudioPlayer.Play for the queue item (the .audit repro theory,
+    /// Failed 1 / Passed 1).
+    /// </summary>
+    [Fact]
+    public async Task ResumeIntent_StickyPlayedSong_PostStopOneShot_ResumesFromDevicePointer()
+    {
+        var session = CreateResolvedUserSession(new UserItemData
+        {
+            Key = "test",
+            PlaybackPositionTicks = 0,
+            Played = true,
+            PlayCount = 1,
+            LastPlayedDate = DateTime.UtcNow.AddDays(-40)
+        });
+
+        var queue = _queueManager.GetOrCreateQueue(DeviceId);
+        queue.CurrentItemId = TestItemId;
+        queue.CurrentPositionTicks = TimeSpan.FromMilliseconds(14763).Ticks;
+        queue.CurrentItemWrittenAt = DateTime.UtcNow.AddSeconds(-20);
+        SeedTestItemInLibrary();
+
+        var handler = new ResumeIntentHandler(
+            _fx.SessionManager.Object, _fx.Config, _fx.LoggerFactory,
+            _fx.LibraryManager.Object, _fx.UserManager.Object, _fx.UserDataManager.Object,
+            _queueManager);
+
+        var context = CreateContext();
+
+        var response = await handler.HandleAsync(
+            new IntentRequest { Intent = new Intent { Name = "AMAZON.ResumeIntent" } },
+            context,
+            TestHelpers.CreateTestUser(),
+            session,
+            CancellationToken.None);
+
+        // The queue's item plays at the queue's position: the Played flag predates
+        // the pointer write, so it is yesterday's finish, not a foreign completion.
+        var directive = Assert.Single(response.Response.Directives.OfType<AudioPlayerPlayDirective>());
+        Assert.Equal(TestItemId, directive.AudioItem.Stream.Token);
+        Assert.Equal(14763, directive.AudioItem.Stream.OffsetInMilliseconds);
+        Assert.True(response.Response.ShouldEndSession);
+    }
+
+    /// <summary>
+    /// JF-1025 AC #2: the JF-617 protection the gate exists for still holds. The
+    /// same shape, but the listen that set Played began AFTER the device stop
+    /// (LastPlayedDate newer than the pointer's write stamp): the pointer is a
+    /// stale foreign completion and must be rejected, falling through to the
+    /// server-side progress fallback (the empty mock library answers the
+    /// NoMediaPlaying tell, the incident's "nothing playing" outcome).
+    /// </summary>
+    [Fact]
+    public async Task ResumeIntent_PlayedElsewhereAfterTheStop_StillRejectsTheQueuePointer()
+    {
+        var session = CreateResolvedUserSession(new UserItemData
+        {
+            Key = "test",
+            PlaybackPositionTicks = 0,
+            Played = true,
+            PlayCount = 1,
+            LastPlayedDate = DateTime.UtcNow.AddSeconds(-5)
+        });
+
+        var queue = _queueManager.GetOrCreateQueue(DeviceId);
+        queue.CurrentItemId = TestItemId;
+        queue.CurrentPositionTicks = TimeSpan.FromMilliseconds(14763).Ticks;
+        queue.CurrentItemWrittenAt = DateTime.UtcNow.AddSeconds(-20);
+        SeedTestItemInLibrary();
+        // Fallback 4's server-progress query finds nothing in the mock library.
+        _fx.LibraryManager.Setup(m => m.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(System.Array.Empty<BaseItem>());
+
+        var handler = new ResumeIntentHandler(
+            _fx.SessionManager.Object, _fx.Config, _fx.LoggerFactory,
+            _fx.LibraryManager.Object, _fx.UserManager.Object, _fx.UserDataManager.Object,
+            _queueManager);
+
+        var context = CreateContext();
+
+        var response = await handler.HandleAsync(
+            new IntentRequest { Intent = new Intent { Name = "AMAZON.ResumeIntent" } },
+            context,
+            TestHelpers.CreateTestUser(),
+            session,
+            CancellationToken.None);
+
+        Assert.DoesNotContain(response.Response.Directives, d => d is AudioPlayerPlayDirective);
+        Assert.NotNull(response.Response.OutputSpeech);
+        Assert.True(response.Response.ShouldEndSession);
+    }
+
+    /// <summary>
+    /// JF-1025: the null-stamp legacy tie is unchanged. A pre-JF-619 queue file
+    /// carries no CurrentItemWrittenAt, so the finish cannot be dated against
+    /// the stop; the gate keeps the pre-JF-1025 conservative rejection -
+    /// deliberately the OPPOSITE direction of GetDeviceResumePointer's
+    /// null-stamp tie, which hands arbitration TO the pointer: the two nulls
+    /// decide different questions, and an undated stop cannot date a foreign
+    /// finish (see the predicate's doc on DeviceQueueManager).
+    /// </summary>
+    [Fact]
+    public async Task ResumeIntent_PlayedSong_LegacyNullPointerStamp_StillRejectsTheQueuePointer()
+    {
+        var session = CreateResolvedUserSession(new UserItemData
+        {
+            Key = "test",
+            PlaybackPositionTicks = 0,
+            Played = true,
+            PlayCount = 1,
+            LastPlayedDate = DateTime.UtcNow.AddDays(-40)
+        });
+
+        // Hand-seeded pointer with NO stamp (the pre-JF-619 persisted shape;
+        // SetCurrentItemPointer would stamp it).
+        var queue = _queueManager.GetOrCreateQueue(DeviceId);
+        queue.CurrentItemId = TestItemId;
+        queue.CurrentPositionTicks = TimeSpan.FromMilliseconds(14763).Ticks;
+        SeedTestItemInLibrary();
+        _fx.LibraryManager.Setup(m => m.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(System.Array.Empty<BaseItem>());
+
+        var handler = new ResumeIntentHandler(
+            _fx.SessionManager.Object, _fx.Config, _fx.LoggerFactory,
+            _fx.LibraryManager.Object, _fx.UserManager.Object, _fx.UserDataManager.Object,
+            _queueManager);
+
+        var context = CreateContext();
+
+        var response = await handler.HandleAsync(
+            new IntentRequest { Intent = new Intent { Name = "AMAZON.ResumeIntent" } },
+            context,
+            TestHelpers.CreateTestUser(),
+            session,
+            CancellationToken.None);
+
+        Assert.DoesNotContain(response.Response.Directives, d => d is AudioPlayerPlayDirective);
+        Assert.NotNull(response.Response.OutputSpeech);
+        Assert.True(response.Response.ShouldEndSession);
+    }
+
+    /// <summary>
+    /// JF-1025: the predicate's fourth documented leg. A Played item with a
+    /// null LastPlayedDate has no real server writer (every Played writer
+    /// also stamps the date) and reads as undatable; the gate keeps the
+    /// pre-JF-1025 conservative rejection rather than guessing the finish
+    /// predates the stop.
+    /// </summary>
+    [Fact]
+    public async Task ResumeIntent_PlayedSong_UndatableLastPlayedDate_StillRejectsTheQueuePointer()
+    {
+        var session = CreateResolvedUserSession(new UserItemData
+        {
+            Key = "test",
+            PlaybackPositionTicks = 0,
+            Played = true,
+            PlayCount = 1
+        });
+
+        var queue = _queueManager.GetOrCreateQueue(DeviceId);
+        queue.CurrentItemId = TestItemId;
+        queue.CurrentPositionTicks = TimeSpan.FromMilliseconds(14763).Ticks;
+        queue.CurrentItemWrittenAt = DateTime.UtcNow.AddSeconds(-20);
+        SeedTestItemInLibrary();
+        _fx.LibraryManager.Setup(m => m.GetItemList(It.IsAny<InternalItemsQuery>()))
+            .Returns(System.Array.Empty<BaseItem>());
+
+        var handler = new ResumeIntentHandler(
+            _fx.SessionManager.Object, _fx.Config, _fx.LoggerFactory,
+            _fx.LibraryManager.Object, _fx.UserManager.Object, _fx.UserDataManager.Object,
+            _queueManager);
+
+        var context = CreateContext();
+
+        var response = await handler.HandleAsync(
+            new IntentRequest { Intent = new Intent { Name = "AMAZON.ResumeIntent" } },
+            context,
+            TestHelpers.CreateTestUser(),
+            session,
+            CancellationToken.None);
+
+        Assert.DoesNotContain(response.Response.Directives, d => d is AudioPlayerPlayDirective);
+        Assert.NotNull(response.Response.OutputSpeech);
+        Assert.True(response.Response.ShouldEndSession);
+    }
+
+    /// <summary>
+    /// JF-1025 AC #3, the JF-619 cross-entry-point invariant for the
+    /// sticky-Played song: bare AMAZON.ResumeIntent (which the stamp-aware gate
+    /// now lets through, here via the QueuePointer LOSER after the LastPlayed
+    /// winner rejects on the unconditional flag) and the LaunchRequest resume
+    /// offer (BuildDeviceLastPlayedOffer, which never had a Played rejection:
+    /// it names the resolver's winner and bounds only the POSITION seed) must
+    /// name the SAME item AND carry the SAME position - the JF-581 write-loss
+    /// shape (UserData position 0, the stop position only in the plugin store)
+    /// is where the offer's seed needed the stamp-aware Played answer too, or
+    /// the confirm would restart at 0:00 what bare riprendi resumes at 14.7s.
+    /// </summary>
+    [Fact]
+    public async Task LaunchRequestOffer_AndBareResumeIntent_NameTheSameStickyPlayedSong()
+    {
+        var session = CreateResolvedUserSession(new UserItemData
+        {
+            Key = "test",
+            PlaybackPositionTicks = 0,
+            Played = true,
+            PlayCount = 1,
+            LastPlayedDate = DateTime.UtcNow.AddDays(-40)
+        });
+
+        // Both device stores name the song. The launch-time ledger is written
+        // FIRST so the queue pointer's stamp is fresher, but the JF-619 grace
+        // window makes the LastPlayed arm the arbitration winner anyway - which
+        // is the stronger pin: the winner rejects on the unconditional flag and
+        // the QueuePointer loser must still land the resume. The plugin store
+        // carries the stop position (the JF-581 write-loss shape: UserData
+        // reads 0 above, so the offer's seed must come from the store).
+        _queueManager.RecordLastPlayed(DeviceId, TestItemId, DeviceQueueManager.LaunchRoute.Audio);
+        var queue = _queueManager.GetOrCreateQueue(DeviceId);
+        queue.SetCurrentItemPointer(TestItemId, TimeSpan.FromMilliseconds(14763).Ticks);
+        _queueManager.RecordItemPosition(DeviceId, TestItemId, TimeSpan.FromMilliseconds(14763).Ticks);
+        SeedTestItemInLibrary();
+
+        var handler = new ResumeIntentHandler(
+            _fx.SessionManager.Object, _fx.Config, _fx.LoggerFactory,
+            _fx.LibraryManager.Object, _fx.UserManager.Object, _fx.UserDataManager.Object,
+            _queueManager);
+
+        var context = CreateContext();
+
+        var response = await handler.HandleAsync(
+            new IntentRequest { Intent = new Intent { Name = "AMAZON.ResumeIntent" } },
+            context,
+            TestHelpers.CreateTestUser(),
+            session,
+            CancellationToken.None);
+
+        // Entry point 1 (bare riprendi): the queue item at the pointer position.
+        var directive = Assert.Single(response.Response.Directives.OfType<AudioPlayerPlayDirective>());
+        Assert.Equal(TestItemId, directive.AudioItem.Stream.Token);
+        Assert.Equal(14763, directive.AudioItem.Stream.OffsetInMilliseconds);
+
+        // Entry point 2 (the LaunchRequest offer): the same item. The offer path
+        // reads Plugin.Instance's ledger, so the seeded manager must be installed
+        // there for the LaunchRequestHandler arm.
+        using (TestHelpers.SwapPluginQueueManager(_queueManager))
+        {
+            var offerConfig = new PluginConfiguration
+            {
+                ServerAddress = "http://localhost:8096",
+                NativeControlsForAudio = true
+            };
+            var launchHandler = new LaunchRequestHandler(
+                _fx.SessionManager.Object, offerConfig, _fx.LibraryManager.Object,
+                _fx.UserManager.Object, _fx.UserDataManager.Object, _fx.LoggerFactory);
+
+            var open = await launchHandler.HandleAsync(
+                new LaunchRequest { Locale = "en-US" },
+                CreateContext(),
+                TestHelpers.CreateTestUser(),
+                session,
+                CancellationToken.None);
+
+            Assert.NotNull(open.SessionAttributes);
+            Assert.True(open.SessionAttributes.ContainsKey(ResumeHelper.ResumeStateKey), "the bare open must carry a resume offer");
+            var offeredState = ResumeHelper.ReadState(open.SessionAttributes)!;
+            Assert.Equal(TestItemId, offeredState.ItemId);
+            // The offer carries the SAME position the bare resume plays: the
+            // stamp-aware Played answer lets the store seed speak (JF-1025).
+            Assert.Equal(14763, offeredState.OffsetMs);
+        }
     }
 
     [Fact]
