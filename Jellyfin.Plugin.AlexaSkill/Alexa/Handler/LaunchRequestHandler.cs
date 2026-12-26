@@ -114,14 +114,16 @@ public class LaunchRequestHandler : BaseHandler
                 string? deviceId = context.System?.Device?.DeviceID;
                 // JF-619: the shared device resume truth-source (fresher of the queue
                 // pointer and the last-played record), so this offer and bare
-                // AMAZON.ResumeIntent name the SAME item for one device.
-                string? lastPlayed = !string.IsNullOrEmpty(deviceId)
-                    ? Plugin.Instance?.DeviceQueueManager?.GetDeviceResumePointer(deviceId).ItemId
-                    : null;
+                // AMAZON.ResumeIntent name the SAME item for one device. The source
+                // rides along for JF-1025's stamp-aware position seed below.
+                (string? lastPlayed, DeviceQueueManager.DeviceResumeSource resumeSource) =
+                    !string.IsNullOrEmpty(deviceId) && Plugin.Instance?.DeviceQueueManager != null
+                        ? Plugin.Instance.DeviceQueueManager.GetDeviceResumePointer(deviceId)
+                        : (null, DeviceQueueManager.DeviceResumeSource.QueuePointer);
                 if (!string.IsNullOrEmpty(lastPlayed))
                 {
                     Logger.LogDebug("LaunchResume: no AudioPlayer token but device has last-played {ItemId}, offering resume", lastPlayed);
-                    SkillResponse? offer = BuildDeviceLastPlayedOffer(context, user, session, locale, lastPlayed);
+                    SkillResponse? offer = BuildDeviceLastPlayedOffer(context, user, session, locale, lastPlayed, resumeSource);
                     if (offer != null)
                     {
                         return offer;
@@ -210,8 +212,11 @@ public class LaunchRequestHandler : BaseHandler
 
         // JF-619: the shared device resume truth-source, not the last-played record
         // alone, so a fresher AudioPlayer queue pointer wins the offer the same way
-        // it wins bare AMAZON.ResumeIntent.
-        string? lastPlayedItemId = Plugin.Instance?.DeviceQueueManager?.GetDeviceResumePointer(deviceId).ItemId;
+        // it wins bare AMAZON.ResumeIntent. The source rides along for JF-1025's
+        // stamp-aware position seed inside the builder.
+        (string? lastPlayedItemId, DeviceQueueManager.DeviceResumeSource resumeSource) =
+            Plugin.Instance?.DeviceQueueManager?.GetDeviceResumePointer(deviceId)
+            ?? (null, DeviceQueueManager.DeviceResumeSource.QueuePointer);
 
         if (string.IsNullOrEmpty(lastPlayedItemId))
         {
@@ -239,7 +244,7 @@ public class LaunchRequestHandler : BaseHandler
             "LaunchResume: NativeControlsForAudio stale token detected. AudioPlayer={AudioPlayerToken}, device last-played='{ItemId}'. Using device item.",
             audioPlayerToken, lastPlayedItemId);
 
-        return BuildDeviceLastPlayedOffer(context, user, session, locale, lastPlayedItemId);
+        return BuildDeviceLastPlayedOffer(context, user, session, locale, lastPlayedItemId, resumeSource);
     }
 
     /// <summary>
@@ -254,7 +259,8 @@ public class LaunchRequestHandler : BaseHandler
     /// rolling-deploy note).
     /// </summary>
     private SkillResponse? BuildDeviceLastPlayedOffer(
-        Context context, Entities.User user, SessionInfo session, string locale, string lastPlayedItemId)
+        Context context, Entities.User user, SessionInfo session, string locale, string lastPlayedItemId,
+        DeviceQueueManager.DeviceResumeSource resumeSource)
     {
         BaseItem? item = null;
         if (Guid.TryParse(lastPlayedItemId, out Guid itemGuid))
@@ -277,16 +283,33 @@ public class LaunchRequestHandler : BaseHandler
             positionTicks = userData?.PlaybackPositionTicks ?? 0;
         }
 
+        // JF-1025: the SAME stamp-aware played-elsewhere answer the bare resume
+        // ladder's QueuePointer arm applies, so the offer's position agrees with
+        // the resume the confirm will build (the JF-619 cross-entry-point
+        // invariant covers the position too): a sticky Played flag whose
+        // LastPlayedDate predates the winner store's write is yesterday's
+        // finish, not a foreign completion, and the store seed below may carry
+        // the device's own stop position over it. The stamp is the winner
+        // store's own write (the queue pointer's stop stamp, or the launch-time
+        // ledger's stamp for a LastPlayed winner).
+        DeviceQueueManager? offerQueueManager = Plugin.Instance?.DeviceQueueManager;
+        DeviceQueue? offerQueue = offerQueueManager?.GetQueue(context.System?.Device?.DeviceID ?? string.Empty);
+        DateTime? pointerStamp = resumeSource == DeviceQueueManager.DeviceResumeSource.QueuePointer
+            ? offerQueue?.CurrentItemWrittenAt
+            : offerQueue?.LastPlayedWrittenAt;
+        bool playedElsewhere = DeviceQueueManager.PlayedElsewhereSincePointerWrite(userData, pointerStamp);
+
         // JF-581 seed resolution, shared with the JF-565 episode resume slice:
         // UserData first, the plugin-owned ItemPositions when the server-side
-        // write was lost, never over a Played item. The rationale comment lives
+        // write was lost, never over a Played item finished since the pointer
+        // write (JF-1025). The rationale comment lives
         // once, on DeviceQueueManager.ResolveResumeTicks.
         positionTicks = DeviceQueueManager.ResolveResumeTicks(
-            Plugin.Instance?.DeviceQueueManager,
+            offerQueueManager,
             context.System?.Device?.DeviceID,
             lastPlayedItemId,
             positionTicks,
-            userData?.Played == true,
+            playedElsewhere,
             Logger,
             "LaunchResume");
 

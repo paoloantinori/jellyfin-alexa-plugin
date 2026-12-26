@@ -7,6 +7,7 @@ using System.Text.Json;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
+using MediaBrowser.Controller.Entities;
 using MediaBrowser.Model.Session;
 using Microsoft.Extensions.Logging;
 
@@ -1541,6 +1542,60 @@ public sealed class DeviceQueueManager : IDisposable
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// JF-1025: the QueuePointer resume arm's played-elsewhere gate, made
+    /// stamp-aware. For music, Jellyfin's Played flag is sticky on the server
+    /// lines this plugin ships against: v12.0 removed the OnPlaybackStart
+    /// reset of the flag for resume-capable items (v10.11.8's
+    /// SessionManager.OnPlaybackStart still clears it at every listen start,
+    /// the one line where a partial listen can reset it), and v12.4 goes
+    /// further and freezes LastPlayedDate for an already-played item, so
+    /// re-listening changes NEITHER field. An unconditional Played rejection
+    /// on the queue-pointer arm therefore threw away the device pointer for
+    /// any song the household had ever finished, and the post-stop one-shot
+    /// resume fell to the server-side progress fallback (the 2026-09-22
+    /// incident class; live evidence on the 12.4 box: both probe songs
+    /// Played=true with months-old LastPlayedDate, every bare resume rejected
+    /// as "marked played elsewhere"). The gate now means what its name says:
+    /// the item counts as finished elsewhere only when the most recent listen
+    /// that set Played began AFTER the pointer's write stamp
+    /// (<see cref="DeviceQueue.CurrentItemWrittenAt"/>, written by the
+    /// stop/nearly-finished handlers and the JF-984 directive-time launch
+    /// writer). LastPlayedDate is the marker the server maintains at listen
+    /// START for a not-yet-played item, so any FIRST finish after the stop
+    /// trips the comparison (the v12.4 freeze cuts the other way: an
+    /// already-played item re-finished elsewhere leaves both fields frozen,
+    /// an undetectable residual no UserData gate can close); on the 10.11.8
+    /// line a later partial listen also clears Played at its own start,
+    /// which answers false here before any comparison. CONSERVATIVE NULLS:
+    /// both keep the pre-JF-1025 rejection, following the codebase's
+    /// null-stamp CONVENTION (a null stamp reads as the pre-stamp-era
+    /// behavior) while deliberately answering a different question than
+    /// <see cref="GetDeviceResumePointer"/>'s tie: the resolver's null tie
+    /// hands ARBITRATION to the pointer, this gate still REJECTS on the flag,
+    /// because a null pointer stamp means the pre-JF-619 legacy file whose
+    /// finish cannot be dated against an undated stop; and a Played item
+    /// with a null LastPlayedDate has no real server writer (every Played
+    /// writer also stamps the date) and reads as undatable.
+    /// </summary>
+    /// <param name="userData">The user data read for the queue-pointer candidate; null when no session user resolved or the item did not materialize (answers false, as before JF-1025).</param>
+    /// <param name="pointerWrittenAt">The JF-619 write stamp of the queue pointer the candidate came from; null on pre-JF-619 queue files.</param>
+    /// <returns>True when the item should be treated as finished elsewhere since the device stop.</returns>
+    internal static bool PlayedElsewhereSincePointerWrite(UserItemData? userData, DateTime? pointerWrittenAt)
+    {
+        if (userData?.Played != true)
+        {
+            return false;
+        }
+
+        if (pointerWrittenAt is null || userData.LastPlayedDate is null)
+        {
+            return true;
+        }
+
+        return userData.LastPlayedDate.Value > pointerWrittenAt.Value;
     }
 
     /// <summary>

@@ -278,13 +278,46 @@ public class ResumeIntentHandler : BaseHandler
                 UserItemData? pointerData = candidate != null && queueUser != null
                     ? _userDataManager.GetUserData(queueUser, candidate)
                     : null;
-                bool playedElsewhere = pointerData?.Played == true;
+
+                // JF-1025: the sticky-Played fix. The gate used to be an
+                // unconditional `pointerData?.Played == true` on BOTH arms, which for
+                // music (Jellyfin's Played flag survives later partial listens on the
+                // 12.x lines this plugin ships against) rejected the device pointer
+                // for any song the household had ever finished: the post-stop one-shot
+                // resume then fell to the server-side progress fallback and launched
+                // an unrelated in-progress item, the exact 2026-09-22 incident class
+                // JF-617/JF-619 were built to close. The QueuePointer arm now dates
+                // the finish against the pointer's own JF-619 write stamp through the
+                // ONE shared predicate (DeviceQueueManager.PlayedElsewhereSincePointerWrite):
+                // a Played flag whose LastPlayedDate is OLDER than the stop is
+                // yesterday's finish, not a foreign completion, and the pointer wins.
+                // The LastPlayed arm keeps the unconditional flag: its
+                // ResolveResumeTicks discipline reads a finished item whose server
+                // position reset to 0 (the completed-listen reset) as a fresh
+                // start, suppressing the plugin store's older mid-listen position
+                // (the JF-581 rule: a completed listen is the later truth) - and
+                // for a played item with a PERSISTED server position,
+                // ResolveResumeTicks returns that position before the flag is ever
+                // consulted, so the unconditional flag is the only leg that kills
+                // the candidate. A sticky-Played winner rejected here falls to the
+                // QueuePointer loser, which the stamp-aware gate now accepts.
+                bool fromQueuePointer = trySource == DeviceQueueManager.DeviceResumeSource.QueuePointer;
+                bool played = pointerData?.Played == true;
+                bool playedElsewhere = fromQueuePointer
+                    ? DeviceQueueManager.PlayedElsewhereSincePointerWrite(pointerData, queue?.CurrentItemWrittenAt)
+                    : played;
+                if (fromQueuePointer && played && !playedElsewhere)
+                {
+                    Logger.LogDebug(
+                        "ResumeIntent: device resume candidate {ItemId} carries a sticky Played flag predating the pointer write; the pointer is the device's own stop, not a foreign completion (JF-1025)",
+                        tryId);
+                }
 
                 // Queue-pointer source: the persisted item-absolute position. LastPlayed
                 // source: the offer's discipline (ResolveResumeTicks; a null UserData
                 // seed still lets its plugin-store fallback arm fire, which is what it
                 // was built for on the 2026-09-16 write-loss incident).
-                long pointerTicks = trySource == DeviceQueueManager.DeviceResumeSource.QueuePointer
+                long pointerTicks = fromQueuePointer
                     ? queue?.CurrentPositionTicks ?? 0
                     : DeviceQueueManager.ResolveResumeTicks(
                         _queueManager, deviceId, tryId!,
