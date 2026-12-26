@@ -1565,9 +1565,11 @@ public sealed class DeviceQueueManager : IDisposable
     /// stop/nearly-finished handlers and the JF-984 directive-time launch
     /// writer). LastPlayedDate is the marker the server maintains at listen
     /// START for a not-yet-played item, so any FIRST finish after the stop
-    /// trips the comparison (the v12.4 freeze cuts the other way: an
-    /// already-played item re-finished elsewhere leaves both fields frozen,
-    /// an undetectable residual no UserData gate can close); on the 10.11.8
+    /// trips the comparison (the v12.4 freeze is the START-stamp only: a
+    /// foreign re-finish whose progress/stop reports land RE-STAMPS
+    /// LastPlayedDate, so reporting clients are detected; the genuinely
+    /// undetectable residual is the foreign re-LISTEN that never reports
+    /// past the resume threshold, which no UserData gate can see); on the 10.11.8
     /// line a later partial listen also clears Played at its own start,
     /// which answers false here before any comparison. CONSERVATIVE NULLS:
     /// both keep the pre-JF-1025 rejection, following the codebase's
