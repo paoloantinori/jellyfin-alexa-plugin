@@ -7,7 +7,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-27 08:20'
-updated_date: '2026-12-27 20:05'
+updated_date: '2026-12-27 21:46'
 labels:
   - cast
   - resume
@@ -40,4 +40,6 @@ The cast/resume residuals aggregator, filed per the same-turn review-recommendat
 
 <!-- SECTION:NOTES:BEGIN -->
 Item 3 (the --filter flake) dispatched 2026-12-27 to a small worker (worktree, branch jf1028-filter-flake): reproduce the minimal failing combination on HEAD first, diagnose the mechanism (the likely shared-state/fixture collision between the CastDispatcher tests and a PluginTestBase-derived class), fix the ROOT cause minimally (no retry or filter-splitting workarounds), and pin the combined filter green. Items 1 (the multi-turn confirm drop) and 2 (the post-voice-cast pause gap) remain the maintainer's calls; items 4 and 5 are the recorded JF-1025 edges.
+
+Item 3 RESOLVED (2026-12-27 night): the --filter flake fixed at the root and merged as 6ca83fa1 (the worker's probe-proven mechanism: CastDispatcherTests carried the Plugin collection without the base, the predecessor's StreamProxyEnabled=false leaking through the EnsurePluginInstance reuse branch and silently disarming the cast launch path; nine classes gained PluginTestBase per the documented contract, the RecentAlexaDevices static-ctor shape moved to the instance ctor, and the new converse roster fact pins the contract mechanically, twice-validated by revert). The orchestrator's spot-verification: the nine inheritances grepped, the guard fact present, and the combined filter 108/108 run by the orchestrator in the branch worktree (with the incidental independent reproduction of the pre-fix 13/95 shape on unfixed main). The full suite 7069/7069 both TFMs (baseline + the guard fact). Items 1 and 2 remain the maintainer's calls; items 4 and 5 remain the recorded edges.
 <!-- SECTION:NOTES:END -->
