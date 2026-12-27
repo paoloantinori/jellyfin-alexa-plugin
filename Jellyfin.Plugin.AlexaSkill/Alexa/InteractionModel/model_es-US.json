@@ -144,6 +144,10 @@
           {
             "name": "musician",
             "type": "AMAZON.Musician"
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget"
           }
         ]
       },
@@ -171,6 +175,10 @@
           {
             "name": "musician",
             "type": "AMAZON.Musician"
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget"
           }
         ]
       },
@@ -248,6 +256,10 @@
           {
             "name": "musician",
             "type": "AMAZON.Musician"
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget"
           }
         ]
       },
@@ -701,6 +713,10 @@
           {
             "name": "mood",
             "type": "Mood"
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget"
           }
         ],
         "samples": [
@@ -1796,6 +1812,111 @@
             }
           }
         ]
+      },
+      {
+        "name": "CastTarget",
+        "values": [
+          {
+            "name": {
+              "value": "cucina"
+            }
+          },
+          {
+            "name": {
+              "value": "salotto"
+            }
+          },
+          {
+            "name": {
+              "value": "soggiorno"
+            }
+          },
+          {
+            "name": {
+              "value": "camera"
+            }
+          },
+          {
+            "name": {
+              "value": "camera da letto"
+            }
+          },
+          {
+            "name": {
+              "value": "studio"
+            }
+          },
+          {
+            "name": {
+              "value": "ufficio"
+            }
+          },
+          {
+            "name": {
+              "value": "garage"
+            }
+          },
+          {
+            "name": {
+              "value": "taverna"
+            }
+          },
+          {
+            "name": {
+              "value": "mansarda"
+            }
+          },
+          {
+            "name": {
+              "value": "terrazza"
+            }
+          },
+          {
+            "name": {
+              "value": "veranda"
+            }
+          },
+          {
+            "name": {
+              "value": "bagno"
+            }
+          },
+          {
+            "name": {
+              "value": "corridoio"
+            }
+          },
+          {
+            "name": {
+              "value": "ingresso"
+            }
+          },
+          {
+            "name": {
+              "value": "cantina"
+            }
+          },
+          {
+            "name": {
+              "value": "giardino"
+            }
+          },
+          {
+            "name": {
+              "value": "balcone"
+            }
+          },
+          {
+            "name": {
+              "value": "stereo"
+            }
+          },
+          {
+            "name": {
+              "value": "casse"
+            }
+          }
+        ]
       }
     ]
   },
@@ -1918,6 +2039,12 @@
             "type": "AMAZON.Musician",
             "confirmationRequired": false,
             "elicitationRequired": false
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget",
+            "confirmationRequired": false,
+            "elicitationRequired": false
           }
         ]
       },
@@ -1934,6 +2061,12 @@
           {
             "name": "musician",
             "type": "AMAZON.Musician",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget",
             "confirmationRequired": false,
             "elicitationRequired": false
           }
@@ -2074,6 +2207,12 @@
             "type": "AMAZON.Musician",
             "confirmationRequired": false,
             "elicitationRequired": false
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget",
+            "confirmationRequired": false,
+            "elicitationRequired": false
           }
         ]
       },
@@ -2102,6 +2241,12 @@
           {
             "name": "mood",
             "type": "Mood",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget",
             "confirmationRequired": false,
             "elicitationRequired": false
           }

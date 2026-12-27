@@ -246,6 +246,15 @@ internal static class IntentNames
         public const string PodcastAdvanceAction = "advance";
 
         /// <summary>
+        /// JF-1026: the request-time cast target slot on the it-IT music play
+        /// intents (PlayArtistSongs/PlaySong/PlayAlbum/PlayMoodMusic). The spoken
+        /// name resolves against the admin CastTargets table in the cast
+        /// dispatcher (the JF-1014 resolution core); an empty slot means the
+        /// plain local ask.
+        /// </summary>
+        public const string CastTarget = "castTarget";
+
+        /// <summary>
         /// Playlist-name slot on AddSongToPlaylistIntent. Named differently from
         /// <see cref="Playlist"/> because that name is typed AMAZON.SearchQuery in
         /// PlayPlaylist/ShufflePlayIntent, and a slot name must keep one type across

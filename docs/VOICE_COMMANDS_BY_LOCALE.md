@@ -8510,6 +8510,7 @@ Placeholder legend:
 | `<titolo dell'album>` | `{album}` |
 | `<titolo dell'audiolibro>` | `{book}` |
 | `<categoria (artisti, album, film)>` | `{browse_category}` |
+| `<nome dell'altoparlante (cucina, salotto)>` | `{castTarget}` |
 | `<nome del canale>` | `{channel}` |
 | `<numero del capitolo>` | `{chapter_number}` |
 | `<decennio (gli anni ottanta)>` | `{decade}` |
@@ -8547,7 +8548,7 @@ Placeholder legend:
 | `<titolo del video o del film>` | `{title}` |
 | `<parole del titolo del brano>` | `{titleKeywords}` |
 
-Complete phrase list (1892 phrases across 77 commands):
+Complete phrase list (1922 phrases across 77 commands):
 
 #### Play music
 
@@ -8597,6 +8598,12 @@ Complete phrase list (1892 phrases across 77 commands):
 - `suonare <titolo del brano>`
 - `mettere <titolo del brano>`
 - `ascoltare <titolo del brano>`
+- `Suona <titolo del brano> in <nome dell'altoparlante (cucina, salotto)>`
+- `Di suonare <titolo del brano> in <nome dell'altoparlante (cucina, salotto)>`
+- `suonare <titolo del brano> in <nome dell'altoparlante (cucina, salotto)>`
+- `Metti <titolo del brano> in <nome dell'altoparlante (cucina, salotto)>`
+- `Di mettere <titolo del brano> in <nome dell'altoparlante (cucina, salotto)>`
+- `mettere <titolo del brano> in <nome dell'altoparlante (cucina, salotto)>`
 
 **Play a song by title (library)**
 
@@ -9246,6 +9253,18 @@ Complete phrase list (1892 phrases across 77 commands):
 - `Suona la musica degli <nome dell'artista>`
 - `Di suonare la musica degli <nome dell'artista>`
 - `suonare la musica degli <nome dell'artista>`
+- `Suona la musica di <nome dell'artista> in <nome dell'altoparlante (cucina, salotto)>`
+- `Di suonare la musica di <nome dell'artista> in <nome dell'altoparlante (cucina, salotto)>`
+- `suonare la musica di <nome dell'artista> in <nome dell'altoparlante (cucina, salotto)>`
+- `Suona la musica di <nome dell'artista> su <nome dell'altoparlante (cucina, salotto)>`
+- `Di suonare la musica di <nome dell'artista> su <nome dell'altoparlante (cucina, salotto)>`
+- `suonare la musica di <nome dell'artista> su <nome dell'altoparlante (cucina, salotto)>`
+- `Suona <nome dell'artista> in <nome dell'altoparlante (cucina, salotto)>`
+- `Di suonare <nome dell'artista> in <nome dell'altoparlante (cucina, salotto)>`
+- `suonare <nome dell'artista> in <nome dell'altoparlante (cucina, salotto)>`
+- `Metti <nome dell'artista> in <nome dell'altoparlante (cucina, salotto)>`
+- `Di mettere <nome dell'artista> in <nome dell'altoparlante (cucina, salotto)>`
+- `mettere <nome dell'artista> in <nome dell'altoparlante (cucina, salotto)>`
 
 **Play by genre**
 
@@ -9309,6 +9328,12 @@ Complete phrase list (1892 phrases across 77 commands):
 - `Di suonare musica per <umore (rilassato, energico)>`
 - `Di riprodurre musica <umore (rilassato, energico)>`
 - `Di riprodurre musica per <umore (rilassato, energico)>`
+- `Suona musica <umore (rilassato, energico)> in <nome dell'altoparlante (cucina, salotto)>`
+- `Di suonare musica <umore (rilassato, energico)> in <nome dell'altoparlante (cucina, salotto)>`
+- `Suonare musica <umore (rilassato, energico)> in <nome dell'altoparlante (cucina, salotto)>`
+- `Metti musica <umore (rilassato, energico)> in <nome dell'altoparlante (cucina, salotto)>`
+- `Di mettere musica <umore (rilassato, energico)> in <nome dell'altoparlante (cucina, salotto)>`
+- `Mettere musica <umore (rilassato, energico)> in <nome dell'altoparlante (cucina, salotto)>`
 
 **Play a playlist**
 
@@ -9849,6 +9874,12 @@ Complete phrase list (1892 phrases across 77 commands):
 - `cerca un disco chiamato <titolo dell'album>`
 - `Fai suonare l'album <titolo dell'album>`
 - `Fai suonare il disco <titolo dell'album>`
+- `Suona l'album <titolo dell'album> in <nome dell'altoparlante (cucina, salotto)>`
+- `Di suonare l'album <titolo dell'album> in <nome dell'altoparlante (cucina, salotto)>`
+- `suonare l'album <titolo dell'album> in <nome dell'altoparlante (cucina, salotto)>`
+- `Metti il disco <titolo dell'album> in <nome dell'altoparlante (cucina, salotto)>`
+- `Di mettere il disco <titolo dell'album> in <nome dell'altoparlante (cucina, salotto)>`
+- `mettere il disco <titolo dell'album> in <nome dell'altoparlante (cucina, salotto)>`
 
 #### Play videos
 

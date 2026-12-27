@@ -339,6 +339,8 @@
   "CastLaunchedOnSpeaker": "Wiedergabe auf {0}.",
   "CastPausedOnSpeaker": "Pausiert auf {0}.",
   "CastResumedOnSpeaker": "Wiedergabe auf {0} fortgesetzt.",
+  "CastTargetNotFound": "Ich habe keinen Lautsprecher mit dem Namen {0} gefunden. Konfigurierte Lautsprecher: {1}.",
+  "CastNoTargetsConfigured": "Es sind keine Lautsprecher konfiguriert. Du kannst in den Plugin-Einstellungen einen mit Namen hinzufügen.",
   "PodcastAdvanceOn": "Automatisches Podcast-Weiterschalten ist aktiviert: nach der neuesten Folge wird die neueste ungehörte Folge abgespielt.",
   "PodcastAdvanceOff": "Automatisches Podcast-Weiterschalten ist deaktiviert: nach der neuesten Folge stoppt die Wiedergabe.",
   "PodcastAdvanceNotUnderstood": "Das habe ich nicht verstanden. Du kannst sagen: Podcast-Weiterschalten aktivieren oder deaktivieren.",

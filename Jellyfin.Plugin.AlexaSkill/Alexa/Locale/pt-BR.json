@@ -339,6 +339,8 @@
   "CastLaunchedOnSpeaker": "Reproduzindo em {0}.",
   "CastPausedOnSpeaker": "Pausado em {0}.",
   "CastResumedOnSpeaker": "Retomando em {0}.",
+  "CastTargetNotFound": "Não encontrei uma caixa de som chamada {0}. Caixas de som configuradas: {1}.",
+  "CastNoTargetsConfigured": "Não há caixas de som configuradas. Você pode adicionar uma com um nome nas configurações do plugin.",
   "PodcastAdvanceOn": "O avanço automático de podcasts está ativado: depois do último episódio, o mais recente ainda não ouvido será reproduzido.",
   "PodcastAdvanceOff": "O avanço automático de podcasts está desativado: depois do último episódio, a reprodução será interrompida.",
   "PodcastAdvanceNotUnderstood": "Não entendi. Você pode dizer: ativa ou desativa o avanço automático de podcasts.",

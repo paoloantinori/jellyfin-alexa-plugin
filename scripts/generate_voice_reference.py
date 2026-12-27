@@ -279,6 +279,7 @@ SLOT_HINTS = {
         "position_minutes": "minuti", "position_seconds": "secondi",
             "speed": "velocità (normale, uno e mezzo, doppia, più veloce)",
             "advance": "attiva o disattiva",
+            "castTarget": "nome dell'altoparlante (cucina, salotto)",
             "sleep_duration": "durata (5 minuti, 30 secondi, mezz'ora)"
     },
     "de": {

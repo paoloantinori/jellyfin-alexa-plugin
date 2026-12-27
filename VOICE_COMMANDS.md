@@ -849,8 +849,8 @@ Invocation name: **"mia collezione"**
 | Loop Song On | `ripeti questo brano` · `ripeti questa canzone` · `metti in loop questo brano` · `metti in loop questa canzone` · `ripeti per sempre questo brano` · `Attiva loop` |
 | Mark Favorite | `Aggiungi ai preferiti` · `Metti nei preferiti` · `Segna come preferito` · `Mi piace` · `Aggiungi questo ai preferiti` · `Metti questo nei preferiti` |
 | Media Info | `Cosa sta suonando` · `{media_info_type}` · `Cosa sta suonando adesso` · `Che brano è questo` · `Che canzone è questa` · `Chi è questo artista` |
-| Play Album | `Riproduci l'album {album}` · `Riproduci l'album {album} di {musician}` · `un disco di {musician}` · `Riproduci il disco {album}` · `Riproduci album {album}` · `Riproduci disco {album}` |
-| Play Artist Songs | `brani di {musician}` · `brani dei {musician}` · `brani degli {musician}` · `brani delle {musician}` · `canzoni di {musician}` · `canzoni dei {musician}` |
+| Play Album | `Riproduci l'album {album}` · `Riproduci l'album {album} di {musician}` · `un disco di {musician}` · `Suona l'album {album} in {castTarget}` · `Riproduci il disco {album}` · `Riproduci album {album}` |
+| Play Artist Songs | `brani di {musician}` · `Suona la musica di {musician} in {castTarget}` · `brani dei {musician}` · `brani degli {musician}` · `brani delle {musician}` · `canzoni di {musician}` |
 | Play Book | `riproduci il libro di {book}` · `riproduci l'audiolibro di {book}` · `ascolta il libro di {book}` · `ascolta l'audiolibro di {book}` · `suona il libro di {book}` · `metti il libro di {book}` |
 | Play By Decade | `Riproduci musica degli anni {decade}` · `Suona musica degli anni {decade}` · `Metti musica degli anni {decade}` · `Musica anni {decade}` · `Brani degli anni {decade}` · `Canzoni degli anni {decade}` |
 | Play By Genre | `Riproduci {genre}` · `Suona {genre}` · `Metti {genre}` · `Pleia {genre}` · `Di riprodurre genere {genre}` · `Riproduci genere {genre}` |
@@ -859,7 +859,7 @@ Invocation name: **"mia collezione"**
 | Play Favorites | `Riproduci i miei preferiti` · `Riproduci {media_type} preferiti` · `Suona i miei preferiti` · `Suona {media_type} preferiti` · `Metti i miei preferiti` · `Metti {media_type} preferiti` |
 | Play Last Added | `Riproduci novità {media_type}` · `Riproduci nuovi media` · `Riproduci {media_type} aggiunti {time_period}` · `Riproduci ultimi {media_type} aggiunti` · `Suona novità {media_type}` · `Suona ultimi {media_type} aggiunti` |
 | Play Library Song | `Riproduci il brano {librarySong}` · `Riproduci il brano {librarySong} di {musician}` · `Riproduci la canzone {librarySong}` · `Riproduci il pezzo {librarySong}` · `Riproduci la traccia {librarySong}` · `Suona il brano {librarySong}` |
-| Play Mood Music | `Musica {mood}` · `Musica per {mood}` · `Riproduci musica {mood}` · `Riproduci musica per {mood}` · `Suona musica {mood}` · `Suona musica per {mood}` |
+| Play Mood Music | `Musica {mood}` · `Suona musica {mood} in {castTarget}` · `Musica per {mood}` · `Riproduci musica {mood}` · `Riproduci musica per {mood}` · `Suona musica {mood}` |
 | Play Movie | `Di riprodurre il film {movie}` · `Di mettere il film {movie}` · `Di vedere il film {movie}` · `Di guardare il film {movie}` |
 | Play Next | `riproduci {song} dopo` · `riproduci {song} di {musician} dopo` · `suona {song} dopo` · `metti {song} dopo` · `suona {song} di {musician} dopo` · `voglio ascoltare {song} dopo` |
 | Play Next Episode | `Riproduci {episode_position} episodio di {series_name}` · `Continua a guardare {series_name}` · `Metti {episode_position} episodio di {series_name}` · `Guarda {episode_position} episodio di {series_name}` · `Guarda l'episodio {episode_position} di {series_name}` · `Continua a guardare la serie {series_name}` |
@@ -867,7 +867,7 @@ Invocation name: **"mia collezione"**
 | Play Podcast | `Riproduci il podcast {podcast_name}` · `Di riprodurre il podcast` · `Suona il podcast {podcast_name}` · `Ascolta il podcast {podcast_name}` · `Metti il podcast {podcast_name}` · `Ascolta l'ultimo episodio di {podcast_name}` |
 | Play Radio | `riproduci la radio` · `riproduci la stazione radio {station}` · `suona la radio` · `metti la radio` · `modalità radio` · `riproduci musica simile` |
 | Play Random | `Riproduci {media_type} casuali` · `Riproduci {media_type} a caso` · `Suona {media_type} casuali` · `Suona {media_type} a caso` · `Metti {media_type} casuali` · `Metti {media_type} a caso` |
-| Play Song | `Riproduci {song} di {musician}` · `riprodurre {song}` · `Riproduci {song} dei {musician}` · `Riproduci {song} degli {musician}` · `Riproduci {song} delle {musician}` · `Suona {song} di {musician}` |
+| Play Song | `Riproduci {song} di {musician}` · `riprodurre {song}` · `Suona {song} in {castTarget}` · `Riproduci {song} dei {musician}` · `Riproduci {song} degli {musician}` · `Riproduci {song} delle {musician}` |
 | Play Video | `Riproduci {title}` · `Riproduci un film` · `Suona {title}` · `Metti {title}` · `Pleia {title}` · `Riproduci un video` |
 | Podcast Advance | `di {advance} l'avanzamento automatico dei podcast` · `{advance} l'avanzamento automatico dei podcast` · `di {advance} l'avanzamento dei podcast` · `{advance} l'avanzamento dei podcast` |
 | Query Artist Library | `Quali brani abbiamo di {musician}` · `Quali {query_type} abbiamo di {musician}` · `Quali canzoni abbiamo di {musician}` · `Che brani abbiamo di {musician}` · `Che canzoni abbiamo di {musician}` · `Quali album abbiamo di {musician}` |

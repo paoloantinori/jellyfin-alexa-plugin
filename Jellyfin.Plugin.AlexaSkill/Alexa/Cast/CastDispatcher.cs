@@ -41,6 +41,15 @@ public sealed class CastDispatcher
     public const int TransportCommandBudgetMs = 750;
 
     /// <summary>
+    /// The fuzzy bar for a SPOKEN cast target name (JF-1026): the auto-play-grade line
+    /// of the JF-420 family (85, where 'P!nk floyd' auto-plays Pink Floyd), composed
+    /// with the user's stricter personal threshold via
+    /// <see cref="FuzzyMatcher.GetEffectiveThreshold"/>. Below it the ask answers the
+    /// spoken not-found error: a wrong-room cast is worse than a not-found answer.
+    /// </summary>
+    private const int CastTargetFuzzyFloor = 85;
+
+    /// <summary>
     /// Launch-batch cap: only this many queue items are resolved, gated, and URL-minted
     /// on the launch path (all inside the request wall clock, before the budgeted launch);
     /// the remainder of the play order and the continuation pages are resolved, gated, and
@@ -84,7 +93,11 @@ public sealed class CastDispatcher
     /// response unchanged unless every precondition held and the target reported
     /// <see cref="CastOutcome.Launched"/>, in which case the response speaks the cast
     /// confirmation instead of carrying the play directive (the Echo would otherwise also
-    /// start playing the same queue, design sections 1+3). The request-level cancellation
+    /// start playing the same queue, design sections 1+3). JF-1026: a request carrying a
+    /// spoken castTarget (the it-IT 'suona X in cucina' family) resolves tier 0 against
+    /// the admin CastTargets table, overriding every config tier for THIS request only;
+    /// an unknown spoken name replaces the fresh play with the spoken not-found error
+    /// (never a different speaker). The request-level cancellation
     /// is deliberately NOT a parameter: the cast's budget is its own CTS (design section
     /// 3), so a request-level cancel never shortens a cast in flight.
     /// </summary>
@@ -148,19 +161,26 @@ public sealed class CastDispatcher
         // is resolution tier 2); the plugin-user null gate stays at its original
         // position below so non-castable responses do not log a user miss.
         User? pluginUser = config.GetUserById(userId);
-        var castResolution = ResolveCastTargetOrLog(config, deviceId, pluginUser);
-        CastTargetBinding? binding = castResolution?.Binding;
-        ICastTarget? castTarget = castResolution?.Target;
-        if (binding == null || castTarget == null)
-        {
-            // Every other Echo in a cast household sits here permanently: Debug.
-            _logger.LogDebug("Cast: device {DeviceId} has no resolved cast target (no binding row, no default, or no target owns its kind), the AudioPlayer response goes out unchanged", deviceId);
-            return skillResponse;
-        }
+
+        // JF-1026 tier 0: the request-time SPOKEN cast target (the castTarget slot
+        // on the it-IT music play intents). Null on every other request shape
+        // (LaunchRequest, any intent without the slot, a blank fill), and the
+        // plain ask then resolves through the JF-1014 chain unchanged.
+        string? spokenCastTarget = request is IntentRequest intentRequest
+            ? SlotValueHelper.GetSlotValue(intentRequest, IntentNames.Slots.CastTarget)
+            : null;
+
+        var castResolution = ResolveCastTargetOrLog(config, deviceId, pluginUser, spokenCastTarget);
+        CastTargetBinding? binding = castResolution.Binding;
+        ICastTarget? castTarget = castResolution.Target;
+        string? unresolvedSpokenName = castResolution.UnresolvedSpokenName;
 
         // Round-1 scope: a fresh ReplaceAll music play at offset 0. An offset-bearing play
         // (resume/jump/skip) means the Echo path already carries a position and a cast
         // would restart from the head (design sections 1+4, R2-F2), so it is a miss.
+        // Both resolution outcomes ride THROUGH this gate: the unknown spoken name
+        // replaces only fresh plays, and the chain miss returns the original on
+        // every other shape exactly as before.
         if (skillResponse.Response?.Directives?.OfType<AudioPlayerPlayDirective>().FirstOrDefault()
             is not { } playDirective
             || playDirective.PlayBehavior != PlayBehavior.ReplaceAll
@@ -168,6 +188,28 @@ public sealed class CastDispatcher
             || playDirective.AudioItem.Stream.OffsetInMilliseconds != 0
             || !StreamTokenCodec.TryGetItemId(playDirective.AudioItem.Stream.Token, out Guid launchItemId))
         {
+            return skillResponse;
+        }
+
+        // JF-1026: the unknown spoken name is TERMINAL (the JF-1014 rule: never a
+        // different speaker, and the invoking Echo IS a different speaker than the
+        // one the user asked for). The fresh play is REPLACED by the graceful
+        // spoken error naming the configured targets; nothing plays anywhere.
+        // The error rides AFTER the play-shape gate so it never replaces a
+        // disambiguation prompt or a content not-found answer, and BEFORE the
+        // cast machinery gates (budget, URL mint, music gate) it does not need.
+        if (unresolvedSpokenName != null)
+        {
+            _logger.LogInformation("Cast: spoken target '{TargetName}' matches no configured cast target (device {DeviceId}), the fresh play is replaced by the spoken not-found answer", unresolvedSpokenName, deviceId);
+            return BuildCastTargetNotFoundResponse(request, config, unresolvedSpokenName);
+        }
+
+        // The JF-1014 chain miss (no binding row, no default, no target owning the
+        // kind): every other Echo in a cast household sits here permanently.
+        // Debug: the plain ask's steady state on an unbound device.
+        if (binding == null || castTarget == null)
+        {
+            _logger.LogDebug("Cast: device {DeviceId} has no resolved cast target (no binding row, no default, or no target owns its kind), the AudioPlayer response goes out unchanged", deviceId);
             return skillResponse;
         }
 
@@ -280,9 +322,15 @@ public sealed class CastDispatcher
                 return null;
             }
 
-            var castResolution = ResolveCastTargetOrLog(config, deviceId, config.GetUserById(userId));
-            CastTargetBinding? binding = castResolution?.Binding;
-            ICastTarget? castTarget = castResolution?.Target;
+            // JF-1026: the transport seam carries NO spoken tier by design (the
+            // cast ask's slot is launch-path data; pause/stop/resume resolve the
+            // JF-1014 chain). Threading the spoken target here would need a
+            // per-request memory of the last voice-cast target, a design call
+            // that stays with JF-1012's recorded resume-vs-cast decision, not
+            // this change.
+            var castResolution = ResolveCastTargetOrLog(config, deviceId, config.GetUserById(userId), spokenCastTarget: null);
+            CastTargetBinding? binding = castResolution.Binding;
+            ICastTarget? castTarget = castResolution.Target;
             // The resolution core already filters blank hosts, so no Host re-check
             // here; binding stays in the guard for the compiler's nullability only.
             if (binding == null || castTarget == null)
@@ -328,26 +376,121 @@ public sealed class CastDispatcher
     /// The ONE target-resolution call site both cast seams share (JF-1014): the config
     /// core's device-row-first order plus the single Information log for a configured
     /// default-target name that matched no named target (the core stays logger-free, so
-    /// the log statement exists exactly once).
+    /// the log statement exists exactly once). JF-1026 adds tier 0: a SPOKEN cast
+    /// target (the castTarget slot) resolves against the admin CastTargets table
+    /// FIRST and wins over every config tier for THIS request only (the user's
+    /// explicit ask beats every configured default; nothing is persisted, and the
+    /// next plain ask resolves locally again). The JF-1014 invariant "a named
+    /// target never overrides an explicit device row" guards a CONFIG name
+    /// silently substituting a device's row; the spoken tier does not violate it
+    /// because nothing is substituted silently: the user asked for this room, now.
+    /// An unknown spoken name is reported through the result's UnresolvedSpokenName
+    /// element for the caller's terminal handling, never substituted by the chain.
     /// </summary>
     /// <param name="config">The live plugin configuration.</param>
     /// <param name="deviceId">The requesting device id (the binding key).</param>
-    /// <param name="pluginUser">The request's plugin user (the per-user named-default tier); null skips it.</param>
-    /// <returns>The resolved binding, or null when nothing resolves (no cast).</returns>
-    private (CastTargetBinding? Binding, ICastTarget? Target)? ResolveCastTargetOrLog(PluginConfiguration config, string deviceId, User? pluginUser)
+    /// <param name="pluginUser">The request's plugin user (the per-user named-default tier and the personal fuzzy bar); null skips both.</param>
+    /// <param name="spokenCastTarget">The request-time spoken cast target name; null or blank when the ask is plain.</param>
+    /// <returns>The resolved binding and matched target, plus the unresolved spoken name when tier 0 stopped there; a null binding when nothing resolves.</returns>
+    private (CastTargetBinding? Binding, ICastTarget? Target, string? UnresolvedSpokenName) ResolveCastTargetOrLog(PluginConfiguration config, string deviceId, User? pluginUser, string? spokenCastTarget)
     {
-        CastTargetResolution resolution = config.ResolveCastTarget(deviceId, pluginUser);
-        if (resolution.UnresolvedName is { } badName)
+        CastTargetBinding? binding;
+
+        // JF-1026 tier 0: the spoken ask. The JF-1014 chain (device row, user
+        // default, global default) runs only when the user did not name a
+        // target for this request.
+        if (!string.IsNullOrWhiteSpace(spokenCastTarget))
         {
-            _logger.LogInformation("Cast: default target name '{TargetName}' matches no configured cast target (device {DeviceId}), skipping the cast", badName, deviceId);
+            CastTargetDefinition? spoken = FindSpokenCastTarget(config, pluginUser, spokenCastTarget);
+            if (spoken == null)
+            {
+                return (null, null, spokenCastTarget);
+            }
+
+            // The named tiers' synthesized-binding shape: host/kind/label from
+            // the definition, empty DeviceId (the seams read host/kind/label only).
+            binding = spoken.ToBinding();
+        }
+        else
+        {
+            CastTargetResolution resolution = config.ResolveCastTarget(deviceId, pluginUser);
+            if (resolution.UnresolvedName is { } badName)
+            {
+                _logger.LogInformation("Cast: default target name '{TargetName}' matches no configured cast target (device {DeviceId}), skipping the cast", badName, deviceId);
+            }
+
+            binding = resolution.Binding;
         }
 
         // The matched target rides the resolution so BOTH seams hold literally ONE
         // resolution site (the /simplify dedup: the FirstOrDefault-on-Matches copy
-        // that lived in each seam is gone).
-        return resolution.Binding == null
-            ? null
-            : (resolution.Binding, _castTargets.FirstOrDefault(t => t.Matches(resolution.Binding)));
+        // that lived in each seam is gone; the JF-1026 tier keeps the ONE tail by
+        // normalizing both branches to a binding first).
+        return binding == null
+            ? (null, null, null)
+            : (binding, _castTargets.FirstOrDefault(t => t.Matches(binding)), null);
+    }
+
+    /// <summary>
+    /// Resolves the SPOKEN cast target name against the admin CastTargets table
+    /// (JF-1026): the JF-1014 reference-key compare first
+    /// (<see cref="PluginConfiguration.FindCastTargetByName"/>, the same compare the
+    /// config default tiers use, so a spoken ask and a configured default can never
+    /// disagree about what a name means), then the fuzzy recall layer for ASR/accent
+    /// drift at the auto-play-grade bar (<see cref="CastTargetFuzzyFloor"/>).
+    /// </summary>
+    /// <param name="config">The live plugin configuration.</param>
+    /// <param name="pluginUser">The request's plugin user; a stricter personal fuzzy threshold raises the bar.</param>
+    /// <param name="spokenName">The trimmed spoken name from the castTarget slot.</param>
+    /// <returns>The matching definition, or null when no configured target owns the name.</returns>
+    private static CastTargetDefinition? FindSpokenCastTarget(PluginConfiguration config, User? pluginUser, string spokenName)
+    {
+        CastTargetDefinition? exact = PluginConfiguration.FindCastTargetByName(config.CastTargets, spokenName);
+        if (exact != null)
+        {
+            return exact;
+        }
+
+        // The fuzzy recall layer through its ONE find-then-gate helper (FindBestMatch
+        // wraps FindBestMatchWithScore plus exactly this threshold compare), the
+        // judgment bar composed with the user's stricter personal threshold. The
+        // candidates carry the EXACT tier's blank-host guard
+        // (FindCastTargetByName never matches an unusable row; a hand-edited
+        // config row with a name and no host must not fuzzy-win either, or the
+        // synthesized binding would launch against an empty host).
+        return FuzzyMatcher.FindBestMatch(
+            spokenName,
+            config.CastTargets.Where(t => !string.IsNullOrWhiteSpace(t.Host)),
+            t => t.Name,
+            FuzzyMatcher.GetEffectiveThreshold(pluginUser, CastTargetFuzzyFloor));
+    }
+
+    /// <summary>
+    /// The graceful spoken error for an unknown spoken cast target (JF-1026, the
+    /// JF-1014 terminal rule): names the configured targets so the asker can re-ask,
+    /// and answers the dedicated no-targets line when the admin table is empty (the
+    /// live state until the named-target config add rides the deploy wave). A fresh
+    /// Tell: session-ending, no play directive (the local Echo must not start the
+    /// queue the user asked to hear elsewhere), no session attributes (the JF-387
+    /// terminal shape).
+    /// </summary>
+    /// <param name="request">The Alexa request (the locale source).</param>
+    /// <param name="config">The live plugin configuration (the target names to speak).</param>
+    /// <param name="spokenName">The unmatched spoken name.</param>
+    /// <returns>The spoken not-found response.</returns>
+    private static SkillResponse BuildCastTargetNotFoundResponse(Request request, PluginConfiguration config, string spokenName)
+    {
+        string locale = BaseHandler.GetLocalePublic(request);
+        List<string> names = config.CastTargets
+            .Where(t => !string.IsNullOrWhiteSpace(t.Name))
+            .Select(t => t.Name.Trim())
+            .ToList();
+        if (names.Count == 0)
+        {
+            return ResponseBuilder.Tell(ResponseStrings.Get("CastNoTargetsConfigured", locale));
+        }
+
+        return ResponseBuilder.Tell(ResponseStrings.Get("CastTargetNotFound", locale, spokenName, string.Join(", ", names)));
     }
 
     /// <summary>

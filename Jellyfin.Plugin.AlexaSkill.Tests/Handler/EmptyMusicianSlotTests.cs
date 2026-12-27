@@ -224,7 +224,9 @@ public class EmptyMusicianSlotTests : PluginTestBase
         Assert.NotNull(elicit);
         Assert.Equal("song", elicit.SlotToElicit);
         Assert.Equal("PlaySongIntent", elicit.UpdatedIntent.Name);
-        Assert.Equal(new[] { "musician", "song" }, elicit.UpdatedIntent.Slots.Keys.OrderBy(k => k).ToArray());
+        // JF-1026: castTarget joined the intent's slot set (the it-IT voice-cast
+        // family; the scaffold rides every locale for the JF-613 lockstep).
+        Assert.Equal(new[] { "castTarget", "musician", "song" }, elicit.UpdatedIntent.Slots.Keys.OrderBy(k => k).ToArray());
         // JF-398: the elicit owns no flow state, so every OTHER flow's keys must be
         // marked for removal (no stale resume/disambiguation/pagination rides along).
         Assert.NotNull(response.SessionAttributes);

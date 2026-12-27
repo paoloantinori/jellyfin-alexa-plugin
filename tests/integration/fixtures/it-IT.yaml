@@ -2293,3 +2293,130 @@ tests:
     expected_intent: PodcastAdvanceIntent
     expected_slots:
       advance: {}
+
+
+  # -------------------------------------------------------------------------
+  # JF-1026: the request-time cast target pins (the JF-1014 voice leg, the
+  # castTarget slot on the music play intents, it-IT only; the 16-locale gap
+  # tracked on the task). Bare tails per the tails-never-headed rule: the
+  # one-shot 'chiedi a mia collezione di suonare la musica di pink floyd in
+  # cucina' presents the bare tail to the model. RED UNTIL DEPLOY: these
+  # route with castTarget filled only after the JF-1026 template rows land
+  # via the batched deploy+rebuild. The pre-deploy failure modes, by source
+  # (lab control run 20261227-072821-jf1026-lab-r1-control): the
+  # article-form artist asks already route PlayArtistSongsIntent but the ER
+  # catalog substitution DROPS the 'in cucina' tail (musician 'P!nk floyd',
+  # no castTarget); the 'su' form swallows it into the fill (musician
+  # 'P!nk floyd su cucina'); the song asks swallow (song 'magnolia in
+  # cucina'); the album asks swallow (album 'thriller in cucina'); the mood
+  # asks are STOLEN by PlaySongIntent's free-text row on the control
+  # ('suona musica rilassante in cucina' -> PlaySongIntent song='musica
+  # rilassante in cucina', the failure the candidate must repair). The
+  # handler resolves the spoken name against the admin CastTargets table at
+  # request time (the JF-1014 resolution core): with the live table EMPTY
+  # these pins assert the ROUTING only; the spoken error ('Non ho
+  # trovato...') is the dispatcher's answer until the named-target config
+  # add rides the deploy wave, and pins for the cast confirmation itself
+  # belong to the post-add round.
+  # -------------------------------------------------------------------------
+  - utterance: "suona la musica di pink floyd in cucina"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+      castTarget: {}
+
+  - utterance: "di suonare la musica di pink floyd in cucina"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+      castTarget: {}
+
+  - utterance: "suonare la musica di pink floyd in cucina"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+      castTarget: {}
+
+  - utterance: "suona la musica di pink floyd su cucina"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+      castTarget: {}
+
+  - utterance: "suona pink floyd in cucina"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+      castTarget: {}
+
+  - utterance: "metti pink floyd in cucina"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+      castTarget: {}
+
+  - utterance: "mettere pink floyd in cucina"
+    expected_intent: PlayArtistSongsIntent
+    expected_slots:
+      musician: {}
+      castTarget: {}
+
+  - utterance: "suona magnolia in cucina"
+    expected_intent: PlaySongIntent
+    expected_slots:
+      song: {}
+      castTarget: {}
+
+  - utterance: "mettere magnolia in cucina"
+    expected_intent: PlaySongIntent
+    expected_slots:
+      song: {}
+      castTarget: {}
+
+  - utterance: "suona l'album thriller in cucina"
+    expected_intent: PlayAlbumIntent
+    expected_slots:
+      album: {}
+      castTarget: {}
+
+  - utterance: "metti il disco abbey road in cucina"
+    expected_intent: PlayAlbumIntent
+    expected_slots:
+      album: {}
+      castTarget: {}
+
+  - utterance: "di suonare l'album thriller in cucina"
+    expected_intent: PlayAlbumIntent
+    expected_slots:
+      album: {}
+      castTarget: {}
+
+  - utterance: "suonare l'album thriller in cucina"
+    expected_intent: PlayAlbumIntent
+    expected_slots:
+      album: {}
+      castTarget: {}
+
+  - utterance: "suona musica rilassante in cucina"
+    expected_intent: PlayMoodMusicIntent
+    expected_slots:
+      mood: {}
+      castTarget: {}
+
+  - utterance: "metti musica da festa in cucina"
+    expected_intent: PlayMoodMusicIntent
+    expected_slots:
+      mood: {}
+      castTarget: {}
+
+  - utterance: "di suonare musica rilassante in cucina"
+    expected_intent: PlayMoodMusicIntent
+    expected_slots:
+      mood: {}
+      castTarget: {}
+
+  - utterance: "mettere musica rilassante in cucina"
+    expected_intent: PlayMoodMusicIntent
+    expected_slots:
+      mood: {}
+      castTarget: {}

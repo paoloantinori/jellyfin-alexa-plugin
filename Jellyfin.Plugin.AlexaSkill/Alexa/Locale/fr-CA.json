@@ -339,6 +339,8 @@
   "CastLaunchedOnSpeaker": "Lecture sur {0}.",
   "CastPausedOnSpeaker": "Mise en pause sur {0}.",
   "CastResumedOnSpeaker": "Reprise sur {0}.",
+  "CastTargetNotFound": "Je n'ai pas trouvé d'enceinte nommée {0}. Enceintes configurées : {1}.",
+  "CastNoTargetsConfigured": "Aucune enceinte n'est configurée. Vous pouvez en ajouter une avec un nom dans la configuration du plugin.",
   "PodcastAdvanceOn": "L'avance automatique des balados est activée : après le dernier épisode, le plus récent non écouté sera lu.",
   "PodcastAdvanceOff": "L'avance automatique des balados est désactivée : après le dernier épisode, la lecture s'arrêtera.",
   "PodcastAdvanceNotUnderstood": "Je n'ai pas compris. Tu peux dire : active ou désactive l'avance automatique des balados.",
