@@ -4,9 +4,10 @@ title: >-
   The cast/resume residuals ledger: the multi-turn confirm-flow drop, the
   post-voice-cast pause gap, the --filter flake, the displaced-token seed, the
   auto-resume gates
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-27 08:20'
+updated_date: '2026-12-27 20:05'
 labels:
   - cast
   - resume
@@ -34,3 +35,9 @@ The cast/resume residuals aggregator, filed per the same-turn review-recommendat
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Item 3 (the --filter flake) dispatched 2026-12-27 to a small worker (worktree, branch jf1028-filter-flake): reproduce the minimal failing combination on HEAD first, diagnose the mechanism (the likely shared-state/fixture collision between the CastDispatcher tests and a PluginTestBase-derived class), fix the ROOT cause minimally (no retry or filter-splitting workarounds), and pin the combined filter green. Items 1 (the multi-turn confirm drop) and 2 (the post-voice-cast pause gap) remain the maintainer's calls; items 4 and 5 are the recorded JF-1025 edges.
+<!-- SECTION:NOTES:END -->
