@@ -7,6 +7,7 @@ using Alexa.NET.Request;
 using Alexa.NET.Request.Type;
 using Alexa.NET.Response;
 using Alexa.NET.Response.Directive;
+using Jellyfin.Plugin.AlexaSkill.Alexa;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Cast;
 using Jellyfin.Plugin.AlexaSkill.Configuration;
 using Jellyfin.Plugin.AlexaSkill.Tests.Unit;
@@ -577,6 +578,267 @@ public class CastDispatcherTests
             Assert.Empty(after.Response.Directives);
             Assert.Equal("Riproduzione su Salotto.", ((PlainTextOutputSpeech)after.Response.OutputSpeech).Text);
             Assert.Single(_target.Requests);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    // --- JF-1026: the request-time spoken cast target (tier 0) ---
+
+    /// <summary>An intent request whose castTarget slot carries <paramref name="castTargetValue"/> (null: no slot).</summary>
+    private static IntentRequest MusicIntentWithCastSlot(string? castTargetValue) => new()
+    {
+        Type = "IntentRequest",
+        RequestId = "r1",
+        Locale = "it-IT",
+        Intent = new Intent
+        {
+            Name = "PlayArtistSongsIntent",
+            Slots = castTargetValue == null
+                ? null
+                : new Dictionary<string, Slot>
+                {
+                    [IntentNames.Slots.CastTarget] = new Slot { Name = IntentNames.Slots.CastTarget, Value = castTargetValue },
+                },
+        },
+    };
+
+    [Fact]
+    public async Task Launch_SpokenTarget_CastsToTheNamedTarget_WithNoBindingOrDefault()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", Label = "Cucina", TargetKind = "sonos" });
+        try
+        {
+            SkillResponse response = ReplaceAllPlay();
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", response, UserId, TimeSpan.Zero);
+
+            // The spoken name resolved tier 0: the confirmation names the DEFINITION's
+            // label and the launch reached the definition's host (no device row, no
+            // default exists: the chain alone would have answered local).
+            Assert.NotSame(response, after);
+            Assert.Empty(after.Response.Directives);
+            Assert.Equal("Riproduzione su Cucina.", ((PlainTextOutputSpeech)after.Response.OutputSpeech).Text);
+            Assert.Equal("192.168.21.149", _target.Requests.Single().Host);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_SpokenTarget_OverridesTheDeviceRow()
+    {
+        ApplyConfig(_liveConfig);
+        // The device carries an explicit binding row (192.168.1.50, the JF-1014 tier-1
+        // win against config names); the SPOKEN ask beats it for this request only.
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "salotto", Host = "192.168.1.90", Label = "Salotto", TargetKind = "sonos" });
+        try
+        {
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("salotto"), BoundDevice, ReplaceAllPlay(), UserId, TimeSpan.Zero);
+
+            Assert.Equal("Riproduzione su Salotto.", ((PlainTextOutputSpeech)after.Response.OutputSpeech).Text);
+            Assert.Equal("192.168.1.90", _target.Requests.Single().Host);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_SpokenTarget_OverridesTheUserDefault()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "salotto", Host = "192.168.1.90", TargetKind = "sonos" });
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        _liveConfig.Users.Single(u => u.Id == UserId).DefaultCastTarget = "salotto";
+        try
+        {
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero);
+
+            // The user's named default (salotto) never runs: the spoken ask (cucina)
+            // wins, and no cast target kind resolution error appears.
+            Assert.Equal("192.168.21.149", _target.Requests.Single().Host);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_UnknownSpokenTarget_ReplacesThePlayWithTheNamedError()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            SkillResponse response = ReplaceAllPlay();
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("salotto"), "amzn1.ask.device.NOBINDING", response, UserId, TimeSpan.Zero);
+
+            // The JF-1014 terminal rule: never a different speaker, and the invoking
+            // Echo IS a different speaker than the one asked for. The play is REPLACED
+            // (no directive, session-ending Tell) by the error naming the configured
+            // targets; the cast target is never touched.
+            Assert.NotSame(response, after);
+            Assert.Empty(after.Response.Directives);
+            Assert.True(after.Response.ShouldEndSession);
+            Assert.Equal("Non ho trovato nessun altoparlante chiamato salotto. Altoparlanti configurati: cucina.", ((PlainTextOutputSpeech)after.Response.OutputSpeech).Text);
+            Assert.Empty(_target.Requests);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_UnknownSpokenTarget_EmptyTable_SpeaksTheNoTargetsLine()
+    {
+        ApplyConfig(_liveConfig);
+        // The live state until the named-target config add rides the deploy wave.
+        try
+        {
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero);
+
+            Assert.Empty(after.Response.Directives);
+            Assert.Equal("Non ci sono altoparlanti configurati. Puoi aggiungerne uno con un nome dalla configurazione del plugin.", ((PlainTextOutputSpeech)after.Response.OutputSpeech).Text);
+            Assert.Empty(_target.Requests);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_UnknownSpokenTarget_NonPlayResponse_GoesOutUnchanged()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            // A not-found answer or a disambiguation prompt: the spoken-name error
+            // never replaces a non-play response.
+            SkillResponse response = new SkillResponse
+            {
+                Version = "1.0",
+                Response = new ResponseBody { OutputSpeech = new PlainTextOutputSpeech { Text = "non ho trovato l'artista" }, ShouldEndSession = true },
+            };
+            string before = Serialize(response);
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("salotto"), BoundDevice, response, UserId, TimeSpan.Zero);
+
+            Assert.Equal(before, Serialize(after));
+            Assert.Same(response, after);
+            Assert.Empty(_target.Requests);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_SpokenTarget_FuzzyContainmentDrift_ResolvesAtTheBar()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", Label = "Cucina", TargetKind = "sonos" });
+        try
+        {
+            // The realistic ASR drift: the slot swallows an article ('in la cucina').
+            // The exact tier misses; the fuzzy layer's containment hit clears the
+            // auto-play-grade bar and resolves the named target.
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("la cucina"), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero);
+
+            Assert.Equal("Riproduzione su Cucina.", ((PlainTextOutputSpeech)after.Response.OutputSpeech).Text);
+            Assert.Equal("192.168.21.149", _target.Requests.Single().Host);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_SpokenTarget_FuzzyBelowTheBar_AnswersTheNamedError()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("xyzzyfoo"), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero);
+
+            Assert.Empty(after.Response.Directives);
+            Assert.Equal("Non ho trovato nessun altoparlante chiamato xyzzyfoo. Altoparlanti configurati: cucina.", ((PlainTextOutputSpeech)after.Response.OutputSpeech).Text);
+            Assert.Empty(_target.Requests);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_PlainAsk_NoSlotOrBlankSlot_StaysLocalWithEmptyChain()
+    {
+        ApplyConfig(_liveConfig);
+        // The maintainer's just-made live state: CastTargets may hold names, but with no
+        // binding row and no default the plain ask stays LOCAL (the original play goes
+        // out unchanged), and a blank slot fill reads as no slot (anti-pattern #7).
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            SkillResponse noSlot = ReplaceAllPlay();
+            SkillResponse afterNoSlot = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot(null), "amzn1.ask.device.NOBINDING", noSlot, UserId, TimeSpan.Zero);
+            Assert.Same(noSlot, afterNoSlot);
+
+            SkillResponse blankSlot = ReplaceAllPlay();
+            SkillResponse afterBlank = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("   "), "amzn1.ask.device.NOBINDING", blankSlot, UserId, TimeSpan.Zero);
+            Assert.Same(blankSlot, afterBlank);
+            Assert.Empty(_target.Requests);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_SpokenTarget_CastDisabled_KeepsTheLocalPlay()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        // The ConfigScope's Dispose restores CastEnabled; no finally needed.
+        using (ConfigScope(c => c.CastEnabled = false))
+        {
+            // A disabled feature produces no spoken errors either: the flag gate
+            // precedes the spoken tier, and the local play goes out unchanged.
+            SkillResponse response = ReplaceAllPlay();
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", response, UserId, TimeSpan.Zero);
+
+            Assert.Same(response, after);
+            Assert.Empty(_target.Requests);
+        }
+    }
+
+    [Fact]
+    public async Task TransportCommand_SpokenSlotIgnored_ResolvesTheChain()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "salotto", Host = "192.168.1.90", TargetKind = "sonos" });
+        try
+        {
+            // The transport seam carries no spoken tier (JF-1026 design note at the
+            // call site): a pause request that happens to carry the slot still
+            // resolves the JF-1014 chain, here the device row.
+            SkillResponse? answer = await _dispatcher.TryTransportCommandAsync(MusicIntentWithCastSlot("salotto"), UserId, BoundDevice, CastTransportCommand.Pause);
+
+            Assert.NotNull(answer);
+            Assert.Equal("192.168.1.50", Assert.Single(_target.TransportCalls).Host);
         }
         finally
         {

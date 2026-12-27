@@ -339,6 +339,8 @@
   "CastLaunchedOnSpeaker": "Riproduzione su {0}.",
   "CastPausedOnSpeaker": "Pausa su {0}.",
   "CastResumedOnSpeaker": "Riprendo su {0}.",
+  "CastTargetNotFound": "Non ho trovato nessun altoparlante chiamato {0}. Altoparlanti configurati: {1}.",
+  "CastNoTargetsConfigured": "Non ci sono altoparlanti configurati. Puoi aggiungerne uno con un nome dalla configurazione del plugin.",
   "PodcastAdvanceOn": "Avanzamento automatico dei podcast attivato: dopo l'ultimo episodio verrà riprodotto il più recente non ancora ascoltato.",
   "PodcastAdvanceOff": "Avanzamento automatico dei podcast disattivato: dopo l'ultimo episodio la riproduzione si fermerà.",
   "PodcastAdvanceNotUnderstood": "Non ho capito. Puoi dire: attiva o disattiva l'avanzamento automatico dei podcast.",

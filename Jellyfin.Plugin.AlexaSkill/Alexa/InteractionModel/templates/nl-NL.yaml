@@ -80,6 +80,8 @@ intents:
     type: AMAZON.MusicRecording
   - name: musician
     type: AMAZON.Musician
+  - name: castTarget
+    type: CastTarget
 - name: PlayAlbumIntent
   samples:
   - speel het album {album}
@@ -94,6 +96,8 @@ intents:
     type: AMAZON.MusicRecording
   - name: musician
     type: AMAZON.Musician
+  - name: castTarget
+    type: CastTarget
 - name: PlayVideoIntent
   samples:
   - speel de video {title}
@@ -144,6 +148,8 @@ intents:
   slots:
   - name: musician
     type: AMAZON.Musician
+  - name: castTarget
+    type: CastTarget
 - name: PlayLastAddedIntent
   samples:
   - speel laatst toegevoegde {media_type}
@@ -482,6 +488,8 @@ intents:
   slots:
   - name: mood
     type: Mood
+  - name: castTarget
+    type: CastTarget
   samples:
   - speel {mood} muziek
   - speel iets {mood}
@@ -1000,6 +1008,36 @@ types:
     values:
     - value: luisterboek
       synonyms: []
+  # JF-1026: the request-time cast target slot type. The it-IT rows are the
+  # only samples today (the 16-locale gap tracked on the task); this scaffold
+  # (type + slot declaration + dialog entry) rides every locale because the
+  # JF-613 ElicitSlots lockstep compares ONE C# table against all 17 dialog
+  # sections, and the dead-slot precedent is ShufflePlayIntent album
+  # (declared, sample-unreferenced, builds and deploys fine). The values are
+  # training guidelines only (the custom type accepts text outside the list,
+  # JF-642); a locale landing its own cast family localizes this seed then.
+  CastTarget:
+    values:
+    - cucina
+    - salotto
+    - soggiorno
+    - camera
+    - value: camera da letto
+    - studio
+    - ufficio
+    - garage
+    - taverna
+    - mansarda
+    - terrazza
+    - veranda
+    - bagno
+    - corridoio
+    - ingresso
+    - cantina
+    - giardino
+    - balcone
+    - stereo
+    - casse
 dialog:
   intents:
   - name: SetPlaybackSpeedIntent
@@ -1049,6 +1087,10 @@ dialog:
       type: AMAZON.Musician
       confirmationRequired: false
       elicitationRequired: false
+    - name: castTarget
+      type: CastTarget
+      confirmationRequired: false
+      elicitationRequired: false
   - name: PlayAlbumIntent
     confirmationRequired: false
     slots:
@@ -1058,6 +1100,10 @@ dialog:
       elicitationRequired: false
     - name: musician
       type: AMAZON.Musician
+      confirmationRequired: false
+      elicitationRequired: false
+    - name: castTarget
+      type: CastTarget
       confirmationRequired: false
       elicitationRequired: false
   - name: FindSongIntent
@@ -1168,6 +1214,10 @@ dialog:
       type: AMAZON.Musician
       confirmationRequired: false
       elicitationRequired: false
+    - name: castTarget
+      type: CastTarget
+      confirmationRequired: false
+      elicitationRequired: false
   - name: BrowseLibraryIntent
     confirmationRequired: false
     slots:
@@ -1184,6 +1234,10 @@ dialog:
     slots:
     - name: mood
       type: Mood
+      confirmationRequired: false
+      elicitationRequired: false
+    - name: castTarget
+      type: CastTarget
       confirmationRequired: false
       elicitationRequired: false
   - name: PlayPlaylistIntent

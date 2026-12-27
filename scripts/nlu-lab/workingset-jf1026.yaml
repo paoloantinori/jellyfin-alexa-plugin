@@ -1,0 +1,67 @@
+# scripts/nlu-lab/workingset-jf1026.yaml
+# The JF-1026 castTarget lab battery (Gate 5 card: scripts/nlu-lab/jf1026-experiment-card.md).
+#
+# CANDIDATE probes (14): the four families' cast asks, imperative + Di-wrapper +
+# bare-infinitive surfaces. Expected green on the candidate arm only; the control
+# records their pre-change shapes (H3 predicts tail-swallowing fills, H2 predicts
+# plain-sentinel damage, H1 predicts clean green with both slots filled). The lab
+# run files record the raw slot fills; the intent expectation is the judged part.
+#
+# PLAIN SENTINELS (5): the surfaces the new rows must not disturb: the bare artist
+# ask, the JF-1007 article form, the mood reverse guard, and the two JF-1023 genre
+# pins (the genre intent carries no cast rows by the SearchQuery coexistence law,
+# so its surface must stay byte-stable). The corpus carries more plain sentinels
+# (the JF-1007 twins, 'Suona musica dei queen', the album rows) riding every run.
+#
+# ADVERSARIAL observation rows (2, no expectation, judged on change-from-control):
+# 'per favore' trailing words on a plain ask (a junk castTarget fill here would
+# route real plain asks into the not-found error: investigate before landing) and
+# the out-of-seed room 'tinello' (the JF-1022 unmatched-custom-value selection
+# class: reads the free-text slot's real-world degradation).
+locale: it-IT
+tests:
+  # --- candidates: PlayArtistSongs media-noun family (in + su tails) -------
+  - utterance: "suona la musica di pink floyd in cucina"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "di suonare la musica di pink floyd in cucina"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "suonare la musica di pink floyd in cucina"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "suona la musica di pink floyd su cucina"
+    expected_intent: PlayArtistSongsIntent
+  # --- candidates: PlayArtistSongs bare family ------------------------------
+  - utterance: "suona pink floyd in cucina"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "metti pink floyd in cucina"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "mettere pink floyd in cucina"
+    expected_intent: PlayArtistSongsIntent
+  # --- candidates: PlaySong bare family --------------------------------------
+  - utterance: "suona magnolia in cucina"
+    expected_intent: PlaySongIntent
+  - utterance: "mettere magnolia in cucina"
+    expected_intent: PlaySongIntent
+  # --- candidates: PlayAlbum noun family -------------------------------------
+  - utterance: "suona l'album thriller in cucina"
+    expected_intent: PlayAlbumIntent
+  - utterance: "metti il disco abbey road in cucina"
+    expected_intent: PlayAlbumIntent
+  # --- candidates: PlayMoodMusic family --------------------------------------
+  - utterance: "suona musica rilassante in cucina"
+    expected_intent: PlayMoodMusicIntent
+  - utterance: "metti musica da festa in cucina"
+    expected_intent: PlayMoodMusicIntent
+  # --- plain sentinels -------------------------------------------------------
+  - utterance: "suona pink floyd"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "suona la musica dei pink floyd"
+    expected_intent: PlayArtistSongsIntent
+  - utterance: "mettere musica rilassante"
+    expected_intent: PlayMoodMusicIntent
+  - utterance: "suona musica del genere jazz"
+    expected_intent: PlayByGenreIntent
+  - utterance: "metti genere jazz"
+    expected_intent: PlayByGenreIntent
+  # --- adversarial observation rows ------------------------------------------
+  - utterance: "suona la musica di pink floyd per favore"
+  - utterance: "suona la musica di pink floyd in tinello"

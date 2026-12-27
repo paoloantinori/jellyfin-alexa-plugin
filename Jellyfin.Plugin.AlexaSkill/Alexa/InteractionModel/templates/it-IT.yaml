@@ -756,9 +756,21 @@ explicit_intents:
       - Di suonare musica per {mood}
       - Di riprodurre musica {mood}
       - Di riprodurre musica per {mood}
+      # JF-1026: the mood cast rows; the plain prefixes ('Suona musica {mood}',
+      # 'Metti musica {mood}') are rowed above. in-tail only. Gate-1 carriers
+      # lookup: all rows ABSENT. Lab-proven per the Gate-5 card
+      # (scripts/nlu-lab/jf1026-experiment-card.md).
+      - Suona musica {mood} in {castTarget}
+      - Di suonare musica {mood} in {castTarget}
+      - Suonare musica {mood} in {castTarget}
+      - Metti musica {mood} in {castTarget}
+      - Di mettere musica {mood} in {castTarget}
+      - Mettere musica {mood} in {castTarget}
     slots:
       - name: mood
         type: Mood
+      - name: castTarget
+        type: CastTarget
   PlayRandomIntent:
     samples:
       - Riproduci {media_type} casuali
@@ -1285,6 +1297,44 @@ types:
       - value: più lentamente
         id: slower
         synonyms: [rallenta, rallentare, "più lento", "più piano"]
+  # JF-1026: the request-time cast target slot type (the JF-1014 voice leg).
+  # The SongTitle precedent class: static values are TRAINING GUIDELINES (the
+  # custom type accepts text outside the list, JF-642: custom static types do
+  # not gate slot filling or selection), so a generic room/speaker seed suffices
+  # and the spoken name lands in slot.Value for the handler to resolve against
+  # the admin CastTargets table (PluginConfiguration.FindCastTargetByName
+  # exact, then the fuzzy bar). The slot SCAFFOLD (type + slot declaration +
+  # dialog entry) rides every locale for the JF-613 ElicitSlots lockstep (the
+  # dead-slot precedent is ShufflePlayIntent album: declared,
+  # sample-unreferenced, builds and deploys fine); the SAMPLES are it-IT-only
+  # (the 16-locale gap tracked on the JF-1026 task), and the names themselves
+  # are per-install admin data that can never live in a static type (the
+  # option-(b) rejection in the Gate-5 card,
+  # scripts/nlu-lab/jf1026-experiment-card.md). A catalog-backed type would
+  # gate SELECTION itself (JF-684) and kill every ask whose room is not in the
+  # catalog, which is why this is a static type, not a catalog one.
+  CastTarget:
+    values:
+      - cucina
+      - salotto
+      - soggiorno
+      - camera
+      - value: camera da letto
+      - studio
+      - ufficio
+      - garage
+      - taverna
+      - mansarda
+      - terrazza
+      - veranda
+      - bagno
+      - corridoio
+      - ingresso
+      - cantina
+      - giardino
+      - balcone
+      - stereo
+      - casse
   Mood:
     values:
       - rilassante
@@ -1627,11 +1677,26 @@ templates:
       # wrapper twins for the one-shot remainder form. JF-913: consolidated onto
       # {bare_infinitive}.
       - "{bare_infinitive} {song}"
+      # JF-1026: the bare song cast rows ('suona magnolia in cucina'). The
+      # plain bare-imperative prefix ('Suona {song}') is NOT an explicit row
+      # today (it rides generalization over the bare-infinitive row), so this
+      # family is the NAMED steal risk in the Gate-5 card
+      # (scripts/nlu-lab/jf1026-experiment-card.md): the lab A/B decides, and
+      # a plain-ask degradation drops the family per the JF-965 discipline.
+      # in-tail only; the su device form follows RVH evidence.
+      - "Suona {song} in {castTarget}"
+      - "Di suonare {song} in {castTarget}"
+      - "suonare {song} in {castTarget}"
+      - "Metti {song} in {castTarget}"
+      - "Di mettere {song} in {castTarget}"
+      - "mettere {song} in {castTarget}"
     slots:
       - name: song
         type: AMAZON.MusicRecording
       - name: musician
         type: JellyfinArtist
+      - name: castTarget
+        type: CastTarget
 
   PlayPlaylistIntent:
     templates:
@@ -1761,6 +1826,17 @@ templates:
       - "cerca un disco chiamato {album}"
       - "Fai suonare l'album {album}"
       - "Fai suonare il disco {album}"
+      # JF-1026: the album cast rows on the two household nouns; the plain
+      # prefixes are the rowed '{imperative} {album_noun} {album}' products.
+      # in-tail only (the room form; the su device form follows RVH evidence).
+      # Gate-1 carriers lookup: all rows ABSENT. Lab-proven per the Gate-5 card
+      # (scripts/nlu-lab/jf1026-experiment-card.md).
+      - "Suona l'album {album} in {castTarget}"
+      - "Di suonare l'album {album} in {castTarget}"
+      - "suonare l'album {album} in {castTarget}"
+      - "Metti il disco {album} in {castTarget}"
+      - "Di mettere il disco {album} in {castTarget}"
+      - "mettere il disco {album} in {castTarget}"
     slots:
       # DO NOT change to AMAZON.MusicRecording / AMAZON.Album to fix one-shot
       # routing. AlbumName is catalog-sync-backed (JF-96.2) with Italian phonetic
@@ -1769,6 +1845,8 @@ templates:
         type: AlbumName
       - name: musician
         type: JellyfinArtist
+      - name: castTarget
+        type: CastTarget
 
   PlayArtistSongsIntent:
     templates:
@@ -1831,9 +1909,36 @@ templates:
       - "Suona la musica degli {musician}"
       - "Di suonare la musica degli {musician}"
       - "suonare la musica degli {musician}"
+      # JF-1026: the request-time cast ask ('suona la musica di X in cucina'):
+      # the castTarget tail rows, it-IT only (the 16-locale gap tracked on the
+      # task). Both prepositions row on the di-article family (the maintainer's
+      # canonical 'in cucina' room form plus the 'su' device form); the bare
+      # family rows the two household verbs. Every row's pre-tail prefix is an
+      # EXISTING row on this intent (the JF-1007 article form, the JF-418 bare
+      # products), so the plain asks keep their exact anchors (anti-pattern #3
+      # discipline). Each imperative carries its Di-wrapper twin (anti-pattern
+      # #12, JF-965) and its bare-infinitive remainder twin (the JF-844
+      # class: the wrapper tail presents the bare infinitive). Gate-1 carriers
+      # lookup: all rows ABSENT (nlu_static cli.py carriers, this change).
+      # Lab-proven per the Gate-5 card
+      # (scripts/nlu-lab/jf1026-experiment-card.md).
+      - "Suona la musica di {musician} in {castTarget}"
+      - "Di suonare la musica di {musician} in {castTarget}"
+      - "suonare la musica di {musician} in {castTarget}"
+      - "Suona la musica di {musician} su {castTarget}"
+      - "Di suonare la musica di {musician} su {castTarget}"
+      - "suonare la musica di {musician} su {castTarget}"
+      - "Suona {musician} in {castTarget}"
+      - "Di suonare {musician} in {castTarget}"
+      - "suonare {musician} in {castTarget}"
+      - "Metti {musician} in {castTarget}"
+      - "Di mettere {musician} in {castTarget}"
+      - "mettere {musician} in {castTarget}"
     slots:
       - name: musician
         type: JellyfinArtist
+      - name: castTarget
+        type: CastTarget
 
   PlayLastAddedIntent:
     templates:
@@ -2062,6 +2167,13 @@ dialog:
           type: JellyfinArtist
           confirmationRequired: false
           elicitationRequired: false
+        # JF-1026: the cast slot rides the dialog entry with
+        # elicitationRequired false (dialog stays manual from code; the entry
+        # must list every languageModel slot or SMAPI rejects the build).
+        - name: castTarget
+          type: CastTarget
+          confirmationRequired: false
+          elicitationRequired: false
     - name: PlayAlbumIntent
       confirmationRequired: false
       slots:
@@ -2071,6 +2183,10 @@ dialog:
           elicitationRequired: false
         - name: musician
           type: JellyfinArtist
+          confirmationRequired: false
+          elicitationRequired: false
+        - name: castTarget
+          type: CastTarget
           confirmationRequired: false
           elicitationRequired: false
     - name: PlayRadioIntent
@@ -2156,6 +2272,11 @@ dialog:
           type: JellyfinArtist
           confirmationRequired: false
           elicitationRequired: false
+        # JF-1026: the cast slot, elicitationRequired false (dialog manual).
+        - name: castTarget
+          type: CastTarget
+          confirmationRequired: false
+          elicitationRequired: false
     - name: BrowseLibraryIntent
       confirmationRequired: false
       slots:
@@ -2172,6 +2293,10 @@ dialog:
       slots:
         - name: mood
           type: Mood
+          confirmationRequired: false
+          elicitationRequired: false
+        - name: castTarget
+          type: CastTarget
           confirmationRequired: false
           elicitationRequired: false
     - name: PlayPlaylistIntent

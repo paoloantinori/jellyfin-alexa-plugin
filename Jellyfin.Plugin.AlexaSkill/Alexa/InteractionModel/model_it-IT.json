@@ -610,12 +610,22 @@
           "Di suonare musica {mood}",
           "Di suonare musica per {mood}",
           "Di riprodurre musica {mood}",
-          "Di riprodurre musica per {mood}"
+          "Di riprodurre musica per {mood}",
+          "Suona musica {mood} in {castTarget}",
+          "Di suonare musica {mood} in {castTarget}",
+          "Suonare musica {mood} in {castTarget}",
+          "Metti musica {mood} in {castTarget}",
+          "Di mettere musica {mood} in {castTarget}",
+          "Mettere musica {mood} in {castTarget}"
         ],
         "slots": [
           {
             "name": "mood",
             "type": "Mood"
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget"
           }
         ]
       },
@@ -1329,7 +1339,13 @@
           "riprodurre {song}",
           "suonare {song}",
           "mettere {song}",
-          "ascoltare {song}"
+          "ascoltare {song}",
+          "Suona {song} in {castTarget}",
+          "Di suonare {song} in {castTarget}",
+          "suonare {song} in {castTarget}",
+          "Metti {song} in {castTarget}",
+          "Di mettere {song} in {castTarget}",
+          "mettere {song} in {castTarget}"
         ],
         "slots": [
           {
@@ -1339,6 +1355,10 @@
           {
             "name": "musician",
             "type": "JellyfinArtist"
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget"
           }
         ]
       },
@@ -1873,7 +1893,13 @@
           "cerca un album chiamato {album}",
           "cerca un disco chiamato {album}",
           "Fai suonare l'album {album}",
-          "Fai suonare il disco {album}"
+          "Fai suonare il disco {album}",
+          "Suona l'album {album} in {castTarget}",
+          "Di suonare l'album {album} in {castTarget}",
+          "suonare l'album {album} in {castTarget}",
+          "Metti il disco {album} in {castTarget}",
+          "Di mettere il disco {album} in {castTarget}",
+          "mettere il disco {album} in {castTarget}"
         ],
         "slots": [
           {
@@ -1883,6 +1909,10 @@
           {
             "name": "musician",
             "type": "JellyfinArtist"
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget"
           }
         ]
       },
@@ -2331,12 +2361,28 @@
           "suonare la musica dei {musician}",
           "Suona la musica degli {musician}",
           "Di suonare la musica degli {musician}",
-          "suonare la musica degli {musician}"
+          "suonare la musica degli {musician}",
+          "Suona la musica di {musician} in {castTarget}",
+          "Di suonare la musica di {musician} in {castTarget}",
+          "suonare la musica di {musician} in {castTarget}",
+          "Suona la musica di {musician} su {castTarget}",
+          "Di suonare la musica di {musician} su {castTarget}",
+          "suonare la musica di {musician} su {castTarget}",
+          "Suona {musician} in {castTarget}",
+          "Di suonare {musician} in {castTarget}",
+          "suonare {musician} in {castTarget}",
+          "Metti {musician} in {castTarget}",
+          "Di mettere {musician} in {castTarget}",
+          "mettere {musician} in {castTarget}"
         ],
         "slots": [
           {
             "name": "musician",
             "type": "JellyfinArtist"
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget"
           }
         ]
       },
@@ -2746,6 +2792,111 @@
               ]
             },
             "id": "slower"
+          }
+        ]
+      },
+      {
+        "name": "CastTarget",
+        "values": [
+          {
+            "name": {
+              "value": "cucina"
+            }
+          },
+          {
+            "name": {
+              "value": "salotto"
+            }
+          },
+          {
+            "name": {
+              "value": "soggiorno"
+            }
+          },
+          {
+            "name": {
+              "value": "camera"
+            }
+          },
+          {
+            "name": {
+              "value": "camera da letto"
+            }
+          },
+          {
+            "name": {
+              "value": "studio"
+            }
+          },
+          {
+            "name": {
+              "value": "ufficio"
+            }
+          },
+          {
+            "name": {
+              "value": "garage"
+            }
+          },
+          {
+            "name": {
+              "value": "taverna"
+            }
+          },
+          {
+            "name": {
+              "value": "mansarda"
+            }
+          },
+          {
+            "name": {
+              "value": "terrazza"
+            }
+          },
+          {
+            "name": {
+              "value": "veranda"
+            }
+          },
+          {
+            "name": {
+              "value": "bagno"
+            }
+          },
+          {
+            "name": {
+              "value": "corridoio"
+            }
+          },
+          {
+            "name": {
+              "value": "ingresso"
+            }
+          },
+          {
+            "name": {
+              "value": "cantina"
+            }
+          },
+          {
+            "name": {
+              "value": "giardino"
+            }
+          },
+          {
+            "name": {
+              "value": "balcone"
+            }
+          },
+          {
+            "name": {
+              "value": "stereo"
+            }
+          },
+          {
+            "name": {
+              "value": "casse"
+            }
           }
         ]
       },
@@ -3925,6 +4076,12 @@
             "type": "JellyfinArtist",
             "confirmationRequired": false,
             "elicitationRequired": false
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget",
+            "confirmationRequired": false,
+            "elicitationRequired": false
           }
         ]
       },
@@ -3941,6 +4098,12 @@
           {
             "name": "musician",
             "type": "JellyfinArtist",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget",
             "confirmationRequired": false,
             "elicitationRequired": false
           }
@@ -4081,6 +4244,12 @@
             "type": "JellyfinArtist",
             "confirmationRequired": false,
             "elicitationRequired": false
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget",
+            "confirmationRequired": false,
+            "elicitationRequired": false
           }
         ]
       },
@@ -4109,6 +4278,12 @@
           {
             "name": "mood",
             "type": "Mood",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          },
+          {
+            "name": "castTarget",
+            "type": "CastTarget",
             "confirmationRequired": false,
             "elicitationRequired": false
           }

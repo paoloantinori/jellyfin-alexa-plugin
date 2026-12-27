@@ -339,6 +339,8 @@
   "CastLaunchedOnSpeaker": "Spelen op {0}.",
   "CastPausedOnSpeaker": "Gepauzeerd op {0}.",
   "CastResumedOnSpeaker": "Hervatten op {0}.",
+  "CastTargetNotFound": "Ik heb geen speaker met de naam {0} gevonden. Geconfigureerde speakers: {1}.",
+  "CastNoTargetsConfigured": "Er zijn geen speakers geconfigureerd. Je kunt er een met een naam toevoegen in de plugininstellingen.",
   "PodcastAdvanceOn": "Automatisch verdergaan met podcasts is ingeschakeld: na de laatste aflevering wordt de nieuwste onbeluisterde aflevering afgespeeld.",
   "PodcastAdvanceOff": "Automatisch verdergaan met podcasts is uitgeschakeld: na de laatste aflevering stopt het afspelen.",
   "PodcastAdvanceNotUnderstood": "Dat heb ik niet begrepen. Je kunt zeggen: schakel het automatisch verdergaan met podcasts in of uit.",
