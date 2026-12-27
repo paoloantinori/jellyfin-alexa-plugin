@@ -1,0 +1,35 @@
+---
+id: JF-1027
+title: >-
+  The voice-setter family plan (Fable's consult): foundation first, then
+  PostPlay and AnnounceAudioPlays, the read-settings APL intent, the cast picker
+status: To Do
+assignee: []
+created_date: '2026-12-27 06:03'
+labels:
+  - nlu
+  - feature
+  - decision
+dependencies: []
+priority: medium
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+The Fable consult's verdict (2026-12-27, verified against main: PluginConfiguration.cs, Entities/User.cs, PodcastAdvanceIntentHandler.cs, templates/it-IT.yaml; the usage frequencies are Fable's estimate, no utilization data exists), filed as the phased plan for the voice-setter family at the maintainer's discretion. CRITERIA (in weight order): (a) the flip's radius: only PER-USER fields are candidates (a voice setter writing GLOBAL config lets anyone at any Echo change behavior for everyone, invisibly); (b) the desire is born at the Echo in the moment, or once at the UI; (c) a wrong flip is heard immediately and undone with the inverse phrase; (d) a natural phrase exists that does not collide with existing intents. PROMOTED: (1) PostPlayBehavior (Stop/AutoPlay: the best; per-user exists as User.PostPlayBehavior, moment-desire 'quando finisce continua con musica simile' / 'fermati alla fine', error heard and invertible; MANDATORY carriers check before writing rows: the radio-phrase collision risk); (2) AnnounceAudioPlays (second; per-user exists, the annoyance is felt at the Echo, harmless error; the voice covers the AUDIO flag ONLY: DefaultAnnounceNowPlaying stays UI because two flags with opposite defaults behind one 'annunci' phrase is a trap). REJECTED with reasons: SearchResponseMode (no user mental model of Fast/Thorough), PauseKeepsSession (global-only, an experiment flag touching the stop-routing REFERENCE: an accidental invisible flip reopens a device-bug class; the live true is the config value, the code default is false per JF-989), PauseAnnouncePosition (global-only, low frequency), ALL the *Enabled capability gates (admin gates, global; plus 'disattiva il timer' already means canceling the running timer: a real semantic collision), the per-genre defaults (a set-once map: UI; the per-listen voice form is already covered by JF-1023's landing). Cast-at-request (JF-1026, in flight): blessed as the most natural moment-choice. THE FORM (the design mandate for every setter): a DEDICATED intent per setting with the setting's name LITERAL in the carrier (NOT the unified two-slot 'impostazioni' intent: all-slot rows are anti-pattern 3's arbitration losers, and PostPlay is not linguistically an on/off), sharing TWO pieces: (1) the on/off slot type generalized from PodcastAdvanceMode (the infinitive-value trick satisfying the JF-965 twin rule by construction), and (2) a handler-side TABLE (key, per-user setter, confirmation strings) so the third setter costs one row, not a class. HARD RULE in the table: per-user fields ONLY, never the global. Responses are session-closing Tells. CONSOLIDATION THRESHOLD: if the voice setters exceed four, the consolidation gets re-discussed. VISUAL SUPPORT: flip confirmations NO (they fire while music plays, exactly when the native player covers our APL; the spoken phrase already carries the information; a touchable toggle opens a UserEvent path untested for something changed twice a year). YES at two non-playback points: (a) a READ-ONLY intent 'quali sono le mie impostazioni' with an APL status list plus the phrase to change each item (solves the setters' discoverability; four items read aloud are heavy, on screen they are not); (b) the cast target PICKER (a real N-room choice deserving the touchable list) AFTER JF-1026 lands. UNVERIFIED device probe recorded: whether at playback PAUSED the native surface still covers our APL (probe on device before counting on any paused-state visual). PRIORITY ORDER (Fable's): (1) FOUNDATION: the shared slot type + the handler table + closing PodcastAdvance's 16-locale gap (every new it-IT-only setter widens the drift debt: the family goes cross-locale in ONE batch); (2) PostPlay voice; (3) AnnounceAudioPlays voice; (4) the read intent + the APL list; (5) the cast picker APL after JF-1026. UI-ONLY (recorded, no voice): everything rejected above, plus AlbumResume, CrossMediaArtistSuggestion, the fuzzy thresholds and the numeric limits.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 dotnet build passes with 0 errors
+- [ ] #2 dotnet test passes
+- [ ] #3 No new compiler warnings introduced
+- [ ] #4 Session attributes use proper DTOs not raw ValueTuples for serialization
+- [ ] #5 HttpClient instances are not shared across calls that modify BaseAddress
+- [ ] #6 NLU test fixtures updated if interaction model changed
+- [ ] #7 E2E test added for new intent or handler logic
+- [ ] #8 Locale response strings added to all 17 locales
+- [ ] #9 /simplify passed (no blocking cleanups remaining)
+- [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
+<!-- DOD:END -->
