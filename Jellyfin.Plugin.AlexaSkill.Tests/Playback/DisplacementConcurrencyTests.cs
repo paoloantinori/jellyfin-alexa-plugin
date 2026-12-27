@@ -36,7 +36,7 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Playback;
 /// self-contained.
 /// </summary>
 [Collection("Plugin")]
-public sealed class DisplacementConcurrencyTests
+public sealed class DisplacementConcurrencyTests : PluginTestBase
 {
     private const int Tasks = 200;
     private const int Iterations = 5;

@@ -24,7 +24,7 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Handler;
 /// lists restarting at index 0) and were NOT edited by the move.
 /// </summary>
 [Collection("Plugin")]
-public class ResumeMathTests : IDisposable
+public class ResumeMathTests : PluginTestBase, IDisposable
 {
     private readonly HandlerTestFixture _fx = new();
     private readonly Dictionary<BaseItem, UserItemData?> _userData = new();
