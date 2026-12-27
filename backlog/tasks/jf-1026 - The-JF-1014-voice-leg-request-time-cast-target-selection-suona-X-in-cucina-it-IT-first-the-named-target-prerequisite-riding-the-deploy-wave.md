@@ -3,10 +3,10 @@ id: JF-1026
 title: >-
   The JF-1014 voice leg: request-time cast target selection ('suona X in
   cucina'), it-IT first, the named-target prerequisite riding the deploy wave
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-27 06:01'
-updated_date: '2026-12-27 08:34'
+updated_date: '2026-12-27 09:08'
 labels:
   - cast
   - nlu
@@ -44,3 +44,9 @@ Worker report received (branch jf1026-voice-cast-selection, commit 23308a8a; wor
 
 MERGE ROUND (2026-12-27): MERGE-READY, all five claims verified by independent recomputation (the lab shas reproduced from both models, the regen byte-identical from all 17 templates, the missed-one sweep clean, the anti-pattern sweep clean, the session shapes conformant, the DynamicEntities interplay clean, the gates re-run fresh 0/0 and 7068/7068 both TFMs). MERGED as 131812e1 (63 files, +4277/-40: the CastTarget scaffold in all 17 templates, the 30 it-IT rows, the dispatcher tier-0, the locale keys, the tests, the card and workingset). FOUR informational notes recorded: (1) the SEED-WORD CONSTRAINT on the config add (an admin name outside the 20-word static seed is not voice-addressable: the out-of-seed ask degrades to the plain local row, never the error; the planned 'cucina' IS in the seed: the constraint is satisfied by the planned name); (2) the empty-slot dict artifact (the candidate model puts a castTarget slot dict on most selections of the four intents, usually empty: expected, harmless through the IsNullOrWhiteSpace guard, pinned); (3) the count nits (13 probes not 14 in a header comment, 11 dispatcher facts not 12 in the prose: every named coverage item present); (4) the prefix-product nuance (9 of 30 rows use wrapper-tail products rather than explicit rows: the claim holds in the product sense, the 354-row A/B retired the risk empirically). The wave-4 (the DLL deploy + the it-IT rebuild + the named-target config add as 'cucina' + the verification) follows the combined-state battery.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+gate-exempt: the unit's gates ran twice over (the worker's /simplify + code-review high with the important multi-turn finding recorded + the FULL C# battery 7068/7068 both TFMs in its transcript, and the orchestrator's independent merge-round review with a real reviewer dispatch in this session's transcript: MERGE-READY with all five claims verified by independent recomputation, the shas reproduced, the regen byte-identical from all 17 templates, the sweeps clean, the gates re-run fresh). IMPLEMENTED, MERGED, DEPLOYED AND LIVE-VERIFIED: the JF-1014 voice leg landed (the free-text CastTarget slot with the 20-word seed, handler-side matching exact-then-fuzzy at the auto-play bar, the tier-0 request-scoped override, the unknown-name terminal error, the plain ask staying local), merged as 131812e1, deployed in the wave-4 DLL (config survived, PauseKeepsSession held at the fifth hot-swap), the it-IT rebuild SUCCEEDED, and the wave-4 live battery (run 20261227-094535-wave4-postdeploy-verify, 354 rows, 0 expectation failures, build_etag captured) reads the ENTIRE voice-cast surface green: every landed row routes PlayByGenre/PlayArtistSongs/PlaySong/PlayAlbum/PlayMoodMusic with castTarget='cucina' filled (the workingset probes + the corpus pins, all confirmed in the run file row by row). THE NAMED-TARGET CONFIG ADD landed via the validated PATCH (name 'cucina', host 192.168.21.149, label 'Kitchen Nest', TargetKind chromecast: the first PATCH attempt dropped the kind because the field name is targetKind, corrected on the spot). THE OFF-PROBE LESSON recorded: the orchestrator's ad hoc probes used off-model phrasings ('dei pink floyd', 'il disco thriller') and read None: NOT model evidence; the committed probes are the contract (the JF-684 catalog-value class explains the album-form None on an un-carried album value: the documented pattern). THE MAINTAINER'S VOICE GUIDE: 'riproduci la musica di pink floyd in cucina' (or the album/mood/song families' landed shapes with 'in cucina') casts to the kitchen Nest; the plain ask stays local; an unknown room name degrades to local per the JF-1022 precedent (the seed words are the voice-addressable set: 'cucina' is one). Residuals on the record in JF-1028 (the multi-turn confirm drop, the post-voice-cast pause gap). The 16-locale voice gap tracked (the scaffold everywhere, the samples it-IT-only).
+<!-- SECTION:FINAL_SUMMARY:END -->
