@@ -29,7 +29,7 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Alexa.Cast;
 /// (design section 2: the Simulator deliberately stays off the cast path).
 /// </summary>
 [Collection("Plugin")]
-public class CastConfigurationTests
+public class CastConfigurationTests : PluginTestBase
 {
     public CastConfigurationTests()
     {

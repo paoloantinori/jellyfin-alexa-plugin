@@ -23,7 +23,7 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Lwa;
 /// mutate-and-persist happy path.
 /// </summary>
 [Collection("Plugin")]
-public class SmapiTokenRefresherTests : IDisposable
+public class SmapiTokenRefresherTests : PluginTestBase, IDisposable
 {
     private static Entities.User CreateUser() => new()
     {

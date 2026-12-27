@@ -27,9 +27,16 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Alexa.Cast;
 /// preconditions-met launch replaces the directives with the spoken confirmation.
 /// Collection "Plugin" (the JF-800 parallel-phase contract): the battery drives the
 /// shared Plugin.Instance configuration and QueueContinuationStore, both shared statics.
+/// JF-1028: the class inherits PluginTestBase per the PluginCollection contract; without
+/// the per-test reset the ctor adopts the previous class's leftover config through
+/// TestHelpers.EnsurePluginInstance's reuse branch (the observed flake:
+/// PlayAlbumIntentHandlerTests' fixture StreamProxyEnabled=false silently failed this
+/// battery's whole launch path). The guard fact
+/// ParallelPhaseStaticSurfaceTests.PluginCollectionMembers_TouchingTheSharedStatics_ResetPerTest
+/// enforces the contract mechanically.
 /// </summary>
 [Collection("Plugin")]
-public class CastDispatcherTests
+public class CastDispatcherTests : PluginTestBase
 {
     private const string BoundDevice = "amzn1.ask.device.CASTBOUND";
     private static readonly Guid UserId = Guid.NewGuid();
@@ -42,9 +49,14 @@ public class CastDispatcherTests
     {
         // The dispatcher reads Plugin.Instance.Configuration LIVE (design section 10), so
         // the battery drives the shared plugin instance's config; every mutation here is
-        // scoped and restored in the using it returns.
-        TestHelpers.EnsurePluginInstance(new PluginConfiguration(), Microsoft.Extensions.Logging.LoggerFactory.Create(b => { }), ApplyConfig, "cast-dispatcher");
+        // scoped and restored in the using it returns. JF-1028: the PluginTestBase base
+        // ctor resets the shared statics first, so EnsurePluginInstance always takes its
+        // CONSTRUCTION branch (the syncFlag reuse branch never runs: the no-op below),
+        // and the baseline applies HERE so a battery row that skips the per-row
+        // re-application still starts from it.
+        TestHelpers.EnsurePluginInstance(new PluginConfiguration(), Microsoft.Extensions.Logging.LoggerFactory.Create(b => { }), c => { }, "cast-dispatcher");
         _liveConfig = Plugin.Instance!.Configuration;
+        ApplyConfig(_liveConfig);
         _dispatcher = BuildDispatcher(_target, MusicLibrary());
     }
 

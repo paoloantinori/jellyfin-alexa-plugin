@@ -41,7 +41,7 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Unit;
 /// swaps the position tracker, both shared process state no parallel class may race.
 /// </summary>
 [Collection("Plugin")]
-public class PlaybackLaunchBuilderBookFolderDiscriminatorTests
+public class PlaybackLaunchBuilderBookFolderDiscriminatorTests : PluginTestBase
 {
     private static PlaybackLaunchBuilder CreatePlainBuilder()
         => TestHelpers.CreateLocalhostLaunchBuilder();

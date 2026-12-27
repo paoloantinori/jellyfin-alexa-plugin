@@ -30,17 +30,17 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Playback;
 /// <c>[Collection("Plugin")]</c> and each test clears around itself.
 /// </summary>
 [Collection("Plugin")]
-public class RecentAlexaDevicesTests
+public class RecentAlexaDevicesTests : PluginTestBase
 {
     private static readonly DateTime T0 = new(2026, 12, 4, 10, 0, 0, DateTimeKind.Utc);
 
-    static RecentAlexaDevicesTests()
+    public RecentAlexaDevicesTests()
     {
-        // The controller ctor reads Plugin.Instance.LwaAuthorizationRequestHandler,
-        // and this suite previously relied on ANOTHER class in the collection
-        // constructing the instance first (an order dependency that NREs when
-        // the suite is filtered to run alone). Ensure it exists; a no-op when
-        // a sibling class already built it.
+        // The controller ctor reads Plugin.Instance.LwaAuthorizationRequestHandler.
+        // JF-1028: the PluginTestBase base resets the shared statics per test, so the
+        // ensure runs HERE (per test, after the reset) rather than in the former static
+        // ctor that a sibling-built instance once silently satisfied (the JF-1005
+        // order dependency).
         Unit.TestHelpers.EnsurePluginInstance(
             new PluginConfiguration(),
             NullLoggerFactory.Instance,

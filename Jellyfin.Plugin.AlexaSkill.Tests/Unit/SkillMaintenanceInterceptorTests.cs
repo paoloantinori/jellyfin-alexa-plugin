@@ -35,7 +35,7 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Unit;
 /// and the refcount pin manages its scopes by hand in try/finally.
 /// </summary>
 [Collection("Plugin")]
-public class SkillMaintenanceInterceptorTests
+public class SkillMaintenanceInterceptorTests : PluginTestBase
 {
     private readonly SkillMaintenanceInterceptor _interceptor;
 

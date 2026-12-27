@@ -140,6 +140,12 @@ public class ParallelPhaseStaticSurfaceTests
     };
 
     /// <summary>
+    /// The test assembly, the scan's subject: one field for the
+    /// <c>typeof(...).Assembly</c> fetches the facts and the scan used to repeat.
+    /// </summary>
+    private static readonly Assembly TestAssembly = typeof(ParallelPhaseStaticSurfaceTests).Assembly;
+
+    /// <summary>
     /// The collection names defined with DisableParallelization in this
     /// assembly (the exclusive collections; xUnit runs them only after every
     /// parallel collection finished). Computed from
@@ -149,7 +155,7 @@ public class ParallelPhaseStaticSurfaceTests
         new(() =>
         {
             var map = new Dictionary<string, bool>(StringComparer.Ordinal);
-            foreach (Type type in typeof(ParallelPhaseStaticSurfaceTests).Assembly.GetTypes())
+            foreach (Type type in TestAssembly.GetTypes())
             {
                 foreach (CustomAttributeData data in CustomAttributeData.GetCustomAttributes(type))
                 {
@@ -205,51 +211,79 @@ public class ParallelPhaseStaticSurfaceTests
             .Except(LicensedPluginSingletonReads)
             .ToHashSet());
 
-    [Fact]
-    public void UncollectedTestClasses_TouchNoSharedStaticSurface()
+    /// <summary>
+    /// The transitive test-assembly callee closure of <paramref name="seeds"/> over
+    /// the method scans: a method joins when its body calls a member already in the
+    /// set. The ONE fixpoint both surface computations walk (JF-1028: the ambient
+    /// state fact's reset closure had grown a second verbatim copy of the poison
+    /// walk); the two call sites differ only in their seed set.
+    /// </summary>
+    private static HashSet<MethodBase> TransitiveCalleeClosure(
+        Dictionary<MethodBase, MethodScan> methodScans,
+        HashSet<MethodBase> seeds)
     {
-        Assembly testAssembly = typeof(ParallelPhaseStaticSurfaceTests).Assembly;
-        Module testModule = testAssembly.ManifestModule;
-
-        // Method-grained scan (the scanner's own flat assembly walk): every
-        // declared method with its direct surface hits and its resolved
-        // test-assembly callee methods.
-        var methodScans = new Dictionary<MethodBase, MethodScan>();
-        foreach ((_, MethodBase method) in IlCallScanner.DeclaredMethods(testAssembly))
-        {
-            methodScans[method] = ScanMethod(method, testModule, testAssembly);
-        }
-
-        // Poison fixpoint: a method is poisoned when its own body touches the
-        // surface, or when it calls a poisoned test-assembly method.
-        var poisoned = methodScans
-            .Where(kv => kv.Value.DirectSurfaceMembers.Count > 0)
-            .Select(kv => kv.Key)
-            .ToHashSet();
+        var closure = seeds.ToHashSet();
         bool changed = true;
         while (changed)
         {
             changed = false;
             foreach ((MethodBase method, MethodScan scan) in methodScans)
             {
-                if (poisoned.Contains(method) || !scan.CalleeMethods.Any(poisoned.Contains))
+                if (closure.Contains(method) || !scan.CalleeMethods.Any(closure.Contains))
                 {
                     continue;
                 }
 
-                poisoned.Add(method);
+                closure.Add(method);
                 changed = true;
             }
         }
 
-        // The roster query, indexed by top-level type so the closure is not
-        // re-enumerated per class.
+        return closure;
+    }
+
+    /// <summary>
+    /// The one poison computation both roster facts consume (JF-1028 hoist: the
+    /// ambient-state fact walks the same surface, so the method scan and the
+    /// poison fixpoint run once per process, not once per fact). The method
+    /// scan is the scanner's own flat assembly walk; the roster query indexes the
+    /// poisoned methods by top-level type so the closure is not re-enumerated per
+    /// class.
+    /// </summary>
+    private static readonly Lazy<(
+        Dictionary<MethodBase, MethodScan> Scans,
+        HashSet<MethodBase> Poisoned,
+        Dictionary<Type, List<MethodBase>> PoisonedByTopLevelType)> SurfaceScan = new(() =>
+    {
+        Module testModule = TestAssembly.ManifestModule;
+
+        var methodScans = new Dictionary<MethodBase, MethodScan>();
+        foreach ((_, MethodBase method) in IlCallScanner.DeclaredMethods(TestAssembly))
+        {
+            methodScans[method] = ScanMethod(method, testModule, TestAssembly);
+        }
+
+        var poisoned = TransitiveCalleeClosure(
+            methodScans,
+            methodScans
+                .Where(kv => kv.Value.DirectSurfaceMembers.Count > 0)
+                .Select(kv => kv.Key)
+                .ToHashSet());
+
         var poisonedByTopLevelType = poisoned
             .GroupBy(m => IlCallScanner.TopLevelType(m.DeclaringType!))
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        return (methodScans, poisoned, poisonedByTopLevelType);
+    });
+
+    [Fact]
+    public void UncollectedTestClasses_TouchNoSharedStaticSurface()
+    {
+        var (methodScans, poisoned, poisonedByTopLevelType) = SurfaceScan.Value;
+
         var failures = new List<string>();
-        foreach (Type type in testAssembly.GetTypes())
+        foreach (Type type in TestAssembly.GetTypes())
         {
             if (!IsTestClass(type))
             {
@@ -278,6 +312,93 @@ public class ParallelPhaseStaticSurfaceTests
             "Parallel-phase static-surface contract (the PluginCollection.cs prose) violated. "
             + "Either add [Collection(\"Plugin\")] (or TimingSolo for static-free wall-clock classes), "
             + "or remove the shared-static touch. Violations: "
+            + string.Join(" | ", failures));
+    }
+
+    /// <summary>
+    /// JF-1028: the CONVERSE of the roster fact above, the ambient-state side of the
+    /// same PluginCollection.cs prose ("inherit from this class in every test class
+    /// that references Plugin.Instance, QueueContinuationStore, RadioModeState, or
+    /// other static singletons"). The Plugin collection is exclusive, so its members
+    /// never race the parallel phase; what they CAN hit is each other's LEFTOVER
+    /// config through TestHelpers.EnsurePluginInstance's reuse branch, which keeps
+    /// the previous class's Plugin.Instance and syncs only the flags the new class
+    /// names (the observed flake: CastDispatcherTests carried the collection but no
+    /// base, and a combined --filter run order-dependently failed its whole launch
+    /// battery). The sanctioned shapes are exactly two: inherit PluginTestBase (the
+    /// contract's primary shape, checked directly), or reach
+    /// PluginTestBase.ResetSharedStatics from an instance constructor (the
+    /// VideoAudioControllerTests harness shape, whose base slot the harness took); a
+    /// reset in a test body or a static ctor does not satisfy the per-test contract.
+    /// A Plugin-collection member that touches the surface through NEITHER reds here.
+    /// Boundary: classes in TimingSolo or plain collections are out of scope for
+    /// THIS rule (their races are the roster fact's domain or licensed); a future
+    /// TimingSolo member driving the ambient config re-opens this flake class on
+    /// its own judgment.
+    /// </summary>
+    [Fact]
+    public void PluginCollectionMembers_TouchingTheSharedStatics_ResetPerTest()
+    {
+        var (methodScans, poisoned, poisonedByTopLevelType) = SurfaceScan.Value;
+
+        // The reset MethodBase the sanctioned shape checks for. The name comes through
+        // nameof, so a rename fails the build; the MethodBase itself is still resolved
+        // for the callee-set membership check.
+        MethodBase resetMethod = typeof(PluginTestBase).GetMethod(
+            nameof(PluginTestBase.ResetSharedStatics),
+            BindingFlags.Static | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("PluginTestBase.ResetSharedStatics is not resolvable; update this guard's reset detection");
+
+        // The reset-reachability closure: methods whose transitive callees reach the
+        // reset (the shared walk seeded with the direct reset callers). The sanctioned
+        // shape is CONSTRUCTOR-grained on purpose: xUnit builds a fresh instance per
+        // test, so a reset living in a TEST BODY satisfies only the test containing it
+        // and leaves its siblings reading the previous test's leftover state; a static
+        // ctor runs once per process and is equally not a per-test reset.
+        var resetReachability = TransitiveCalleeClosure(
+            methodScans,
+            methodScans
+                .Where(kv => kv.Value.CalleeMethods.Contains(resetMethod))
+                .Select(kv => kv.Key)
+                .ToHashSet());
+
+        var ctorResetTypes = resetReachability
+            .Where(m => m is ConstructorInfo { IsStatic: false })
+            .Select(m => IlCallScanner.TopLevelType(m.DeclaringType!))
+            .ToHashSet();
+
+        var failures = new List<string>();
+        foreach (Type type in TestAssembly.GetTypes())
+        {
+            if (!IsTestClass(type) || !CarriesPluginCollection(type))
+            {
+                continue;
+            }
+
+            Type topLevel = IlCallScanner.TopLevelType(type);
+            if (!poisonedByTopLevelType.TryGetValue(topLevel, out List<MethodBase>? poisonedMethods)
+                || typeof(PluginTestBase).IsAssignableFrom(type)
+                || ctorResetTypes.Contains(topLevel))
+            {
+                continue;
+            }
+
+            failures.Add(
+                $"{type.Name} carries [Collection(\"Plugin\")] and reaches the shared static surface but neither inherits "
+                + "PluginTestBase nor reaches PluginTestBase.ResetSharedStatics from an instance constructor: without the "
+                + "per-test reset its ctor takes TestHelpers.EnsurePluginInstance's REUSE branch, so every precondition the "
+                + "class does not explicitly re-apply reads the previous class's leftover config (the JF-1028 --filter flake: "
+                + "PlayAlbumIntentHandlerTests' fixture StreamProxyEnabled=false silently failed CastDispatcherTests' whole "
+                + "launch battery). Inherit PluginTestBase or call ResetSharedStatics in the ctor (the "
+                + "VideoAudioControllerTests harness shape); a reset in a test body does not count. Poison sites: "
+                + DescribePoisonSites(type, poisonedMethods, methodScans, poisoned));
+        }
+
+        Assert.True(
+            failures.Count == 0,
+            "Plugin-collection ambient-state contract (JF-1028) violated: a member drives the shared statics "
+            + "without the per-test reset, so combined --filter runs order-dependently inherit the previous "
+            + "class's config state. Violations: "
             + string.Join(" | ", failures));
     }
 

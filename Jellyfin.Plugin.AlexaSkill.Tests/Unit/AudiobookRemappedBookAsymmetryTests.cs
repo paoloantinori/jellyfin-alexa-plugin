@@ -62,7 +62,7 @@ namespace Jellyfin.Plugin.AlexaSkill.Tests.Unit;
 /// ride the shared builder/plugin seams).
 /// </summary>
 [Collection("Plugin")]
-public class AudiobookRemappedBookAsymmetryTests
+public class AudiobookRemappedBookAsymmetryTests : PluginTestBase
 {
     /// <summary>
     /// The mixed row set at the live "Mixed Rows Book" fixture (2026-10-12
