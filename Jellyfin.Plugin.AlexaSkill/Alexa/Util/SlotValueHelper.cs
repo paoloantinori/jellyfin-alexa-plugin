@@ -114,6 +114,22 @@ public static class SlotValueHelper
             : null;
 
     /// <summary>
+    /// Resolved value of a named slot on an intent request: the same
+    /// ER_SUCCESS_MATCH read as the slot overload, for call sites that hold
+    /// the request rather than the slot object (the request-level sibling of
+    /// <see cref="GetCanonicalValue(IntentRequest, string)"/> and
+    /// <see cref="GetSlotValue(IntentRequest, string)"/>; JF-1027). Null when
+    /// the slot is absent or unmatched.
+    /// </summary>
+    /// <param name="request">The intent request carrying the slots.</param>
+    /// <param name="slotName">The slot name.</param>
+    /// <returns>The resolved slot value, or null when no authority matched.</returns>
+    public static ResolutionValue? GetResolvedValue(IntentRequest request, string slotName)
+        => request.Intent.Slots != null && request.Intent.Slots.TryGetValue(slotName, out Slot? slot)
+            ? GetResolvedValue(slot)
+            : null;
+
+    /// <summary>
     /// JF-882: the ONE whole-span-escape predicate of the song-carrier guard
     /// family (JF-876 code-review F1): true when the slot is ER-resolved AND
     /// the raw fill IS the canonical title verbatim (case-insensitive), i.e.

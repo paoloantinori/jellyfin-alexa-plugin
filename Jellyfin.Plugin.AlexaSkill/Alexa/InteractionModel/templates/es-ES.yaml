@@ -538,6 +538,18 @@ intents:
   - pon la velocidad en {speed}
   - reproduce a velocidad {speed}
   - pon {speed}
+# JF-1027 phase 1: the per-user podcast episode-advance setter (the JF-1017
+# it-IT family, now cross-locale). Slotted samples ONLY. The es wrapper is
+# "pide a X que + subjunctive", so the VALUE at the slot is the subjunctive
+# ("active"/"desactive"); the imperative and infinitive forms ride as
+# synonyms and fill the bare twin row.
+- name: PodcastAdvanceIntent
+  slots:
+  - name: advance
+    type: PodcastAdvanceMode
+  samples:
+  - que {advance} el avance automático de podcasts
+  - '{advance} el avance automático de podcasts'
 - name: SearchMediaIntent
   slots:
   - name: query
@@ -787,6 +799,29 @@ intents:
   - name: photoAlbum
     type: AMAZON.SearchQuery
 types:
+  # JF-1027 phase 1: the SHARED on/off voice-setter vocabulary, generalized
+  # from it-IT's JF-1017 PodcastAdvanceMode (see that template for the full
+  # contract). The VALUE is the SUBJUNCTIVE the es one-shot wrapper tail presents after
+  # "que"; the imperative and infinitive forms cover the bare row; the ids
+  # "on" and "off" are the shared cross-locale key space every setter handler
+  # reads.
+  OnOffMode:
+    values: &onoff_values
+    - value: active
+      id: "on"
+      synonyms:
+      - activa
+      - activar
+    - value: desactive
+      id: "off"
+      synonyms:
+      - desactiva
+      - desactivar
+  # JF-1017's live setter type; the name is unchanged and its values delegate
+  # to the shared block above through the YAML alias, so the two types can
+  # never drift within a locale.
+  PodcastAdvanceMode:
+    values: *onoff_values
   SpeedRate:
     values:
     - value: tres cuartos
@@ -1137,6 +1172,13 @@ dialog:
     slots:
     - name: speed
       type: SpeedRate
+      confirmationRequired: false
+      elicitationRequired: false
+  - name: PodcastAdvanceIntent
+    confirmationRequired: false
+    slots:
+    - name: advance
+      type: PodcastAdvanceMode
       confirmationRequired: false
       elicitationRequired: false
   - name: RateItemIntent

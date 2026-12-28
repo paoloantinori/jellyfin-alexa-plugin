@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Generic;
+using Alexa.NET;
+using Alexa.NET.Request.Type;
+using Alexa.NET.Response;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
+using Jellyfin.Plugin.AlexaSkill.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
+
+/// <summary>
+/// The voice-setter table (JF-1027 phase 1): ONE declarative row per per-user
+/// setting that voice can flip, so the next setter costs a row instead of a
+/// class. A row pairs the intent's routing name with its slot, the on/off
+/// decision words (the ids "on"/"off" are the shared cross-locale key space;
+/// the raw fills are the belt for a resolution-miss delivery of a well-formed
+/// value, mirroring each locale's OnOffMode/PodcastAdvanceMode vocabulary),
+/// the per-user setter delegate, and the confirmation locale keys. The shared
+/// model-side vocabulary lives in the templates' OnOffMode type (the
+/// generalized JF-1017 PodcastAdvanceMode trick: the VALUE name is the form
+/// the locale's one-shot wrapper tail presents, so the JF-965 twin rule holds
+/// by construction).
+/// </summary>
+/// <remarks>
+/// HARD RULE (the maintainer's consult verdict, JF-1027): every row's
+/// <see cref="VoiceSetterRow.Apply"/> writes a PER-USER field ONLY, never the
+/// global <see cref="PluginConfiguration"/>. A voice setter writing global
+/// config lets anyone at any Echo change behavior for everyone, invisibly.
+/// Any row whose setting has no per-user field does NOT belong in this table.
+/// Responses are session-closing Tells: a settings utterance opens no
+/// conversation and carries no reprompt.
+/// The flow lives in <see cref="Execute"/> and is the ONE response path for
+/// every row: id-first raw-fallback decision, not-understood Tell on a miss,
+/// Apply, persist, spoken confirmation. Handlers keep their class and
+/// CanHandle and delegate here; the PodcastAdvanceIntentHandler refactor
+/// (tests unchanged) is the zero-behavior pin of this contract.
+/// </remarks>
+public static class VoiceSetterTable
+{
+    /// <summary>
+    /// The JF-1017 podcast episode-advance setter. "on" maps to
+    /// <see cref="PodcastEpisodeAdvance.NewestUnplayed"/>, "off" to
+    /// <see cref="PodcastEpisodeAdvance.SilenceAfterLatest"/> (the default).
+    /// The third value, <see cref="PodcastEpisodeAdvance.CurrentBehavior"/>,
+    /// stays deliberately not voice-reachable (the legacy opt-out has no
+    /// natural spoken formula). The raw words are the it-IT vocabulary the
+    /// handler carried before the table existed (kept byte-identical by the
+    /// zero-behavior refactor pin). DOCUMENTED ASYMMETRY (JF-1027 phase 1):
+    /// this belt covers it-IT raw fills only; the other 16 locales deliver
+    /// their "on"/"off" through the resolved id (the normal ER path, served
+    /// by every locale's OnOffMode/PodcastAdvanceMode vocabulary) and answer
+    /// the not-understood Tell on a no-id delivery of an unknown raw word.
+    /// A future per-locale belt belongs to the shared vocabulary decision,
+    /// not to per-row copies.
+    /// </summary>
+    public static readonly VoiceSetterRow PodcastAdvance = new(
+        IntentNames.PodcastAdvance,
+        IntentNames.Slots.PodcastAdvanceAction,
+        "PodcastAdvance",
+        new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["on"] = true,
+            ["attiva"] = true,
+            ["attivare"] = true,
+            ["attivazione"] = true,
+            ["accendi"] = true,
+            ["accendere"] = true,
+            ["off"] = false,
+            ["disattiva"] = false,
+            ["disattivare"] = false,
+            ["disattivazione"] = false,
+            ["spegni"] = false,
+            ["spegnere"] = false,
+        },
+        static (user, on) => user.PodcastEpisodeAdvance = on
+            ? PodcastEpisodeAdvance.NewestUnplayed
+            : PodcastEpisodeAdvance.SilenceAfterLatest,
+        "PodcastAdvanceOn",
+        "PodcastAdvanceOff",
+        "PodcastAdvanceNotUnderstood");
+
+    /// <summary>
+    /// The registry: every row reachable by its intent name, so a new setter
+    /// costs one entry here and nothing else (the dispatch seam a future
+    /// generic handler or a second row consumer drives).
+    /// </summary>
+    private static readonly Dictionary<string, VoiceSetterRow> Rows = new(StringComparer.Ordinal)
+    {
+        [PodcastAdvance.IntentName] = PodcastAdvance,
+    };
+
+    /// <summary>
+    /// The row for an intent name, or null when the intent is not a setter.
+    /// </summary>
+    /// <param name="intentName">The intent request's name.</param>
+    /// <returns>The matching row, or null.</returns>
+    public static VoiceSetterRow? For(string intentName)
+        => Rows.TryGetValue(intentName, out var row) ? row : null;
+
+    /// <summary>
+    /// The ONE response path for every row: resolve the on/off decision
+    /// (resolved id first, raw slot fill as the belt), apply the per-user
+    /// write on a hit, and confirm in a session-closing Tell; an
+    /// unresolvable slot answers the not-understood Tell without touching
+    /// the stored value. No elicit: the setter intents carry no dialog
+    /// registration to re-ask against, so the honest re-ask rides the
+    /// session-ending Tell and the user repeats the whole utterance.
+    /// </summary>
+    /// <param name="row">The setter row to execute.</param>
+    /// <param name="intentRequest">The intent request.</param>
+    /// <param name="locale">The request locale (confirmation-string key).</param>
+    /// <param name="user">The skill user whose per-user field is written.</param>
+    /// <param name="logger">The handler's logger.</param>
+    /// <returns>The confirmation or not-understood Tell.</returns>
+    public static SkillResponse Execute(
+        VoiceSetterRow row, IntentRequest intentRequest, string locale, Entities.User user, ILogger logger)
+    {
+        var slot = intentRequest.Intent.Slots != null
+            && intentRequest.Intent.Slots.TryGetValue(row.SlotName, out var foundSlot)
+                ? foundSlot
+                : null;
+
+        // The canonical id ("on"/"off") is the routing truth; the resolved
+        // VALUE name is the fallback so a resolution-miss delivery of a
+        // well-formed raw fill still routes (the slot-value-gotcha pairing,
+        // id first then raw).
+        string? id = SlotValueHelper.GetResolvedValue(intentRequest, row.SlotName)?.Id;
+        string? raw = SlotValueHelper.GetSlotValue(intentRequest, row.SlotName);
+        string decision = id ?? raw ?? string.Empty;
+
+        logger.LogDebug(
+            "{Prefix}: entered, locale={Locale}, slotValue={SlotValue}, resolvedId={ResolvedId}",
+            row.LogPrefix, locale, slot?.Value, id);
+
+        if (!row.OnOffWords.TryGetValue(decision, out bool on))
+        {
+            logger.LogDebug("{Prefix}: no resolvable on/off slot, returning the not-understood Tell", row.LogPrefix);
+            BaseHandler.LogMiss(logger, row.NotUnderstoodKey, intentRequest);
+            return ResponseBuilder.Tell(ResponseStrings.Get(row.NotUnderstoodKey, locale));
+        }
+
+        object? applied = row.Apply(user, on);
+        Plugin.Instance?.Configuration.PersistUnderLedgerLock();
+
+        logger.LogInformation(
+            "{Prefix}: per-user policy set to {Policy} (spoken decision '{Decision}')",
+            row.LogPrefix, applied, decision);
+
+        string key = on ? row.OnConfirmationKey : row.OffConfirmationKey;
+        return ResponseBuilder.Tell(ResponseStrings.Get(key, locale));
+    }
+}
+
+/// <summary>
+/// One voice-setter row. See <see cref="VoiceSetterTable"/> remarks for the
+/// per-user hard rule and the shared flow.
+/// </summary>
+/// <param name="IntentName">The intent this row serves (routing truth).</param>
+/// <param name="SlotName">The intent's on/off slot name.</param>
+/// <param name="LogPrefix">The log line prefix (the handler's debug surface).</param>
+/// <param name="OnOffWords">Decision word to on/off; exact ordinal match,
+/// ids first and the locale raw fills as the belt.</param>
+/// <param name="Apply">The per-user write. PER-USER FIELDS ONLY. Returns
+/// the applied value for the confirmation log line.</param>
+/// <param name="OnConfirmationKey">Locale key spoken when set to on.</param>
+/// <param name="OffConfirmationKey">Locale key spoken when set to off.</param>
+/// <param name="NotUnderstoodKey">Locale key for the unresolvable-slot Tell.</param>
+public sealed record VoiceSetterRow(
+    string IntentName,
+    string SlotName,
+    string LogPrefix,
+    IReadOnlyDictionary<string, bool> OnOffWords,
+    Func<Entities.User, bool, object?> Apply,
+    string OnConfirmationKey,
+    string OffConfirmationKey,
+    string NotUnderstoodKey);

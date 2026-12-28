@@ -2667,6 +2667,35 @@
         ]
       },
       {
+        "name": "OnOffMode",
+        "values": [
+          {
+            "name": {
+              "value": "attivare",
+              "synonyms": [
+                "attiva",
+                "attivazione",
+                "accendi",
+                "accendere"
+              ]
+            },
+            "id": "on"
+          },
+          {
+            "name": {
+              "value": "disattivare",
+              "synonyms": [
+                "disattiva",
+                "disattivazione",
+                "spegni",
+                "spegnere"
+              ]
+            },
+            "id": "off"
+          }
+        ]
+      },
+      {
         "name": "PodcastAdvanceMode",
         "values": [
           {

@@ -263,7 +263,14 @@ def _value_in_two_types_findings(locale: str, model: EffectiveModel) -> list[Col
     """VALUE_IN_TWO_TYPES: one normalized entry text owned by several custom types.
 
     One finding per (locale, entry, sorted pair); an entry present in three
-    types yields the three pairs.
+    types yields the three pairs. The DELEGATION-ALIAS exemption (JF-1027
+    phase 1): two types whose FULL normalized entry sets are identical are
+    the deliberate delegation shape (OnOffMode holds the shared on/off
+    vocabulary; PodcastAdvanceMode's values alias the same block, generated
+    from one YAML anchor so the two types cannot drift), not an ambiguity.
+    A pair sharing only SOME entries still reports every shared entry: the
+    hazard the check guards against is a word resolving differently per slot
+    type, which a partial overlap can produce and a full alias cannot.
     """
     entry_types: dict[str, set[str]] = {}
     for vocab in model.types:
@@ -272,10 +279,31 @@ def _value_in_two_types_findings(locale: str, model: EffectiveModel) -> list[Col
             if not entry_tokens:
                 continue
             entry_types.setdefault(" ".join(entry_tokens), set()).add(vocab.name)
+    # The delegation-alias pairs: type pairs whose full entry sets are
+    # identical (see the docstring). Derived by inverting the entry_types
+    # map already built above, so no second normalization pass over the
+    # vocabularies can drift from the finding pass's rule.
+    type_entries: dict[str, set[str]] = {}
+    for entry, names in entry_types.items():
+        for name in names:
+            type_entries.setdefault(name, set()).add(entry)
+    full_alias_pairs: set[tuple[str, str]] = {
+        (first, second)
+        for first, second in combinations(sorted(type_entries), 2)
+        if type_entries[first] == type_entries[second]
+        # The exemption is pinned to the deliberate JF-1027 delegation pair,
+        # not to set equality alone: two independently authored types that
+        # happen to share their whole vocabulary must keep reporting (the
+        # code-review round's point), and only OnOffMode is the shared
+        # vocabulary holder by design.
+        and "OnOffMode" in (first, second)
+    }
     findings: list[CollisionFinding] = []
     for entry in sorted(entry_types):
         names = sorted(entry_types[entry])
         for first, second in combinations(names, 2):
+            if (first, second) in full_alias_pairs:
+                continue
             findings.append(
                 CollisionFinding(
                     locale=locale,

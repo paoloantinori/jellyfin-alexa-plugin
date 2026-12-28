@@ -59,6 +59,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `شغل {media_type} عشوائي` · `شغل شيء عشوائي` · `شغل {media_type} عشوائي من {genre}` · `شغل {genre} عشوائي` · `اخلط {media_type}` · `شغل أغانٍ عشوائية` |
 | Play Song | `شغل {song}` · `شغل {song} لـ {musician}` · `شغل الأغنية {song}` · `شغل أغنية {song}` · `شغل الأغنية {song} لـ {musician}` · `شغل أغنية {song} لـ {musician}` |
 | Play Video | `شغل الفيديو {title}` · `شغل فيلم {title}` · `شاهد {title}` · `هل يمكنك تشغيل {title}` · `أريد مشاهدة {title}` · `شغل الفيلم {title}` |
+| Podcast Advance | `{advance} التقديم التلقائي للبودكاست` |
 | Query Artist Library | `ما الأغاني لدينا لـ {musician}` · `ما {query_type} لدينا لـ {musician}` · `ما الألبومات لدينا لـ {musician}` · `ما الذي لدينا لـ {musician}` · `أعرض الأغاني لـ {musician}` · `أعرض الألبومات لـ {musician}` |
 | Query Recently Added | `ما الجديد` · `ما الذي أضيف مؤخراً` · `ما الجديد في مكتبتي` · `أرني ما أضيف مؤخراً` · `هل هناك شيء جديد` · `ما الذي تمت إضافته مؤخراً` |
 | Rate Item | `أعط هذا {star_rating} نجوم` · `أعط هذه الأغنية {star_rating} نجوم` · `قيّم هذا بـ {star_rating} نجوم` · `قيّم هذه الأغنية بـ {star_rating} نجوم` |
@@ -122,6 +123,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `Spiele zufällige {media_type}` · `Spiele etwas zufälliges` · `Spiele zufällige {media_type} aus {genre}` · `Spiele eine zufällige {media_type}` · `Zufällige {media_type} abspielen` · `Überrasche mich mit {media_type}` |
 | Play Song | `Spiele {song}` · `Spiele {song} von {musician}` · `Spiele Lied {song}` · `Spiele Lied {song} von {musician}` · `Höre {song}` · `Höre {song} von {musician}` |
 | Play Video | `Spiele das Video {title}` · `Ich möchte {title} sehen` · `Lass uns {title} schauen` · `Ich will {title} anschauen` · `Zeig mir {title}` · `Kannst du {title} zeigen` |
+| Podcast Advance | `{advance} das automatische Podcast-Weiterschalten` · `das automatische Podcast-Weiterschalten {advance}` · `das automatische Podcast-Weiterschalten zu {advance}` |
 | Query Artist Library | `Welche Titel haben wir von {musician}` · `Welche {query_type} haben wir von {musician}` · `Welche Lieder haben wir von {musician}` · `Welche Alben haben wir von {musician}` · `Was haben wir von {musician}` · `Zeige Titel von {musician}` |
 | Query Recently Added | `was ist neu` · `was wurde kürzlich hinzugefügt` · `zeige mir die Neuzugänge` · `gibt es etwas Neues` · `was ist neu in meiner Bibliothek` · `die neuesten Elemente` |
 | Rate Item | `Bewerte dies mit {star_rating} Sternen` · `Bewerte dieses Lied mit {star_rating} Sternen` · `Bewerte das Video mit {star_rating} Sternen` · `Gib diesem Lied {star_rating} Sterne` · `Gib {star_rating} Sterne` |
@@ -186,6 +188,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `Play a random {media_type}` · `Play something random` · `Play a random {media_type} from {genre}` · `Play random {genre} {media_type}` · `Play random {media_type}` · `Shuffle my {media_type}` |
 | Play Song | `play {song}` · `play {song} by {musician}` · `play the song {song}` · `play song {song}` · `play the song {song} by {musician}` · `play song {song} by {musician}` |
 | Play Video | `Play the video {title}` · `put on the video {title}` · `start playing {title}` · `watch {title}` · `can you play {title}` · `I want to watch {title}` |
+| Podcast Advance | `to {advance} podcast auto advance` · `{advance} podcast auto advance` |
 | Query Artist Library | `which tracks do we have by {musician}` · `which {query_type} do we have by {musician}` · `which songs do we have by {musician}` · `what tracks are available from {musician}` · `what songs are available from {musician}` · `which albums do we have by {musician}` |
 | Query Recently Added | `what's new` · `what was recently added` · `what's new in my library` · `show me recently added` · `what's on deck` · `anything new lately` |
 | Rate Item | `rate this {star_rating} stars` · `rate this song {star_rating} stars` · `rate the song {star_rating} stars` · `rate the video {star_rating} stars` · `give this {star_rating} stars` · `give this song {star_rating} stars` |
@@ -247,6 +250,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `Play a random {media_type}` · `Play something random` · `Play a random {media_type} from {genre}` · `Play random {genre} {media_type}` · `Play random {media_type}` · `Shuffle my {media_type}` |
 | Play Song | `play {song}` · `play {song} by {musician}` · `play the song {song}` · `play song {song}` · `play the song {song} by {musician}` · `play song {song} by {musician}` |
 | Play Video | `Play the video {title}` · `put on the video {title}` · `start playing {title}` · `watch {title}` · `can you play {title}` · `I want to watch {title}` |
+| Podcast Advance | `to {advance} podcast auto advance` · `{advance} podcast auto advance` |
 | Query Artist Library | `which tracks do we have by {musician}` · `which {query_type} do we have by {musician}` · `which songs do we have by {musician}` · `what tracks are available from {musician}` · `what songs are available from {musician}` · `which albums do we have by {musician}` |
 | Query Recently Added | `what's new` · `what was recently added` · `what's new in my library` · `show me recently added` · `what's on deck` · `anything new lately` |
 | Rate Item | `rate this {star_rating} stars` · `rate this song {star_rating} stars` · `rate the song {star_rating} stars` · `rate the video {star_rating} stars` · `give this {star_rating} stars` · `give this song {star_rating} stars` |
@@ -308,6 +312,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `Play a random {media_type}` · `Play something random` · `Play a random {media_type} from {genre}` · `Play random {genre} {media_type}` · `Play random {media_type}` · `Shuffle my {media_type}` |
 | Play Song | `play {song}` · `play {song} by {musician}` · `play the song {song}` · `play song {song}` · `play the song {song} by {musician}` · `play song {song} by {musician}` |
 | Play Video | `Play the video {title}` · `put on the video {title}` · `start playing {title}` · `watch {title}` · `can you play {title}` · `I want to watch {title}` |
+| Podcast Advance | `to {advance} podcast auto advance` · `{advance} podcast auto advance` |
 | Query Artist Library | `which tracks do we have by {musician}` · `which {query_type} do we have by {musician}` · `which songs do we have by {musician}` · `what tracks are available from {musician}` · `what songs are available from {musician}` · `which albums do we have by {musician}` |
 | Query Recently Added | `what's new` · `what was recently added` · `what's new in my library` · `show me recently added` · `what's on deck` · `anything new lately` |
 | Rate Item | `rate this {star_rating} stars` · `rate this song {star_rating} stars` · `rate the song {star_rating} stars` · `rate the video {star_rating} stars` · `give this {star_rating} stars` · `give this song {star_rating} stars` |
@@ -369,6 +374,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `Play a random {media_type}` · `Play something random` · `Play a random {media_type} from {genre}` · `Play random {genre} {media_type}` · `Play random {media_type}` · `Shuffle my {media_type}` |
 | Play Song | `play {song}` · `play {song} by {musician}` · `play the song {song}` · `play song {song}` · `play the song {song} by {musician}` · `play song {song} by {musician}` |
 | Play Video | `Play the video {title}` · `put on the video {title}` · `start playing {title}` · `watch {title}` · `can you play {title}` · `I want to watch {title}` |
+| Podcast Advance | `to {advance} podcast auto advance` · `{advance} podcast auto advance` |
 | Query Artist Library | `which tracks do we have by {musician}` · `which {query_type} do we have by {musician}` · `which songs do we have by {musician}` · `what tracks are available from {musician}` · `what songs are available from {musician}` · `which albums do we have by {musician}` |
 | Query Recently Added | `what's new` · `what was recently added` · `what's new in my library` · `show me recently added` · `what's on deck` · `anything new lately` |
 | Rate Item | `rate this {star_rating} stars` · `rate this song {star_rating} stars` · `rate the song {star_rating} stars` · `rate the video {star_rating} stars` · `give this {star_rating} stars` · `give this song {star_rating} stars` |
@@ -431,6 +437,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `Play a random {media_type}` · `Play something random` · `Play a random {media_type} from {genre}` · `Play random {genre} {media_type}` · `Play random {media_type}` · `Shuffle my {media_type}` |
 | Play Song | `play {song}` · `play {song} by {musician}` · `play song {song}` · `play track {song}` · `play song {song} by {musician}` · `play track {song} by {musician}` |
 | Play Video | `Play the video {title}` · `put on the video {title}` · `start playing {title}` · `watch {title}` · `can you play {title}` · `I want to watch {title}` |
+| Podcast Advance | `to {advance} podcast auto advance` · `{advance} podcast auto advance` |
 | Query Artist Library | `which tracks do we have by {musician}` · `which {query_type} do we have by {musician}` · `which songs do we have by {musician}` · `what tracks are available from {musician}` · `what songs are available from {musician}` · `which albums do we have by {musician}` |
 | Query Recently Added | `what's new` · `what was recently added` · `what's new in my library` · `show me recently added` · `what's on deck` · `anything new lately` |
 | Rate Item | `rate this {star_rating} stars` · `rate this song {star_rating} stars` · `rate the song {star_rating} stars` · `rate the video {star_rating} stars` · `give this {star_rating} stars` · `give this song {star_rating} stars` |
@@ -492,6 +499,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `Reproduce {media_type} aleatoria` · `Reproduce algo aleatorio` · `Reproduce {media_type} aleatoria de {genre}` · `Reproduce {media_type} al azar` · `Pon {media_type} aleatoria` · `Sorpréndeme con {media_type}` |
 | Play Song | `Reproduce {song}` · `Reproduce {song} de {musician}` · `Reproduce la canción {song}` · `Reproduce canción {song}` · `Reproduce la canción {song} de {musician}` · `Escucha {song}` |
 | Play Video | `Reproduce el vídeo {title}` · `Mete el vídeo {title}` · `Pon el vídeo {title}` · `Ver el vídeo {title}` · `Quiero ver el vídeo {title}` · `Reproduce la película {title}` |
+| Podcast Advance | `que {advance} el avance automático de podcasts` · `{advance} el avance automático de podcasts` |
 | Query Artist Library | `Qué canciones tenemos de {musician}` · `Qué {query_type} tenemos de {musician}` · `Qué temas tenemos de {musician}` · `Qué álbumes tenemos de {musician}` · `Qué discos tenemos de {musician}` · `Qué tenemos de {musician}` |
 | Query Recently Added | `qué hay de nuevo` · `qué se añadió recientemente` · `muéstrame las novedades` · `hay algo nuevo` · `cuáles son los últimos añadidos` · `qué hay de nuevo en mi biblioteca` |
 | Rate Item | `Ponle {star_rating} estrellas a esto` · `Ponle {star_rating} estrellas a esta canción` · `Dale {star_rating} estrellas a esta canción` · `Califica esto con {star_rating} estrellas` · `Califica esta canción con {star_rating} estrellas` · `Pon {star_rating} estrellas` |
@@ -553,6 +561,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `Reproduce {media_type} aleatoria` · `Reproduce algo aleatorio` · `Reproduce {media_type} aleatoria de {genre}` · `Reproduce {media_type} al azar` · `Pon {media_type} aleatoria` · `Sorpréndeme con {media_type}` |
 | Play Song | `Reproduce {song}` · `Reproduce {song} de {musician}` · `Reproduce la canción {song}` · `Reproduce canción {song}` · `Reproduce la canción {song} de {musician}` · `Escucha {song}` |
 | Play Video | `Reproduce el vídeo {title}` · `Mete el vídeo {title}` · `Pon el vídeo {title}` · `Ver el vídeo {title}` · `Quiero ver el vídeo {title}` · `Reproduce la película {title}` |
+| Podcast Advance | `que {advance} el avance automático de podcasts` · `{advance} el avance automático de podcasts` |
 | Query Artist Library | `Qué canciones tenemos de {musician}` · `Qué {query_type} tenemos de {musician}` · `Qué temas tenemos de {musician}` · `Qué álbumes tenemos de {musician}` · `Qué discos tenemos de {musician}` · `Qué tenemos de {musician}` |
 | Query Recently Added | `qué hay de nuevo` · `qué se añadió recientemente` · `muéstrame las novedades` · `hay algo nuevo` · `cuáles son los últimos añadidos` · `qué hay de nuevo en mi biblioteca` |
 | Rate Item | `Ponle {star_rating} estrellas a esto` · `Ponle {star_rating} estrellas a esta canción` · `Dale {star_rating} estrellas a esta canción` · `Califica esto con {star_rating} estrellas` · `Califica esta canción con {star_rating} estrellas` · `Pon {star_rating} estrellas` |
@@ -614,6 +623,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `Reproduce {media_type} aleatoria` · `Reproduce algo aleatorio` · `Reproduce {media_type} aleatoria de {genre}` · `Reproduce {media_type} al azar` · `Pon {media_type} aleatoria` · `Sorpréndeme con {media_type}` |
 | Play Song | `Reproduce {song}` · `Reproduce {song} de {musician}` · `Reproduce la canción {song}` · `Reproduce canción {song}` · `Reproduce la canción {song} de {musician}` · `Escucha {song}` |
 | Play Video | `Reproduce el vídeo {title}` · `Mete el vídeo {title}` · `Pon el vídeo {title}` · `Ver el vídeo {title}` · `Quiero ver el vídeo {title}` · `Reproduce la película {title}` |
+| Podcast Advance | `que {advance} el avance automático de podcasts` · `{advance} el avance automático de podcasts` |
 | Query Artist Library | `Qué canciones tenemos de {musician}` · `Qué {query_type} tenemos de {musician}` · `Qué temas tenemos de {musician}` · `Qué álbumes tenemos de {musician}` · `Qué discos tenemos de {musician}` · `Qué tenemos de {musician}` |
 | Query Recently Added | `qué hay de nuevo` · `qué se añadió recientemente` · `muéstrame las novedades` · `hay algo nuevo` · `cuáles son los últimos añadidos` · `qué hay de nuevo en mi biblioteca` |
 | Rate Item | `Ponle {star_rating} estrellas a esto` · `Ponle {star_rating} estrellas a esta canción` · `Dale {star_rating} estrellas a esta canción` · `Califica esto con {star_rating} estrellas` · `Califica esta canción con {star_rating} estrellas` · `Pon {star_rating} estrellas` |
@@ -676,6 +686,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `Joue un {media_type} aléatoire` · `Joue quelque chose au hasard` · `Joue un {media_type} aléatoire de {genre}` · `Joue des {media_type} au hasard` · `Lance un {media_type} aléatoire` · `Surprends-moi avec des {media_type}` |
 | Play Song | `Lis {song}` · `Lis {song} de {musician}` · `Lis la chanson {song}` · `Lis chanson {song}` · `Lis la chanson {song} de {musician}` · `Écoute {song}` |
 | Play Video | `Lis la vidéo {title}` · `Je veux regarder {title}` · `On regarde {title}` · `Je voudrais voir {title}` · `montre-moi {title}` · `peux-tu me montrer {title}` |
+| Podcast Advance | `{advance} l'avance automatique des balados` · `de {advance} l'avance automatique des balados` |
 | Query Artist Library | `Quelles chansons avons-nous de {musician}` · `Quels {query_type} avons-nous de {musician}` · `Quels titres avons-nous de {musician}` · `Quels albums avons-nous de {musician}` · `Quels disques avons-nous de {musician}` · `Qu'avons-nous de {musician}` |
 | Query Recently Added | `quoi de neuf` · `qu'est-ce qui a été ajouté récemment` · `montre-moi les nouveautés` · `y a-t-il du nouveau` · `quels sont les derniers ajouts` · `quoi de neuf dans ma bibliothèque` |
 | Rate Item | `Mets {star_rating} étoiles` · `Mets {star_rating} étoiles à cette chanson` · `Donne {star_rating} étoiles à cette chanson` · `Évalue cette chanson avec {star_rating} étoiles` · `Mets {star_rating} étoiles à ce titre` |
@@ -741,6 +752,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `Joue un {media_type} aléatoire` · `Joue quelque chose au hasard` · `Joue un {media_type} aléatoire de {genre}` · `Joue des {media_type} au hasard` · `Lance un {media_type} aléatoire` · `Surprends-moi avec des {media_type}` |
 | Play Song | `Lis {song}` · `Lis {song} de {musician}` · `Lis la chanson {song}` · `Joue la chanson {song}` · `Lis chanson {song}` · `Lis la chanson {song} de {musician}` |
 | Play Video | `Lis la vidéo {title}` · `Je veux regarder {title}` · `On regarde {title}` · `Je voudrais voir {title}` · `montre-moi {title}` · `peux-tu me montrer {title}` |
+| Podcast Advance | `{advance} l'avance automatique des podcasts` · `de {advance} l'avance automatique des podcasts` |
 | Query Artist Library | `Quelles chansons avons-nous de {musician}` · `Quels {query_type} avons-nous de {musician}` · `Quels titres avons-nous de {musician}` · `Quels albums avons-nous de {musician}` · `Quels disques avons-nous de {musician}` · `Qu'avons-nous de {musician}` |
 | Query Recently Added | `quoi de neuf` · `qu'est-ce qui a été ajouté récemment` · `montre-moi les nouveautés` · `y a-t-il du nouveau` · `quels sont les derniers ajouts` · `quoi de neuf dans ma bibliothèque` |
 | Rate Item | `Mets {star_rating} étoiles` · `Mets {star_rating} étoiles à cette chanson` · `Donne {star_rating} étoiles à cette chanson` · `Évalue cette chanson avec {star_rating} étoiles` · `Mets {star_rating} étoiles à ce titre` |
@@ -805,6 +817,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `रैंडम {media_type} चलाओ` · `कुछ रैंडम चलाओ` · `रैंडम {media_type} {genre} से चलाओ` · `अपने {media_type} शफल करो` · `रैंडम गाने चलाओ` · `रैंडम म्यूज़िक चलाओ` |
 | Play Song | `{song} चलाओ` · `{musician} का {song} चलाओ` · `गाना {song} {musician} का चलाओ` · `गाना {song} चलाओ` · `{song} गाना चलाओ` · `{song} सुनो` |
 | Play Video | `वीडियो {title} चलाओ` · `वीडियो {title} लगाओ` · `{title} शुरू करो` · `क्या तुम {title} चला सकते हो` · `मैं {title} देखना चाहता हूँ` · `चलो {title} देखते हैं` |
+| Podcast Advance | `पॉडकास्ट ऑटो आगे बढ़ना {advance}` |
 | Query Artist Library | `{musician} के कौन से ट्रैक हैं` · `{musician} के {query_type} दिखाओ` · `{musician} के कौन से गाने हैं` · `{musician} के कौन से एल्बम हैं` · `{musician} के पास क्या है` · `{musician} के ट्रैक दिखाओ` |
 | Query Recently Added | `क्या नया है` · `हाल ही में क्या जोड़ा गया` · `मेरी लाइब्रेरी में क्या नया है` · `हाल ही में जोड़े गए दिखाओ` · `कुछ नया है क्या` · `नए जोड़े गए आइटम दिखाओ` |
 | Rate Item | `इसे {star_rating} स्टार दो` · `इस गाने को {star_rating} स्टार दो` · `इसे {star_rating} स्टार से रेट करो` · `इस गाने को {star_rating} स्टार रेटिंग दो` · `इस वीडियो को {star_rating} स्टार दो` |
@@ -934,6 +947,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `ランダムな {media_type} を再生して` · `ランダムに何か再生して` · `ランダムな {genre} {media_type} を再生して` · `{media_type} をシャッフルして` · `ランダムな曲を再生して` · `ランダムな音楽を再生して` |
 | Play Song | `{song} を再生して` · `{musician} の {song} を再生して` · `曲 {song} を再生して` · `{musician} の曲 {song} を再生して` · `{song} を聴かせて` · `{musician} の {song} を聴かせて` |
 | Play Video | `ビデオ {title} を再生して` · `動画 {title} を流して` · `{title} を見せて` · `映画 {title} を再生して` · `ビデオ {title} をスタートして` · `映画 {title} を見たい` |
+| Podcast Advance | `ポッドキャストの自動送りを {advance}` |
 | Query Artist Library | `{musician} のトラックは何がある` · `{musician} の {query_type} を見せて` · `{musician} の曲は何がある` · `{musician} のアルバムは何がある` · `{musician} には何がある` · `{musician} のトラックを見せて` |
 | Query Recently Added | `新着はある` · `最近追加されたものは` · `ライブラリの新着は` · `最近追加されたものを見せて` · `最近何か新しいものある` · `最新のアイテムは何` |
 | Rate Item | `これを星 {star_rating} で評価して` · `この曲を星 {star_rating} で評価して` · `これに星 {star_rating} をつけて` · `この曲に星 {star_rating} をつけて` · `星 {star_rating} で評価して` |
@@ -995,6 +1009,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `speel een willekeurig {media_type}` · `speel iets willekeurigs` · `speel een willekeurig {media_type} uit {genre}` · `speel willekeurige {genre} {media_type}` · `speel willekeurig {media_type}` · `shuffle mijn {media_type}` |
 | Play Song | `speel {song}` · `speel {song} van {musician}` · `speel het nummer {song}` · `speel nummer {song}` · `speel het nummer {song} van {musician}` · `luister naar {song}` |
 | Play Video | `speel de video {title}` · `zet de video {title} op` · `start {title}` · `kijk {title}` · `kun je {title} afspelen` · `ik wil {title} kijken` |
+| Podcast Advance | `om het automatisch verdergaan met podcasts {advance}` · `het automatisch verdergaan met podcasts {advance}` · `{advance} het automatisch verdergaan met podcasts` |
 | Query Artist Library | `welke tracks hebben we van {musician}` · `welke {query_type} hebben we van {musician}` · `welke nummers hebben we van {musician}` · `welke albums hebben we van {musician}` · `wat hebben we van {musician}` · `laat tracks zien van {musician}` |
 | Query Recently Added | `wat is er nieuw` · `wat is er recentelijk toegevoegd` · `wat is er nieuw in mijn bibliotheek` · `laat recent toegevoegde zien` · `iets nieuws onlangs` · `laat de nieuwste items zien` |
 | Rate Item | `Geef dit {star_rating} sterren` · `Geef dit nummer {star_rating} sterren` · `Geef {star_rating} sterren` · `Beoordeel dit nummer met {star_rating} sterren` · `Beoordeel dit met {star_rating} sterren` |
@@ -1056,6 +1071,7 @@ Invocation name: **"jellyfin player"**
 | Play Random | `tocar um {media_type} aleatório` · `tocar algo aleatório` · `tocar um {media_type} aleatório de {genre}` · `embaralhar {genre} {media_type}` · `tocar {genre} aleatório` · `tocar {media_type} aleatório` |
 | Play Song | `tocar {song}` · `tocar {song} de {musician}` · `tocar a música {song}` · `tocar música {song}` · `tocar a música {song} de {musician}` · `ouvir {song}` |
 | Play Video | `tocar o vídeo {title}` · `colocar o vídeo {title}` · `começar a tocar {title}` · `assistir {title}` · `pode tocar {title}` · `quero assistir {title}` |
+| Podcast Advance | `{advance} o avanço automático de podcasts` · `para {advance} o avanço automático de podcasts` |
 | Query Artist Library | `quais faixas temos de {musician}` · `quais {query_type} temos de {musician}` · `quais músicas temos de {musician}` · `quais álbuns temos de {musician}` · `o que temos de {musician}` · `mostrar faixas de {musician}` |
 | Query Recently Added | `o que há de novo` · `o que foi adicionado recentemente` · `o que há de novo na minha biblioteca` · `mostrar adicionados recentemente` · `alguma novidade` · `mostrar os itens mais recentes` |
 | Rate Item | `Dê {star_rating} estrelas` · `Dê {star_rating} estrelas para esta música` · `Ponha {star_rating} estrelas` · `Avalie esta música com {star_rating} estrelas` · `Avalie isto com {star_rating} estrelas` |

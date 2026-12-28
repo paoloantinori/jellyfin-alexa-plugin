@@ -128,8 +128,9 @@ explicit_intents:
     slots:
       - name: speed
         type: SpeedRate
-  # JF-1017, DELIBERATELY SINGLE-LOCALE (this template only; the 16-locale gap
-  # is tracked on the task): the per-user podcast episode-advance policy setter.
+  # JF-1017 (it-IT reference implementation); the 16-locale gap closed in
+  # JF-1027 phase 1 (every template carries the family now): the per-user
+  # podcast episode-advance policy setter.
   # Slotted samples ONLY (anti-pattern #1): both the wrapper tail ("di
   # attivare...", the one-shot "chiedi a mia collezione di attivare
   # l'avanzamento automatico dei podcast") and the imperative twin land on the
@@ -1248,18 +1249,33 @@ types:
   # restricted custom type so only speed phrases match). Ids are the shared
   # cross-locale key space the handler's entity resolution reads (per-mille
   # strings + faster/slower); PlaybackSpeed.cs is the consuming half.
-  # JF-1017: the it-IT on/off vocabulary for the podcast episode-advance
-  # policy setter (PodcastAdvanceIntent). Ids are the handler's routing truth
-  # ("on"/"off"); the infinitive VALUE names make the wrapper-tail shapes
-  # ("di attivare ...") resolve, the imperative synonyms the bare forms.
-  PodcastAdvanceMode:
-    values:
+  # JF-1027 phase 1: the SHARED on/off vocabulary, generalized from JF-1017's
+  # PodcastAdvanceMode so every future per-user voice setter reuses ONE type.
+  # The contract per locale: the VALUE name is the form the locale's one-shot
+  # wrapper tail presents (it-IT: the infinitive after "di"; es: the
+  # subjunctive after "que"; en: the bare verb after "to"), the imperative
+  # forms ride as synonyms, and the ids "on"/"off" are the shared cross-locale
+  # key space every setter handler reads. This shape satisfies the JF-965
+  # wrapper-twin rule BY CONSTRUCTION: the slotted imperative row and the
+  # wrapper-tail row are the same sample with the same slot, and the value at
+  # the infinitive carries the tail's shape.
+  # Future setters declare their slot as `type: OnOffMode`; the values below
+  # are already trained and deployed in all 17 locales. Adding a setter's
+  # words means extending THIS block only, never a per-setter copy.
+  OnOffMode:
+    values: &onoff_values
       - value: attivare
         id: "on"
         synonyms: [attiva, attivazione, accendi, accendere]
       - value: disattivare
         id: "off"
         synonyms: [disattiva, disattivazione, spegni, spegnere]
+  # JF-1017's live setter type. The name is unchanged (no rename of the
+  # deployed surface; JF-1027's constraint); its values delegate to the
+  # shared block above through the YAML alias, so the two types can never
+  # drift within a locale.
+  PodcastAdvanceMode:
+    values: *onoff_values
   SpeedRate:
     values:
       - value: tre quarti

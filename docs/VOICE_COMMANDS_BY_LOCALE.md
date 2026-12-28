@@ -35,6 +35,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<تشغيل أو إيقاف>` | `{advance}` |
 | `<عنوان الألبوم>` | `{album}` |
 | `<عنوان الكتاب الصوتي>` | `{book}` |
 | `<الفئة (فنانون، ألبومات، أفلام)>` | `{browse_category}` |
@@ -73,7 +74,7 @@ Placeholder legend:
 | `<كلمات من عنوان الأغنية>` | `{titleKeywords}` |
 | `<اسم المستخدم>` | `{username}` |
 
-Complete phrase list (352 phrases across 70 commands):
+Complete phrase list (353 phrases across 71 commands):
 
 #### Play music
 
@@ -582,6 +583,10 @@ Complete phrase list (352 phrases across 70 commands):
 - `السرعة <السرعة (عادية، واحدة ونصف، مضاعفة، أسرع)>`
 - `اجعل السرعة <السرعة (عادية، واحدة ونصف، مضاعفة، أسرع)>`
 
+**Turn podcast auto-advance on or off**
+
+- `<تشغيل أو إيقاف> التقديم التلقائي للبودكاست`
+
 **Follow me (move playback here)**
 
 - `تابعني`
@@ -639,6 +644,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<in- of uitschakelen>` | `{advance}` |
 | `<titel van het album>` | `{album}` |
 | `<titel van het luisterboek>` | `{book}` |
 | `<categorie (artiesten, albums, films)>` | `{browse_category}` |
@@ -677,7 +683,7 @@ Placeholder legend:
 | `<woorden uit de songtitel>` | `{titleKeywords}` |
 | `<gebruikersnaam>` | `{username}` |
 
-Complete phrase list (416 phrases across 70 commands):
+Complete phrase list (419 phrases across 71 commands):
 
 #### Play music
 
@@ -1247,6 +1253,12 @@ Complete phrase list (416 phrases across 70 commands):
 - `speel op snelheid <snelheid (normaal, anderhalf, dubbel, sneller)>`
 - `speel <snelheid (normaal, anderhalf, dubbel, sneller)>`
 
+**Turn podcast auto-advance on or off**
+
+- `om het automatisch verdergaan met podcasts <in- of uitschakelen>`
+- `het automatisch verdergaan met podcasts <in- of uitschakelen>`
+- `<in- of uitschakelen> het automatisch verdergaan met podcasts`
+
 **Follow me (move playback here)**
 
 - `volg me`
@@ -1307,6 +1319,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<on or off>` | `{advance}` |
 | `<album title>` | `{album}` |
 | `<audiobook title>` | `{book}` |
 | `<category (artists, albums, movies)>` | `{browse_category}` |
@@ -1344,7 +1357,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (515 phrases across 70 commands):
+Complete phrase list (517 phrases across 71 commands):
 
 #### Play music
 
@@ -2009,6 +2022,11 @@ Complete phrase list (515 phrases across 70 commands):
 - `play at speed <speed (normal, one and a half, double, faster)>`
 - `go <speed (normal, one and a half, double, faster)>`
 
+**Turn podcast auto-advance on or off**
+
+- `to <on or off> podcast auto advance`
+- `<on or off> podcast auto advance`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -2073,6 +2091,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<on or off>` | `{advance}` |
 | `<album title>` | `{album}` |
 | `<audiobook title>` | `{book}` |
 | `<category (artists, albums, movies)>` | `{browse_category}` |
@@ -2110,7 +2129,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (517 phrases across 70 commands):
+Complete phrase list (519 phrases across 71 commands):
 
 #### Play music
 
@@ -2778,6 +2797,11 @@ Complete phrase list (517 phrases across 70 commands):
 - `play at speed <speed (normal, one and a half, double, faster)>`
 - `go <speed (normal, one and a half, double, faster)>`
 
+**Turn podcast auto-advance on or off**
+
+- `to <on or off> podcast auto advance`
+- `<on or off> podcast auto advance`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -2841,6 +2865,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<on or off>` | `{advance}` |
 | `<album title>` | `{album}` |
 | `<audiobook title>` | `{book}` |
 | `<category (artists, albums, movies)>` | `{browse_category}` |
@@ -2878,7 +2903,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (603 phrases across 70 commands):
+Complete phrase list (605 phrases across 71 commands):
 
 #### Play music
 
@@ -3627,6 +3652,11 @@ Complete phrase list (603 phrases across 70 commands):
 - `play at speed <speed (normal, one and a half, double, faster)>`
 - `go <speed (normal, one and a half, double, faster)>`
 
+**Turn podcast auto-advance on or off**
+
+- `to <on or off> podcast auto advance`
+- `<on or off> podcast auto advance`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -3695,6 +3725,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<on or off>` | `{advance}` |
 | `<album title>` | `{album}` |
 | `<audiobook title>` | `{book}` |
 | `<category (artists, albums, movies)>` | `{browse_category}` |
@@ -3732,7 +3763,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (519 phrases across 70 commands):
+Complete phrase list (521 phrases across 71 commands):
 
 #### Play music
 
@@ -4403,6 +4434,11 @@ Complete phrase list (519 phrases across 70 commands):
 - `play at speed <speed (normal, one and a half, double, faster)>`
 - `go <speed (normal, one and a half, double, faster)>`
 
+**Turn podcast auto-advance on or off**
+
+- `to <on or off> podcast auto advance`
+- `<on or off> podcast auto advance`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -4465,6 +4501,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<on or off>` | `{advance}` |
 | `<album title>` | `{album}` |
 | `<audiobook title>` | `{book}` |
 | `<category (artists, albums, movies)>` | `{browse_category}` |
@@ -4506,7 +4543,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (781 phrases across 71 commands):
+Complete phrase list (783 phrases across 72 commands):
 
 #### Play music
 
@@ -5436,6 +5473,11 @@ Complete phrase list (781 phrases across 71 commands):
 - `go <speed (normal, one and a half, double, faster)>`
 - `normal speed`
 
+**Turn podcast auto-advance on or off**
+
+- `to <on or off> podcast auto advance`
+- `<on or off> podcast auto advance`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -5504,6 +5546,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<activer ou désactiver>` | `{advance}` |
 | `<titre de l'album>` | `{album}` |
 | `<titre du livre audio>` | `{book}` |
 | `<catégorie (artistes, albums, films)>` | `{browse_category}` |
@@ -5541,7 +5584,7 @@ Placeholder legend:
 | `<mots du titre de la chanson>` | `{titleKeywords}` |
 | `<nom d'utilisateur>` | `{username}` |
 
-Complete phrase list (485 phrases across 74 commands):
+Complete phrase list (487 phrases across 75 commands):
 
 #### Play music
 
@@ -6192,6 +6235,11 @@ Complete phrase list (485 phrases across 74 commands):
 - `lis à vitesse <vitesse (normale, un et demi, double, plus vite)>`
 - `mets <vitesse (normale, un et demi, double, plus vite)>`
 
+**Turn podcast auto-advance on or off**
+
+- `<activer ou désactiver> l'avance automatique des balados`
+- `de <activer ou désactiver> l'avance automatique des balados`
+
 **Follow me (move playback here)**
 
 - `suis-moi`
@@ -6252,6 +6300,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<activer ou désactiver>` | `{advance}` |
 | `<titre de l'album>` | `{album}` |
 | `<titre du livre audio>` | `{book}` |
 | `<catégorie (artistes, albums, films)>` | `{browse_category}` |
@@ -6289,7 +6338,7 @@ Placeholder legend:
 | `<mots du titre de la chanson>` | `{titleKeywords}` |
 | `<nom d'utilisateur>` | `{username}` |
 
-Complete phrase list (581 phrases across 74 commands):
+Complete phrase list (583 phrases across 75 commands):
 
 #### Play music
 
@@ -7035,6 +7084,11 @@ Complete phrase list (581 phrases across 74 commands):
 - `lis à vitesse <vitesse (normale, un et demi, double, plus vite)>`
 - `mets <vitesse (normale, un et demi, double, plus vite)>`
 
+**Turn podcast auto-advance on or off**
+
+- `<activer ou désactiver> l'avance automatique des podcasts`
+- `de <activer ou désactiver> l'avance automatique des podcasts`
+
 **Follow me (move playback here)**
 
 - `suis-moi`
@@ -7096,6 +7150,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<aktivieren oder deaktivieren>` | `{advance}` |
 | `<Titel des Albums>` | `{album}` |
 | `<Titel des Hörbuchs>` | `{book}` |
 | `<Kategorie (Künstler, Alben, Filme)>` | `{browse_category}` |
@@ -7134,7 +7189,7 @@ Placeholder legend:
 | `<Wörter aus dem Songtitel>` | `{titleKeywords}` |
 | `<Benutzername>` | `{username}` |
 
-Complete phrase list (502 phrases across 75 commands):
+Complete phrase list (505 phrases across 76 commands):
 
 #### Play music
 
@@ -7802,6 +7857,12 @@ Complete phrase list (502 phrases across 75 commands):
 - `spiele mit geschwindigkeit <Geschwindigkeit (normal, eineinhalb, doppelt, schneller)>`
 - `mach <Geschwindigkeit (normal, eineinhalb, doppelt, schneller)>`
 
+**Turn podcast auto-advance on or off**
+
+- `<aktivieren oder deaktivieren> das automatische Podcast-Weiterschalten`
+- `das automatische Podcast-Weiterschalten <aktivieren oder deaktivieren>`
+- `das automatische Podcast-Weiterschalten zu <aktivieren oder deaktivieren>`
+
 **Follow me (move playback here)**
 
 - `folge mir`
@@ -7865,6 +7926,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<चालू या बंद>` | `{advance}` |
 | `<एल्बम का नाम>` | `{album}` |
 | `<ऑडियोबुक का नाम>` | `{book}` |
 | `<श्रेणी (कलाकार, एल्बम, फिल्में)>` | `{browse_category}` |
@@ -7903,7 +7965,7 @@ Placeholder legend:
 | `<गाने के नाम के शब्द>` | `{titleKeywords}` |
 | `<उपयोगकर्ता का नाम>` | `{username}` |
 
-Complete phrase list (389 phrases across 70 commands):
+Complete phrase list (390 phrases across 71 commands):
 
 #### Play music
 
@@ -8447,6 +8509,10 @@ Complete phrase list (389 phrases across 70 commands):
 - `गति <गति (सामान्य, डेढ़, दोगुनी, तेज़)> पर`
 - `<गति (सामान्य, डेढ़, दोगुनी, तेज़)> गति पर`
 - `<गति (सामान्य, डेढ़, दोगुनी, तेज़)> करो`
+
+**Turn podcast auto-advance on or off**
+
+- `पॉडकास्ट ऑटो आगे बढ़ना <चालू या बंद>`
 
 **Follow me (move playback here)**
 
@@ -10708,6 +10774,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<オンまたはオフ>` | `{advance}` |
 | `<アルバム名>` | `{album}` |
 | `<オーディオブック名>` | `{book}` |
 | `<カテゴリ (アーティスト、アルバム、映画)>` | `{browse_category}` |
@@ -10746,7 +10813,7 @@ Placeholder legend:
 | `<曲名のキーワード>` | `{titleKeywords}` |
 | `<ユーザー名>` | `{username}` |
 
-Complete phrase list (347 phrases across 70 commands):
+Complete phrase list (348 phrases across 71 commands):
 
 #### Play music
 
@@ -11248,6 +11315,10 @@ Complete phrase list (347 phrases across 70 commands):
 - `再生速度 <速度（通常、1.5倍、2倍、速く）>`
 - `<速度（通常、1.5倍、2倍、速く）> にして`
 
+**Turn podcast auto-advance on or off**
+
+- `ポッドキャストの自動送りを <オンまたはオフ>`
+
 **Follow me (move playback here)**
 
 - `ついてきて`
@@ -11307,6 +11378,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<ativar ou desativar>` | `{advance}` |
 | `<título do álbum>` | `{album}` |
 | `<título do audiolivro>` | `{book}` |
 | `<categoria (artistas, álbuns, filmes)>` | `{browse_category}` |
@@ -11345,7 +11417,7 @@ Placeholder legend:
 | `<palavras do título da música>` | `{titleKeywords}` |
 | `<nome do usuário>` | `{username}` |
 
-Complete phrase list (421 phrases across 70 commands):
+Complete phrase list (423 phrases across 71 commands):
 
 #### Play music
 
@@ -11918,6 +11990,11 @@ Complete phrase list (421 phrases across 70 commands):
 - `toca a velocidade <velocidade (normal, um e meio, dupla, mais rápido)>`
 - `põe <velocidade (normal, um e meio, dupla, mais rápido)>`
 
+**Turn podcast auto-advance on or off**
+
+- `<ativar ou desativar> o avanço automático de podcasts`
+- `para <ativar ou desativar> o avanço automático de podcasts`
+
 **Follow me (move playback here)**
 
 - `me siga`
@@ -11980,6 +12057,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<activar o desactivar>` | `{advance}` |
 | `<título del álbum>` | `{album}` |
 | `<título del audiolibro>` | `{book}` |
 | `<categoría (artistas, álbumes, películas)>` | `{browse_category}` |
@@ -12017,7 +12095,7 @@ Placeholder legend:
 | `<palabras del título de la canción>` | `{titleKeywords}` |
 | `<nombre de usuario>` | `{username}` |
 
-Complete phrase list (489 phrases across 70 commands):
+Complete phrase list (491 phrases across 71 commands):
 
 #### Play music
 
@@ -12659,6 +12737,11 @@ Complete phrase list (489 phrases across 70 commands):
 - `reproduce a velocidad <velocidad (normal, uno y medio, doble, más rápido)>`
 - `pon <velocidad (normal, uno y medio, doble, más rápido)>`
 
+**Turn podcast auto-advance on or off**
+
+- `que <activar o desactivar> el avance automático de podcasts`
+- `<activar o desactivar> el avance automático de podcasts`
+
 **Follow me (move playback here)**
 
 - `sígueme`
@@ -12720,6 +12803,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<activar o desactivar>` | `{advance}` |
 | `<título del álbum>` | `{album}` |
 | `<título del audiolibro>` | `{book}` |
 | `<categoría (artistas, álbumes, películas)>` | `{browse_category}` |
@@ -12757,7 +12841,7 @@ Placeholder legend:
 | `<palabras del título de la canción>` | `{titleKeywords}` |
 | `<nombre de usuario>` | `{username}` |
 
-Complete phrase list (488 phrases across 70 commands):
+Complete phrase list (490 phrases across 71 commands):
 
 #### Play music
 
@@ -13399,6 +13483,11 @@ Complete phrase list (488 phrases across 70 commands):
 - `reproduce a velocidad <velocidad (normal, uno y medio, doble, más rápido)>`
 - `pon <velocidad (normal, uno y medio, doble, más rápido)>`
 
+**Turn podcast auto-advance on or off**
+
+- `que <activar o desactivar> el avance automático de podcasts`
+- `<activar o desactivar> el avance automático de podcasts`
+
 **Follow me (move playback here)**
 
 - `sígueme`
@@ -13459,6 +13548,7 @@ Placeholder legend:
 
 | Placeholder in the phrases | Model slot |
 | --- | --- |
+| `<activar o desactivar>` | `{advance}` |
 | `<título del álbum>` | `{album}` |
 | `<título del audiolibro>` | `{book}` |
 | `<categoría (artistas, álbumes, películas)>` | `{browse_category}` |
@@ -13496,7 +13586,7 @@ Placeholder legend:
 | `<palabras del título de la canción>` | `{titleKeywords}` |
 | `<nombre de usuario>` | `{username}` |
 
-Complete phrase list (478 phrases across 70 commands):
+Complete phrase list (480 phrases across 71 commands):
 
 #### Play music
 
@@ -14127,6 +14217,11 @@ Complete phrase list (478 phrases across 70 commands):
 - `pon la velocidad en <velocidad (normal, uno y medio, doble, más rápido)>`
 - `reproduce a velocidad <velocidad (normal, uno y medio, doble, más rápido)>`
 - `pon <velocidad (normal, uno y medio, doble, más rápido)>`
+
+**Turn podcast auto-advance on or off**
+
+- `que <activar o desactivar> el avance automático de podcasts`
+- `<activar o desactivar> el avance automático de podcasts`
 
 **Follow me (move playback here)**
 

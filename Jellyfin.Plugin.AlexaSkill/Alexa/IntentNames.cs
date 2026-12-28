@@ -129,10 +129,10 @@ internal static class IntentNames
     /// <summary>
     /// JF-1017: the per-user podcast episode-advance policy setter
     /// (SilenceAfterLatest/NewestUnplayed, see
-    /// <see cref="Jellyfin.Plugin.AlexaSkill.Configuration.PodcastEpisodeAdvance"/>). DELIBERATELY
-    /// SINGLE-LOCALE: declared in the it-IT model only (maintainer-facing
-    /// setting, the maintainer asked for the it-IT formula; the 16-locale
-    /// gap is tracked on the task, not silently shipped as a broken model).
+    /// <see cref="Jellyfin.Plugin.AlexaSkill.Configuration.PodcastEpisodeAdvance"/>). Declared in
+    /// all 17 locales since JF-1027 phase 1 (it-IT landed first as the
+    /// maintainer-facing precedent; the 16-locale gap closed in the same
+    /// batch rather than widening the drift debt).
     /// </summary>
     public const string PodcastAdvance = "PodcastAdvanceIntent";
     public const string ShowPhotoAlbum = "ShowPhotoAlbumIntent";
@@ -242,7 +242,7 @@ internal static class IntentNames
         /// <summary>JF-636: the SpeedRate slot on SetPlaybackSpeedIntent.</summary>
         public const string Speed = "speed";
 
-        /// <summary>JF-1017: the on/off slot on PodcastAdvanceIntent (it-IT only).</summary>
+        /// <summary>JF-1017: the on/off slot on PodcastAdvanceIntent (all 17 locales since JF-1027 phase 1).</summary>
         public const string PodcastAdvanceAction = "advance";
 
         /// <summary>
