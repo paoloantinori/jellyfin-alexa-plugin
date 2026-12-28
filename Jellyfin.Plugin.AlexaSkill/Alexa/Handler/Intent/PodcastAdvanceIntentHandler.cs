@@ -1,14 +1,10 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Alexa.NET;
 using Alexa.NET.Request;
 using Alexa.NET.Request.Type;
 using Alexa.NET.Response;
-using Alexa.NET.Response.Directive;
-using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
 using Jellyfin.Plugin.AlexaSkill.Configuration;
-using Jellyfin.Plugin.AlexaSkill.Alexa.Util;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Session;
 using Microsoft.Extensions.Logging;
@@ -25,11 +21,11 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Handler;
 /// latest finish). The third value,
 /// <see cref="PodcastEpisodeAdvance.CurrentBehavior"/>, is deliberately NOT
 /// voice-reachable: it is the legacy opt-out, and a spoken "current behavior"
-/// formula has no natural it-IT wording; it stays settable through the config.
-/// DELIBERATELY SINGLE-LOCALE (it-IT model only, the maintainer-facing-setting
-/// precedent; the 16-locale gap is tracked on the task): the handler's
-/// confirmation strings fall back to en-US through ResponseStrings for any
-/// other locale that could theoretically deliver the intent.
+/// formula has no natural wording in any locale; it stays settable through
+/// the config. The decision, persistence, and confirmation flow live on the
+/// shared voice-setter table (<see cref="VoiceSetterTable"/>); this class
+/// keeps only the routing and the locale resolution. It-IT landed first
+/// (JF-1017); JF-1027 phase 1 carried the sample family to all 17 locales.
 /// </summary>
 public class PodcastAdvanceIntentHandler : BaseHandler
 {
@@ -66,52 +62,11 @@ public class PodcastAdvanceIntentHandler : BaseHandler
     {
         string locale = GetLocale(request);
         IntentRequest intentRequest = (IntentRequest)request;
-
-        Slot? slot = intentRequest.Intent.Slots != null
-            && intentRequest.Intent.Slots.TryGetValue(IntentNames.Slots.PodcastAdvanceAction, out Slot? foundSlot)
-            ? foundSlot
-            : null;
-
-        // The canonical id ("on"/"off") is the routing truth; the resolved VALUE
-        // name ("attivare"/"disattivare") is the fallback so a resolution-miss
-        // delivery of a well-formed raw fill still routes (the slot-value-gotcha
-        // pairing, id first then raw).
-        string? id = SlotValueHelper.GetResolvedValue(slot)?.Id;
-        string? raw = SlotValueHelper.GetSlotValue(intentRequest, IntentNames.Slots.PodcastAdvanceAction);
-        string decision = id ?? raw ?? string.Empty;
-
-        Logger.LogDebug("PodcastAdvance: entered, locale={Locale}, slotValue={SlotValue}, resolvedId={ResolvedId}", locale, slot?.Value, id);
-
-        PodcastEpisodeAdvance? target = decision switch
-        {
-            "on" => PodcastEpisodeAdvance.NewestUnplayed,
-            "attiva" or "attivare" or "attivazione" or "accendi" or "accendere" => PodcastEpisodeAdvance.NewestUnplayed,
-            "off" => PodcastEpisodeAdvance.SilenceAfterLatest,
-            "disattiva" or "disattivare" or "disattivazione" or "spegni" or "spegnere" => PodcastEpisodeAdvance.SilenceAfterLatest,
-            _ => null
-        };
-
-        if (target == null)
-        {
-            // No elicit: the intent carries no dialog registration (nothing to
-            // re-ask against), so the honest re-ask rides the session-ending
-            // Tell and the user repeats the whole utterance.
-            Logger.LogDebug("PodcastAdvance: no resolvable on/off slot, returning the not-understood Tell");
-            LogMiss("PodcastAdvanceNotUnderstood", intentRequest);
-            return Task.FromResult<SkillResponse>(ResponseBuilder.Tell(
-                ResponseStrings.Get("PodcastAdvanceNotUnderstood", locale)));
-        }
-
-        user.PodcastEpisodeAdvance = target;
-        Plugin.Instance?.Configuration.PersistUnderLedgerLock();
-
-        Logger.LogInformation(
-            "PodcastAdvance: per-user policy set to {Policy} (spoken decision '{Decision}')",
-            target, decision);
-
-        string key = target == PodcastEpisodeAdvance.NewestUnplayed
-            ? "PodcastAdvanceOn"
-            : "PodcastAdvanceOff";
-        return Task.FromResult<SkillResponse>(ResponseBuilder.Tell(ResponseStrings.Get(key, locale)));
+        // The registry lookup IS the dispatch path (CanHandle has already
+        // guaranteed the name resolves); the ?? arm is the CanHandle
+        // invariant, never a live route.
+        VoiceSetterRow row = VoiceSetterTable.For(intentRequest.Intent.Name)
+            ?? VoiceSetterTable.PodcastAdvance;
+        return Task.FromResult(VoiceSetterTable.Execute(row, intentRequest, locale, user, Logger));
     }
 }

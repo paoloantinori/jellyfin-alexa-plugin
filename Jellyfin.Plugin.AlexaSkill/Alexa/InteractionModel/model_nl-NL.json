@@ -663,6 +663,20 @@
         ]
       },
       {
+        "name": "PodcastAdvanceIntent",
+        "slots": [
+          {
+            "name": "advance",
+            "type": "PodcastAdvanceMode"
+          }
+        ],
+        "samples": [
+          "om het automatisch verdergaan met podcasts {advance}",
+          "het automatisch verdergaan met podcasts {advance}",
+          "{advance} het automatisch verdergaan met podcasts"
+        ]
+      },
+      {
         "name": "BrowseLibraryIntent",
         "slots": [
           {
@@ -1055,6 +1069,68 @@
       }
     ],
     "types": [
+      {
+        "name": "OnOffMode",
+        "values": [
+          {
+            "name": {
+              "value": "in te schakelen",
+              "synonyms": [
+                "inschakelen",
+                "activeren",
+                "aanzetten",
+                "aan",
+                "activeer"
+              ]
+            },
+            "id": "on"
+          },
+          {
+            "name": {
+              "value": "uit te schakelen",
+              "synonyms": [
+                "uitschakelen",
+                "deactiveren",
+                "uitzetten",
+                "uit",
+                "deactiveer"
+              ]
+            },
+            "id": "off"
+          }
+        ]
+      },
+      {
+        "name": "PodcastAdvanceMode",
+        "values": [
+          {
+            "name": {
+              "value": "in te schakelen",
+              "synonyms": [
+                "inschakelen",
+                "activeren",
+                "aanzetten",
+                "aan",
+                "activeer"
+              ]
+            },
+            "id": "on"
+          },
+          {
+            "name": {
+              "value": "uit te schakelen",
+              "synonyms": [
+                "uitschakelen",
+                "deactiveren",
+                "uitzetten",
+                "uit",
+                "deactiveer"
+              ]
+            },
+            "id": "off"
+          }
+        ]
+      },
       {
         "name": "SpeedRate",
         "values": [
@@ -1867,6 +1943,18 @@
           {
             "name": "speed",
             "type": "SpeedRate",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "PodcastAdvanceIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "advance",
+            "type": "PodcastAdvanceMode",
             "confirmationRequired": false,
             "elicitationRequired": false
           }

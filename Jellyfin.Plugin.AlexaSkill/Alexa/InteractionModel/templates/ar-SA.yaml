@@ -399,6 +399,17 @@ intents:
   - بسرعة {speed}
   - السرعة {speed}
   - اجعل السرعة {speed}
+# JF-1027 phase 1: the per-user podcast episode-advance setter (the JF-1017
+# it-IT family, now cross-locale). Slotted samples ONLY. Verb-first
+# imperative (the template's شغل البودكاست convention); the bare row
+# IS the one-shot tail for ar (JF-551: no wrapper family established); the
+# masdar fills ride the synonyms.
+- name: PodcastAdvanceIntent
+  slots:
+  - name: advance
+    type: PodcastAdvanceMode
+  samples:
+  - '{advance} التقديم التلقائي للبودكاست'
 - name: BrowseLibraryIntent
   slots:
   - name: browse_category
@@ -636,6 +647,29 @@ intents:
   - name: photoAlbum
     type: AMAZON.SearchQuery
 types:
+  # JF-1027 phase 1: the SHARED on/off voice-setter vocabulary, generalized
+  # from it-IT's JF-1017 PodcastAdvanceMode (see that template for the full
+  # contract). The VALUE is the verb-first imperative the bare row (and the ar one-shot
+  # tail) presents; the masdar fills ride the synonyms; the ids "on" and
+  # "off" are the shared cross-locale key space every setter handler
+  # reads.
+  OnOffMode:
+    values: &onoff_values
+    - value: شغل
+      id: "on"
+      synonyms:
+      - فعل
+      - تشغيل
+    - value: أوقف
+      id: "off"
+      synonyms:
+      - عطل
+      - إيقاف
+  # JF-1017's live setter type; the name is unchanged and its values delegate
+  # to the shared block above through the YAML alias, so the two types can
+  # never drift within a locale.
+  PodcastAdvanceMode:
+    values: *onoff_values
   SpeedRate:
     values:
     - value: ثلاثة أرباع
@@ -939,6 +973,13 @@ dialog:
     slots:
     - name: speed
       type: SpeedRate
+      confirmationRequired: false
+      elicitationRequired: false
+  - name: PodcastAdvanceIntent
+    confirmationRequired: false
+    slots:
+    - name: advance
+      type: PodcastAdvanceMode
       confirmationRequired: false
       elicitationRequired: false
   - name: RateItemIntent

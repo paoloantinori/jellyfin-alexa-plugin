@@ -438,6 +438,19 @@ intents:
   - põe a velocidade em {speed}
   - toca a velocidade {speed}
   - põe {speed}
+# JF-1027 phase 1: the per-user podcast episode-advance setter (the JF-1017
+# it-IT family, now cross-locale). Slotted samples ONLY. The template's own
+# convention is the bare infinitive row (the "repetir a fila" shape); the
+# "para" row is the one-shot tail ("pede a X para ativar..."), untested per
+# JF-551: if the live round shows it losing arbitration it gets dropped,
+# never forced.
+- name: PodcastAdvanceIntent
+  slots:
+  - name: advance
+    type: PodcastAdvanceMode
+  samples:
+  - '{advance} o avanço automático de podcasts'
+  - para {advance} o avanço automático de podcasts
 - name: BrowseLibraryIntent
   slots:
   - name: browse_category
@@ -705,6 +718,32 @@ intents:
   - name: photoAlbum
     type: AMAZON.SearchQuery
 types:
+  # JF-1027 phase 1: the SHARED on/off voice-setter vocabulary, generalized
+  # from it-IT's JF-1017 PodcastAdvanceMode (see that template for the full
+  # contract). The VALUE is the infinitive the "para" wrapper tail presents; the
+  # imperative synonyms cover the bare row; the ids "on" and "off" are the
+  # shared cross-locale key space every setter handler reads.
+  OnOffMode:
+    values: &onoff_values
+    - value: ativar
+      id: "on"
+      synonyms:
+      - ative
+      - ativa
+      - liga
+      - ligar
+    - value: desativar
+      id: "off"
+      synonyms:
+      - desative
+      - desativa
+      - desliga
+      - desligar
+  # JF-1017's live setter type; the name is unchanged and its values delegate
+  # to the shared block above through the YAML alias, so the two types can
+  # never drift within a locale.
+  PodcastAdvanceMode:
+    values: *onoff_values
   SpeedRate:
     values:
     - value: três quartos
@@ -1065,6 +1104,13 @@ dialog:
     slots:
     - name: speed
       type: SpeedRate
+      confirmationRequired: false
+      elicitationRequired: false
+  - name: PodcastAdvanceIntent
+    confirmationRequired: false
+    slots:
+    - name: advance
+      type: PodcastAdvanceMode
       confirmationRequired: false
       elicitationRequired: false
   - name: RateItemIntent

@@ -98,7 +98,7 @@ internal static class SeekVocabulary
     /// <summary>
     /// Resolves a restricted-vocabulary slot against its shared id and raw word
     /// set: entity resolution first (id, then the resolved name, via the ONE
-    /// authority-walk owner <see cref="SlotValueHelper.GetResolvedValue"/>),
+    /// authority-walk owner <see cref="SlotValueHelper.GetResolvedValue(Slot?)"/>),
     /// the raw value as the no-ER fallback.
     /// </summary>
     /// <param name="slot">The slot to resolve.</param>

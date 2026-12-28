@@ -433,6 +433,21 @@ intents:
   - zet de snelheid op {speed}
   - speel op snelheid {speed}
   - speel {speed}
+# JF-1027 phase 1: the per-user podcast episode-advance setter (the JF-1017
+# it-IT family, now cross-locale). Slotted samples ONLY. The om-wrapper row
+# carries the te-infinitive fill ("in te schakelen"); the noun-first row
+# takes the bare infinitive or the particle ("aan"/"uit", the template's
+# "zufallswiedergabe an" convention); the verb-first row takes the
+# "activeer" imperative synonym. The fully separable "schakel ... in" shape
+# has no row (the slot cannot span the split); documented residual.
+- name: PodcastAdvanceIntent
+  slots:
+  - name: advance
+    type: PodcastAdvanceMode
+  samples:
+  - om het automatisch verdergaan met podcasts {advance}
+  - het automatisch verdergaan met podcasts {advance}
+  - '{advance} het automatisch verdergaan met podcasts'
 - name: BrowseLibraryIntent
   slots:
   - name: browse_category
@@ -700,6 +715,35 @@ intents:
   - name: photoAlbum
     type: AMAZON.SearchQuery
 types:
+  # JF-1027 phase 1: the SHARED on/off voice-setter vocabulary, generalized
+  # from it-IT's JF-1017 PodcastAdvanceMode (see that template for the full
+  # contract). The VALUE is the te-infinitive the om-wrapper tail presents; the bare
+  # infinitive and the particle ("aan"/"uit") cover the noun-first row, the
+  # imperative synonyms the verb-first row; the ids "on" and "off" are the
+  # shared cross-locale key space every setter handler reads.
+  OnOffMode:
+    values: &onoff_values
+    - value: in te schakelen
+      id: "on"
+      synonyms:
+      - inschakelen
+      - activeren
+      - aanzetten
+      - aan
+      - activeer
+    - value: uit te schakelen
+      id: "off"
+      synonyms:
+      - uitschakelen
+      - deactiveren
+      - uitzetten
+      - uit
+      - deactiveer
+  # JF-1017's live setter type; the name is unchanged and its values delegate
+  # to the shared block above through the YAML alias, so the two types can
+  # never drift within a locale.
+  PodcastAdvanceMode:
+    values: *onoff_values
   SpeedRate:
     values:
     - value: drie kwart
@@ -1045,6 +1089,13 @@ dialog:
     slots:
     - name: speed
       type: SpeedRate
+      confirmationRequired: false
+      elicitationRequired: false
+  - name: PodcastAdvanceIntent
+    confirmationRequired: false
+    slots:
+    - name: advance
+      type: PodcastAdvanceMode
       confirmationRequired: false
       elicitationRequired: false
   - name: RateItemIntent

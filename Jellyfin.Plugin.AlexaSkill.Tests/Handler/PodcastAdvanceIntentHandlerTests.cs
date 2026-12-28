@@ -19,7 +19,8 @@ using Xunit;
 namespace Jellyfin.Plugin.AlexaSkill.Tests.Handler;
 
 /// <summary>
-/// JF-1017 voice-setter pins (PodcastAdvanceIntentHandler, it-IT-only intent):
+/// JF-1017 voice-setter pins (PodcastAdvanceIntentHandler; it-IT landed
+/// first and the JF-1027 phase-1 batch carried the family to all 17 locales):
 /// the spoken on/off decision writes the per-user
 /// <see cref="PodcastEpisodeAdvance"/> value ("attivare" → NewestUnplayed,
 /// "disattivare" → SilenceAfterLatest), persists it, confirms in speech, and an

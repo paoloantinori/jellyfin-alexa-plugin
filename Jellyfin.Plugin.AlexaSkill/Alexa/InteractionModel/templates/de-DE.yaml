@@ -550,6 +550,22 @@ intents:
   - setze die geschwindigkeit auf {speed}
   - spiele mit geschwindigkeit {speed}
   - mach {speed}
+# JF-1027 phase 1: the per-user podcast episode-advance setter (the JF-1017
+# it-IT family, now cross-locale). Slotted samples ONLY. Rows follow the
+# template's own conventions: the noun-first infinitive row (the
+# "zufallswiedergabe aktivieren" shape), the verb-first imperative (the
+# du-form fill rides the "aktiviere" synonym), and the natural zu-wrapper
+# tail ("... zu aktivieren"), which is the value-at-the-infinitive shape of
+# the JF-965 twin rule. Separable verbs (einschalten/abschalten) are
+# deliberately absent: they cannot fill the verb slot grammatically.
+- name: PodcastAdvanceIntent
+  slots:
+  - name: advance
+    type: PodcastAdvanceMode
+  samples:
+  - '{advance} das automatische Podcast-Weiterschalten'
+  - das automatische Podcast-Weiterschalten {advance}
+  - das automatische Podcast-Weiterschalten zu {advance}
 - name: SearchMediaIntent
   slots:
   - name: query
@@ -820,6 +836,27 @@ types:
     - value: pop
     - value: ballade
     - value: hit
+  # JF-1027 phase 1: the SHARED on/off voice-setter vocabulary, generalized
+  # from it-IT's JF-1017 PodcastAdvanceMode (see that template for the full
+  # contract). The VALUE is the infinitive the zu-wrapper tail presents; the
+  # du-imperative synonyms cover the verb-first row; the ids "on" and "off"
+  # are the shared cross-locale key space every setter handler reads.
+  # Separable verbs are deliberately absent (they cannot fill the verb slot).
+  OnOffMode:
+    values: &onoff_values
+    - value: aktivieren
+      id: "on"
+      synonyms:
+      - aktiviere
+    - value: deaktivieren
+      id: "off"
+      synonyms:
+      - deaktiviere
+  # JF-1017's live setter type; the name is unchanged and its values delegate
+  # to the shared block above through the YAML alias, so the two types can
+  # never drift within a locale.
+  PodcastAdvanceMode:
+    values: *onoff_values
   SpeedRate:
     values:
     - value: dreiviertel
@@ -1206,6 +1243,13 @@ dialog:
     slots:
     - name: speed
       type: SpeedRate
+      confirmationRequired: false
+      elicitationRequired: false
+  - name: PodcastAdvanceIntent
+    confirmationRequired: false
+    slots:
+    - name: advance
+      type: PodcastAdvanceMode
       confirmationRequired: false
       elicitationRequired: false
   - name: RateItemIntent

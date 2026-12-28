@@ -847,6 +847,19 @@
         ]
       },
       {
+        "name": "PodcastAdvanceIntent",
+        "slots": [
+          {
+            "name": "advance",
+            "type": "PodcastAdvanceMode"
+          }
+        ],
+        "samples": [
+          "{advance} l'avance automatique des podcasts",
+          "de {advance} l'avance automatique des podcasts"
+        ]
+      },
+      {
         "name": "SearchMediaIntent",
         "slots": [
           {
@@ -1242,6 +1255,64 @@
       }
     ],
     "types": [
+      {
+        "name": "OnOffMode",
+        "values": [
+          {
+            "name": {
+              "value": "activer",
+              "synonyms": [
+                "active",
+                "activation",
+                "allume",
+                "d'activer"
+              ]
+            },
+            "id": "on"
+          },
+          {
+            "name": {
+              "value": "désactiver",
+              "synonyms": [
+                "désactive",
+                "désactivation",
+                "arrête",
+                "de désactiver"
+              ]
+            },
+            "id": "off"
+          }
+        ]
+      },
+      {
+        "name": "PodcastAdvanceMode",
+        "values": [
+          {
+            "name": {
+              "value": "activer",
+              "synonyms": [
+                "active",
+                "activation",
+                "allume",
+                "d'activer"
+              ]
+            },
+            "id": "on"
+          },
+          {
+            "name": {
+              "value": "désactiver",
+              "synonyms": [
+                "désactive",
+                "désactivation",
+                "arrête",
+                "de désactiver"
+              ]
+            },
+            "id": "off"
+          }
+        ]
+      },
       {
         "name": "SpeedRate",
         "values": [
@@ -2056,6 +2127,18 @@
           {
             "name": "speed",
             "type": "SpeedRate",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "PodcastAdvanceIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "advance",
+            "type": "PodcastAdvanceMode",
             "confirmationRequired": false,
             "elicitationRequired": false
           }

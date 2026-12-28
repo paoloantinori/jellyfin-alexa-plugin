@@ -180,8 +180,9 @@ GROUPS = [
         ("SkipForwardBackIntent", "Skip forward or back", False),
         ("JumpToPositionIntent", "Jump to a position", False),
         ("SetPlaybackSpeedIntent", "Change the playback speed", False),
-        # JF-1017: deliberately it-IT-only (maintainer-facing setting); the
-        # generator renders per-locale rows only where the model declares it.
+        # JF-1017 landed it-IT-only; JF-1027 phase 1 carried the family to all
+        # 17 locales. The generator renders per-locale rows only where the
+        # model declares it.
         ("PodcastAdvanceIntent", "Turn podcast auto-advance on or off", False),
         ("FollowMeIntent", "Follow me (move playback here)", False),
         ("AMAZON.PauseIntent", "Pause", True),
@@ -246,6 +247,7 @@ SLOT_HINTS = {
         "seek_unit": "seconds or minutes", "position_hours": "hours",
         "position_minutes": "minutes", "position_seconds": "seconds",
             "speed": "speed (normal, one and a half, double, faster)",
+            "advance": "on or off",
             "sleep_duration": "duration (5 minutes, 30 seconds, half an hour)"
     },
     "it": {
@@ -310,6 +312,7 @@ SLOT_HINTS = {
         "seek_unit": "Sekunden oder Minuten", "position_hours": "Stunden",
         "position_minutes": "Minuten", "position_seconds": "Sekunden",
             "speed": "Geschwindigkeit (normal, eineinhalb, doppelt, schneller)",
+            "advance": "aktivieren oder deaktivieren",
             "sleep_duration": "Dauer (5 Minuten, 30 Sekunden, eine halbe Stunde)"
     },
     "es": {
@@ -342,6 +345,7 @@ SLOT_HINTS = {
         "seek_unit": "segundos o minutos", "position_hours": "horas",
         "position_minutes": "minutos", "position_seconds": "segundos",
             "speed": "velocidad (normal, uno y medio, doble, más rápido)",
+            "advance": "activar o desactivar",
             "sleep_duration": "duración (5 minutos, 30 segundos, media hora)"
     },
     "fr": {
@@ -374,6 +378,7 @@ SLOT_HINTS = {
         "seek_unit": "secondes ou minutes", "position_hours": "heures",
         "position_minutes": "minutes", "position_seconds": "secondes",
             "speed": "vitesse (normale, un et demi, double, plus vite)",
+            "advance": "activer ou désactiver",
             "sleep_duration": "durée (5 minutes, 30 secondes, une demi-heure)"
     },
     "pt": {
@@ -404,6 +409,7 @@ SLOT_HINTS = {
         "seek_unit": "segundos ou minutos", "position_hours": "horas",
         "position_minutes": "minutos", "position_seconds": "segundos",
             "speed": "velocidade (normal, um e meio, dupla, mais rápido)",
+            "advance": "ativar ou desativar",
             "sleep_duration": "duração (5 minutos, 30 segundos, meia hora)"
     },
     "nl": {
@@ -436,6 +442,7 @@ SLOT_HINTS = {
         "seek_unit": "seconden of minuten", "position_hours": "uren",
         "position_minutes": "minuten", "position_seconds": "seconden",
             "speed": "snelheid (normaal, anderhalf, dubbel, sneller)",
+            "advance": "in- of uitschakelen",
             "sleep_duration": "duur (5 minuten, 30 seconden, een half uur)"
     },
     "ja": {
@@ -461,6 +468,7 @@ SLOT_HINTS = {
         "position_hours": "時間", "position_minutes": "分",
         "position_seconds": "秒",
             "speed": "速度（通常、1.5倍、2倍、速く）",
+            "advance": "オンまたはオフ",
             "sleep_duration": "時間（5分、30秒、30分）"
     },
     "hi": {
@@ -490,6 +498,7 @@ SLOT_HINTS = {
         "seek_unit": "सेकंड या मिनट", "position_hours": "घंटे",
         "position_minutes": "मिनट", "position_seconds": "सेकंड",
             "speed": "गति (सामान्य, डेढ़, दोगुनी, तेज़)",
+            "advance": "चालू या बंद",
             "sleep_duration": "अवधि (5 मिनट, 30 सेकंड, आधा घंटा)"
     },
     "ar": {
@@ -519,6 +528,7 @@ SLOT_HINTS = {
         "seek_unit": "ثوانٍ أو دقائق", "position_hours": "ساعات",
         "position_minutes": "دقائق", "position_seconds": "ثوانٍ",
             "speed": "السرعة (عادية، واحدة ونصف، مضاعفة، أسرع)",
+            "advance": "تشغيل أو إيقاف",
             "sleep_duration": "المدة (5 دقائق، 30 ثانية، نصف ساعة)"
     },
 }

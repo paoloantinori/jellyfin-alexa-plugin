@@ -891,6 +891,19 @@
         ]
       },
       {
+        "name": "PodcastAdvanceIntent",
+        "slots": [
+          {
+            "name": "advance",
+            "type": "PodcastAdvanceMode"
+          }
+        ],
+        "samples": [
+          "to {advance} podcast auto advance",
+          "{advance} podcast auto advance"
+        ]
+      },
+      {
         "name": "SearchMediaIntent",
         "slots": [
           {
@@ -1244,6 +1257,60 @@
       }
     ],
     "types": [
+      {
+        "name": "OnOffMode",
+        "values": [
+          {
+            "name": {
+              "value": "turn on",
+              "synonyms": [
+                "enable",
+                "activate",
+                "switch on"
+              ]
+            },
+            "id": "on"
+          },
+          {
+            "name": {
+              "value": "turn off",
+              "synonyms": [
+                "disable",
+                "deactivate",
+                "switch off"
+              ]
+            },
+            "id": "off"
+          }
+        ]
+      },
+      {
+        "name": "PodcastAdvanceMode",
+        "values": [
+          {
+            "name": {
+              "value": "turn on",
+              "synonyms": [
+                "enable",
+                "activate",
+                "switch on"
+              ]
+            },
+            "id": "on"
+          },
+          {
+            "name": {
+              "value": "turn off",
+              "synonyms": [
+                "disable",
+                "deactivate",
+                "switch off"
+              ]
+            },
+            "id": "off"
+          }
+        ]
+      },
       {
         "name": "SpeedRate",
         "values": [
@@ -2100,6 +2167,18 @@
           {
             "name": "speed",
             "type": "SpeedRate",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "PodcastAdvanceIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "advance",
+            "type": "PodcastAdvanceMode",
             "confirmationRequired": false,
             "elicitationRequired": false
           }

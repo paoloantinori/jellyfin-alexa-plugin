@@ -313,3 +313,22 @@ tests:
     expected_intent: PlayArtistSongsIntent
     expected_slots:
       musician: {}
+
+
+  # -------------------------------------------------------------------------
+  # PodcastAdvanceIntent (JF-1027 phase 1: the cross-locale voice-setter
+  # family; it-IT landed in JF-1017). Tails only, never headed forms (the
+  # profile-nlu domain rule). RED UNTIL DEPLOY on the live skill: green only
+  # after the model deploy + rebuild wave. Lab-verified on the candidate arm
+  # (the jf1027-experiment-card.md rounds).
+  # -------------------------------------------------------------------------
+  - utterance: "que active el avance automático de podcasts"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots:
+      advance: {}
+
+  - utterance: "desactiva el avance automático de podcasts"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots:
+      advance: {}
+

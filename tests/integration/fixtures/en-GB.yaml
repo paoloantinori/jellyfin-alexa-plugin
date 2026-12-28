@@ -459,3 +459,21 @@ tests:
     expected_intent: ShowLyricsIntent
     expected_slots: {}
 
+
+  # -------------------------------------------------------------------------
+  # PodcastAdvanceIntent (JF-1027 phase 1: the cross-locale voice-setter
+  # family; it-IT landed in JF-1017). Tails only, never headed forms (the
+  # profile-nlu domain rule). RED UNTIL DEPLOY on the live skill: green only
+  # after the model deploy + rebuild wave. Lab-verified on the candidate arm
+  # (the jf1027-experiment-card.md rounds).
+  # -------------------------------------------------------------------------
+  - utterance: "to turn on podcast auto advance"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots:
+      advance: {}
+
+  - utterance: "turn off podcast auto advance"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots:
+      advance: {}
+

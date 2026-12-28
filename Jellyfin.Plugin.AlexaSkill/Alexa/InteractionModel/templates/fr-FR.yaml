@@ -605,6 +605,21 @@ intents:
   - mets la vitesse à {speed}
   - lis à vitesse {speed}
   - mets {speed}
+# JF-1027 phase 1: the per-user podcast episode-advance setter (the JF-1017
+# it-IT family, now cross-locale). Slotted samples ONLY. SMAPI REJECTS an
+# apostrophe directly attached to a slot placeholder (InvalidCharInSamples,
+# the lab build failure of 2026-12-28), so the De/D' elision cannot ride the
+# sample as "d'{advance}"; instead the elided verb phrase fills the slot on
+# the bare row through its synonyms ("d'activer", "de desactiver"), the
+# purest form of the value-carries-the-tail trick, and the "de" row anchors
+# the consonant-initial tail exactly.
+- name: PodcastAdvanceIntent
+  slots:
+  - name: advance
+    type: PodcastAdvanceMode
+  samples:
+  - "{advance} l'avance automatique des podcasts"
+  - de {advance} l'avance automatique des podcasts
 - name: SearchMediaIntent
   slots:
   - name: query
@@ -905,6 +920,33 @@ intents:
   - name: photoAlbum
     type: AMAZON.SearchQuery
 types:
+  # JF-1027 phase 1: the SHARED on/off voice-setter vocabulary, generalized
+  # from it-IT's JF-1017 PodcastAdvanceMode (see that template for the full
+  # contract). The VALUE is the infinitive the De/D' wrapper tail presents (the elision
+  # split rides the two wrapper rows, not the type); the imperative synonyms
+  # cover the bare row; the ids "on" and "off" are the shared cross-locale
+  # key space every setter handler reads.
+  OnOffMode:
+    values: &onoff_values
+    - value: activer
+      id: "on"
+      synonyms:
+      - active
+      - activation
+      - allume
+      - d'activer
+    - value: désactiver
+      id: "off"
+      synonyms:
+      - désactive
+      - désactivation
+      - arrête
+      - de désactiver
+  # JF-1017's live setter type; the name is unchanged and its values delegate
+  # to the shared block above through the YAML alias, so the two types can
+  # never drift within a locale.
+  PodcastAdvanceMode:
+    values: *onoff_values
   SpeedRate:
     values:
     - value: trois quarts
@@ -1261,6 +1303,13 @@ dialog:
     slots:
     - name: speed
       type: SpeedRate
+      confirmationRequired: false
+      elicitationRequired: false
+  - name: PodcastAdvanceIntent
+    confirmationRequired: false
+    slots:
+    - name: advance
+      type: PodcastAdvanceMode
       confirmationRequired: false
       elicitationRequired: false
   - name: RateItemIntent

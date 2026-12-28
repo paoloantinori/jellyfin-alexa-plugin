@@ -820,6 +820,20 @@
         ]
       },
       {
+        "name": "PodcastAdvanceIntent",
+        "slots": [
+          {
+            "name": "advance",
+            "type": "PodcastAdvanceMode"
+          }
+        ],
+        "samples": [
+          "{advance} das automatische Podcast-Weiterschalten",
+          "das automatische Podcast-Weiterschalten {advance}",
+          "das automatische Podcast-Weiterschalten zu {advance}"
+        ]
+      },
+      {
         "name": "SearchMediaIntent",
         "slots": [
           {
@@ -1230,6 +1244,52 @@
             "name": {
               "value": "hit"
             }
+          }
+        ]
+      },
+      {
+        "name": "OnOffMode",
+        "values": [
+          {
+            "name": {
+              "value": "aktivieren",
+              "synonyms": [
+                "aktiviere"
+              ]
+            },
+            "id": "on"
+          },
+          {
+            "name": {
+              "value": "deaktivieren",
+              "synonyms": [
+                "deaktiviere"
+              ]
+            },
+            "id": "off"
+          }
+        ]
+      },
+      {
+        "name": "PodcastAdvanceMode",
+        "values": [
+          {
+            "name": {
+              "value": "aktivieren",
+              "synonyms": [
+                "aktiviere"
+              ]
+            },
+            "id": "on"
+          },
+          {
+            "name": {
+              "value": "deaktivieren",
+              "synonyms": [
+                "deaktiviere"
+              ]
+            },
+            "id": "off"
           }
         ]
       },
@@ -2088,6 +2148,18 @@
           {
             "name": "speed",
             "type": "SpeedRate",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "PodcastAdvanceIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "advance",
+            "type": "PodcastAdvanceMode",
             "confirmationRequired": false,
             "elicitationRequired": false
           }

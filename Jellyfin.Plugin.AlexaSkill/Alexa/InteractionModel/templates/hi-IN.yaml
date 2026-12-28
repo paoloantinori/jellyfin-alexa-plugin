@@ -429,6 +429,17 @@ intents:
   - गति {speed} पर
   - '{speed} गति पर'
   - '{speed} करो'
+# JF-1027 phase 1: the per-user podcast episode-advance setter (the JF-1017
+# it-IT family, now cross-locale). Slotted samples ONLY. SOV order puts the
+# on/off verb phrase at the end; the bare row IS the one-shot tail for hi
+# (JF-551: no wrapper family established); the short "चालू"/"बंद" fills ride
+# the synonyms.
+- name: PodcastAdvanceIntent
+  slots:
+  - name: advance
+    type: PodcastAdvanceMode
+  samples:
+  - पॉडकास्ट ऑटो आगे बढ़ना {advance}
 - name: BrowseLibraryIntent
   slots:
   - name: browse_category
@@ -673,6 +684,29 @@ intents:
   - name: photoAlbum
     type: AMAZON.SearchQuery
 types:
+  # JF-1027 phase 1: the SHARED on/off voice-setter vocabulary, generalized
+  # from it-IT's JF-1017 PodcastAdvanceMode (see that template for the full
+  # contract). The VALUE is the SOV-final on/off verb phrase the bare row (and the hi
+  # one-shot tail) presents; the short forms cover the spoken variants; the
+  # ids "on" and "off" are the shared cross-locale key space every setter
+  # handler reads.
+  OnOffMode:
+    values: &onoff_values
+    - value: चालू करो
+      id: "on"
+      synonyms:
+      - चालू
+      - ऑन करो
+    - value: बंद करो
+      id: "off"
+      synonyms:
+      - बंद
+      - ऑफ करो
+  # JF-1017's live setter type; the name is unchanged and its values delegate
+  # to the shared block above through the YAML alias, so the two types can
+  # never drift within a locale.
+  PodcastAdvanceMode:
+    values: *onoff_values
   SpeedRate:
     values:
     - value: तीन चौथाई
@@ -996,6 +1030,13 @@ dialog:
     slots:
     - name: speed
       type: SpeedRate
+      confirmationRequired: false
+      elicitationRequired: false
+  - name: PodcastAdvanceIntent
+    confirmationRequired: false
+    slots:
+    - name: advance
+      type: PodcastAdvanceMode
       confirmationRequired: false
       elicitationRequired: false
   - name: RateItemIntent
