@@ -1,0 +1,32 @@
+# Handoff state: JF-1027 phase 1 dispatch (2026-12-28)
+
+Write this before the phase-1 dispatch because the session context is at 9%. A cleared session resumes from THIS file plus the backlog.
+
+## Where everything stands
+
+Main is at cb1b9b9a (2026-12-27 night), all pushes green. The full arc 24/12 to 27/12 landed: JF-1018 (the paced MP3 architecture, device-proven on 25/12), JF-1019, JF-1020, JF-1021, JF-1022, JF-1023 (the genre families A+B+C live), JF-1024 (the legacy removal), JF-1025 (the sticky-Played resume fix, live), JF-1026 (the voice-cast selection 'suona X in cucina', live with the named target 'cucina' added), JF-820 (the option-b reversal), JF-287, JF-978, and JF-1028 item 3 (the --filter flake, merged 6ca83fa1: nine test classes gained PluginTestBase, the converse roster fact pins the contract). The wave-4 deploy (27/12) carried it all; PauseKeepsSession has held through FIVE consecutive hot-swaps; the live nginx carries the 300s hardening (the minix ansible repo commit db57280).
+
+## The current directive (the maintainer's 'riprendete', 28/12 morning, via jf-fable)
+
+GO on JF-1027 PHASE 1 ONLY: the foundation. STOP at that phase's merge for the maintainer's review; PostPlay and the later phases plus the deploy need his confirmation. NOT unlocked: JF-1028 items 1-2 (his design calls) and the device probes.
+
+## The phase-1 spec (from JF-1027's task file, Fable's consult verdict)
+
+Read the JF-1027 task file first (backlog/tasks/ | grep jf-1027): it carries the full plan. Phase 1 has three pieces:
+1. THE SHARED SLOT TYPE: the on/off slot type generalized from PodcastAdvanceMode (the infinitive-value trick that satisfies the JF-965 twin rule by construction works for all setters; JF-1017's PodcastAdvanceIntentHandler.cs is the reference implementation).
+2. THE HANDLER TABLE: one table (key, per-user setter, confirmation strings) so the third setter costs one row, not a class. HARD RULE: per-user fields ONLY, never the global. Responses are session-closing Tells.
+3. THE PODCASTADVANCE 16-LOCALE GAP CLOSURE: PodcastAdvanceIntent's voice setter landed it-IT-only on 2026-12-24 (JF-1017); the family goes cross-locale in ONE batch (all 17 locales: templates + regen + locale strings + fixtures + the FULL dotnet battery, NUGET_PACKAGES=/tmp/nuget-pkgs; the model JSONs are embedded resources: never a C# N/A exemption). The 16 new locales' sample rows follow the it-IT shapes; the wrappers per locale need the JF-965 twin discipline checked per locale.
+
+## Standing process rules for this repo (the short list)
+
+- Every worker gets its own git worktree (isolation: worktree on the Agent call); no backlog MCP writes from workers; no live deploys from workers; the orchestrator merges after an independent review.
+- Gates: worker /simplify + code-review high in ITS transcript, build -warnaserror 0/0 both TFMs, dotnet test both TFMs fresh; validators (models/locales/voice-reference/versions).
+- The deploy-gate push hook: the retry must be the BYTE-IDENTICAL command string (the memory deploy_gate_retry_needs_identical_command).
+- The dod-completion-gate Done transition needs the literal 'gate-exempt:' marker in a STRING field of the task_edit call.
+- The simulate-skill outage class (JF-919): the it-IT window was DOWN on 27/12 (two probes). The owed verifications (the full it-IT e2e battery, the two headed probes 'chiedi a mia collezione di suonare musica dei pink floyd' / 'di rallentare' in e2e_it-IT.yaml, the de-DE 'musik' rerun) wait for the window; probe with the bare control 'metti genere jazz' first.
+- The zombie subagent from Thursday (the JF-1020 worker, 'waiting on 1 shell'): close it with TaskStop before dispatching anything new.
+- After a model change: rebuild the DLL before the custom-model rebuild endpoint can push the new content (the memory model-jsons-are-embedded-resources).
+
+## The voice guide shipped to the maintainer (already live)
+
+'riproduci la musica di X in cucina' casts to the kitchen Nest; the plain ask stays local; an unknown room degrades to local (the seed words are the voice-addressable set; 'cucina' is one). The maintainer's config state: bindings cleared (local default), the named target 'cucina' added, no default tier.

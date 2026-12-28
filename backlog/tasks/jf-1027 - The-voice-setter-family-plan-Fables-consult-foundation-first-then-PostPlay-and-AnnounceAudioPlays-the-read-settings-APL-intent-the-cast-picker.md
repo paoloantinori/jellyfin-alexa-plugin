@@ -3,9 +3,10 @@ id: JF-1027
 title: >-
   The voice-setter family plan (Fable's consult): foundation first, then
   PostPlay and AnnounceAudioPlays, the read-settings APL intent, the cast picker
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-27 06:03'
+updated_date: '2026-12-28 08:23'
 labels:
   - nlu
   - feature
@@ -33,3 +34,9 @@ The Fable consult's verdict (2026-12-27, verified against main: PluginConfigurat
 - [ ] #9 /simplify passed (no blocking cleanups remaining)
 - [ ] #10 /code-review high passed (no blocking findings remaining or findings applied/tracked)
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PHASE 1 DISPATCHED (2026-12-28, the maintainer's 'riprendete' via jf-fable: the go is for THIS phase only, stopping at its merge for the maintainer's review before PostPlay): the foundation worker (worktree, branch jf1027-phase1-foundation) carries the three pieces (the shared on/off slot type generalized from PodcastAdvanceMode without breaking the live surface, the handler table with the per-user-only hard rule and the PodcastAdvance refactor onto it pinned by its unchanged tests, and the 16-locale gap closure with per-locale natural phrasings + the five-gate arbitration + the FULL dotnet battery). The state file claudedocs/handoff_2026-12-28_phase1.md written before the dispatch (the 9% context guard).
+<!-- SECTION:NOTES:END -->
