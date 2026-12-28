@@ -154,8 +154,11 @@ non-pin movements are adjudicated below as non-expectation-bearing.
   zero other changes.
 - fr-FR (old A/A r1b 20261228-114633 vs r2b 20261228-133149: 0 changed of
   147; cross R3 20261228-134032 vs r1b): all three pins GREEN ("d'activer
-  ...", "de désactiver ...", "active ..." each with `advance` filled), zero
-  other changes. The restructured post-InvalidCharInSamples rows build and
+  ...", "de désactiver ...", "active ..." each with `advance` filled); 18
+  additional raw rows changed shape only (the castTarget slot arriving with
+  an EMPTY value on common music rows, the JF-1026-adjudicated harmless
+  class: the intents and substantive slots unchanged, GetSlotValue maps
+  blank to null, the JF-1014 chain resolves unchanged). The restructured post-InvalidCharInSamples rows build and
   route. NOTE on the compare tool: the r2b/r4b skip-deploy passes record the
   LOCAL template's sha (the `--template --skip-deploy` combination), so the
   CLI's A/A sha gate refuses pairs the build eTags prove identical; the
