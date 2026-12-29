@@ -9,8 +9,9 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa;
 /// <summary>
 /// Immutable, atomically published state of <see cref="GenreVocabularyIndexService"/>
 /// (the JF-432 single-snapshot invariant, same shape as the artist and song n-gram
-/// snapshots): the deduplicated genre-tag candidates and the item-id to top-parent
-/// map the per-request library-scope filter reads. Frozen at construction
+/// snapshots): the deduplicated genre-tag candidates, the item-id to top-parent
+/// map the per-request library-scope filter reads, and the JF-1033 normalized
+/// resolution table the spoken-genre resolution reads. Frozen at construction
 /// (JF-448, review F5): both collections are defensively copied from the loader's
 /// build locals, so the loader cannot mutate a published snapshot afterwards.
 /// </summary>
@@ -26,6 +27,14 @@ public sealed record GenreVocabularyIndexSnapshot
     public IReadOnlyDictionary<Guid, Guid> TopParentMap { get; }
 
     /// <summary>
+    /// The JF-1033 normalized resolution table (match universe plus the map back to
+    /// the raw tags the Genres filter replays), derived INSIDE the constructor from
+    /// the same frozen candidates so a snapshot can never exist without its table
+    /// and the two can never drift.
+    /// </summary>
+    public GenreTagResolutionTable Resolution { get; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="GenreVocabularyIndexSnapshot"/> class,
     /// freezing the loader's build locals into the published state.
     /// </summary>
@@ -35,6 +44,7 @@ public sealed record GenreVocabularyIndexSnapshot
     {
         Candidates = candidates.ToArray();
         TopParentMap = topParentMap.ToFrozenDictionary();
+        Resolution = GenreTagNormalization.BuildResolutionTable(Candidates.Select(c => c.Name));
     }
 
     /// <summary>The pre-load state: read paths see empty data until the first publish.</summary>
