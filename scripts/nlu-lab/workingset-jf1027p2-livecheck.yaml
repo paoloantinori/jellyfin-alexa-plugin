@@ -1,0 +1,25 @@
+# Live check 2026-12-29 night: are the three phase-2-basin rows red on the
+# DEPLOYED model (phase-1 + JF-1026 content) already? If yes, merging phase 2
+# adds no NEW regression. Canary row establishes catalog state (Gate 2).
+locale: it-IT
+rows:
+  - utterance: "suona la musica di pink floyd"
+    expected_intent: PlayArtistSongsIntent
+
+  - utterance: "mettere la stagione 1 episodio 3 di murderbot"
+    expected_intent: PlayEpisodeIntent
+    expected_slots:
+      season_number: {}
+      episode_number: {}
+
+  - utterance: "mettere la stagione uno episodio tre di murderbot"
+    expected_intent: PlayEpisodeIntent
+    expected_slots:
+      season_number: {}
+      episode_number: {}
+
+  - utterance: "Suona imagine di john lennon"
+    expected_intent: PlaySongIntent
+    expected_slots:
+      song: {}
+      musician: {}
