@@ -119,18 +119,17 @@ public class PauseIntentHandler : BaseHandler
         // device's binding; null (no binding, flag off, receiver refused) falls
         // through to the ordinary paths below byte-identically. A PlaybackController
         // TAP must answer the JF-983 silent flag-off shape (Empty), never speech.
-            // The Echo-owns-playback gate (code-review A1): when the Echo itself is
-            // actively playing (a book chapter, or audio left after a failed cast), the
-            // ordinary paths below own the word; the cast command runs only when the
-            // Echo is idle, the steady state of a cast-bound device whose play was
-            // replaced by the cast confirmation.
-            string? echoActivity = context.AudioPlayer?.PlayerActivity;
-            bool echoOwnsPlayback = string.Equals(echoActivity, "PLAYING", System.StringComparison.Ordinal)
-                || (!string.IsNullOrEmpty(context.AudioPlayer?.Token) && string.Equals(echoActivity, "PAUSED", System.StringComparison.Ordinal));
-        if (_castDispatcher != null && context.System?.Device?.DeviceID is { } castDeviceId && !echoOwnsPlayback)
+        // The Echo-owns-playback gate (code-review A1): when the Echo itself is
+        // actively playing (a book chapter, or audio left after a failed cast), the
+        // ordinary paths below own the word; the cast command runs only when the
+        // Echo is idle, the steady state of a cast-bound device whose play was
+        // replaced by the cast confirmation. The predicate is the ONE shared
+        // definition on the dispatcher (hoisted JF-1028 with the memory tier that
+        // also reads it).
+        if (_castDispatcher != null && context.System?.Device?.DeviceID is { } castDeviceId && !Cast.CastDispatcher.EchoOwnsPlayback(context))
         {
             Cast.CastTransportCommand castCommand = isStop || isCancel ? Cast.CastTransportCommand.Stop : Cast.CastTransportCommand.Pause;
-            SkillResponse? castAnswer = await _castDispatcher.TryTransportCommandAsync(request, user.Id, castDeviceId, castCommand).ConfigureAwait(false);
+            SkillResponse? castAnswer = await _castDispatcher.TryTransportCommandAsync(request, user.Id, castDeviceId, castCommand, context).ConfigureAwait(false);
             if (castAnswer != null)
             {
                 return request is PlaybackControllerRequest

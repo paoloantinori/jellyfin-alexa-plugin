@@ -126,17 +126,16 @@ public class ResumeIntentHandler : BaseHandler
         // (the Echo holds none). Null (no binding/flag/refusal) falls through to the
         // ordinary resume ladder unchanged.
         string? castDeviceId = context.System?.Device?.DeviceID;
-            // The Echo-owns-playback gate (code-review A1): when the Echo itself is
-            // actively playing (a book chapter, or audio left after a failed cast), the
-            // ordinary paths below own the word; the cast command runs only when the
-            // Echo is idle, the steady state of a cast-bound device whose play was
-            // replaced by the cast confirmation.
-            string? echoActivity = context.AudioPlayer?.PlayerActivity;
-            bool echoOwnsPlayback = string.Equals(echoActivity, "PLAYING", System.StringComparison.Ordinal)
-                || (!string.IsNullOrEmpty(context.AudioPlayer?.Token) && string.Equals(echoActivity, "PAUSED", System.StringComparison.Ordinal));
-        if (_castDispatcher != null && !string.IsNullOrEmpty(castDeviceId) && !echoOwnsPlayback)
+        // The Echo-owns-playback gate (code-review A1): when the Echo itself is
+        // actively playing (a book chapter, or audio left after a failed cast), the
+        // ordinary paths below own the word; the cast command runs only when the
+        // Echo is idle, the steady state of a cast-bound device whose play was
+        // replaced by the cast confirmation. The predicate is the ONE shared
+        // definition on the dispatcher (hoisted JF-1028 with the memory tier that
+        // also reads it).
+        if (_castDispatcher != null && !string.IsNullOrEmpty(castDeviceId) && !Cast.CastDispatcher.EchoOwnsPlayback(context))
         {
-            SkillResponse? castAnswer = await _castDispatcher.TryTransportCommandAsync(request, user.Id, castDeviceId, Cast.CastTransportCommand.Resume).ConfigureAwait(false);
+            SkillResponse? castAnswer = await _castDispatcher.TryTransportCommandAsync(request, user.Id, castDeviceId, Cast.CastTransportCommand.Resume, context).ConfigureAwait(false);
             if (castAnswer != null)
             {
                 // The hardware Play tap rides this handler (CanHandle claims it): a

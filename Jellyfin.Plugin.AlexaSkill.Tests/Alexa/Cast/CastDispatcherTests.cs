@@ -858,10 +858,424 @@ public class CastDispatcherTests : PluginTestBase
         }
     }
 
+    // --- JF-1028 items 1 and 2: the dialog-surviving spoken target, the last-room memory ---
+
+    /// <summary>An open-session multi-turn response: the disambiguation Ask shape (no play directive, session stays open).</summary>
+    private static SkillResponse DisambiguationAsk()
+        => new()
+        {
+            Version = "1.0",
+            SessionAttributes = new Dictionary<string, object> { ["disambig_type"] = "artist", ["disambig_index"] = 0 },
+            Response = new ResponseBody
+            {
+                OutputSpeech = new PlainTextOutputSpeech { Text = "Vuoi i Pink Floyd? Di' no per il successivo." },
+                Reprompt = new Reprompt { OutputSpeech = new PlainTextOutputSpeech { Text = "Vuoi i Pink Floyd?" } },
+                ShouldEndSession = false,
+            },
+        };
+
+    private static Dictionary<string, object> DialogSession(string targetName)
+        => new() { [CastDispatcher.DialogCastTargetAttribute] = targetName };
+
+    /// <summary>A confirm-turn intent (the yes that answers the disambiguation Ask): no castTarget slot at all.</summary>
+    private static IntentRequest YesIntent() => new()
+    {
+        Type = "IntentRequest",
+        RequestId = "r3",
+        Locale = "it-IT",
+        Intent = new Intent { Name = "AMAZON.YesIntent" },
+    };
+
+    private static Context IdleContext() => new() { AudioPlayer = new PlaybackState { PlayerActivity = "IDLE" } };
+
+    private static Context PlayingContext() => new() { AudioPlayer = new PlaybackState { PlayerActivity = "PLAYING", Token = Guid.NewGuid().ToString("N") } };
+
+    private static Context PausedWithTokenContext() => new() { AudioPlayer = new PlaybackState { PlayerActivity = "PAUSED", Token = Guid.NewGuid().ToString("N") } };
+
+    [Fact]
+    public async Task Launch_SpokenTarget_OpenSessionResponse_CarriesTheDialogAttribute()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            // Item 1, the write half: the cast ask's first answer is the JF-420.2
+            // disambiguation Ask (open session, no play directive). The spoken target
+            // must survive the question: it is stamped onto the SAME response object,
+            // beside the disambig_* attributes, and no launch happens.
+            SkillResponse ask = DisambiguationAsk();
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", ask, UserId, TimeSpan.Zero);
+
+            Assert.Same(ask, after);
+            Assert.Equal("cucina", after.SessionAttributes[CastDispatcher.DialogCastTargetAttribute]);
+            Assert.Equal("artist", after.SessionAttributes["disambig_type"]);
+            Assert.Empty(_target.Requests);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_SpokenTarget_SessionEndingResponse_IsNotStamped()
+    {
+        ApplyConfig(_liveConfig);
+        try
+        {
+            // The JF-387 shape: a session-ending response (a not-found Tell) never
+            // carries the dialog attribute, so the override dies with the dialog.
+            SkillResponse answer = new()
+            {
+                Version = "1.0",
+                Response = new ResponseBody { OutputSpeech = new PlainTextOutputSpeech { Text = "non ho trovato l'artista" }, ShouldEndSession = true },
+            };
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", answer, UserId, TimeSpan.Zero);
+
+            Assert.Same(answer, after);
+            Assert.Null(after.SessionAttributes);
+            Assert.Empty(_target.Requests);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_ConfirmTurn_DialogAttribute_CastsToTheNamedTarget()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", Label = "Cucina", TargetKind = "sonos" });
+        try
+        {
+            // Item 1, the read half: the confirm turn (a yes with NO castTarget slot)
+            // re-resolves the target from the dialog-carried attribute, overriding the
+            // empty chain exactly like the slot tier did on the ask turn.
+            SkillResponse after = await _dispatcher.TryCastAsync(YesIntent(), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero, DialogSession("cucina"));
+
+            Assert.Empty(after.Response.Directives);
+            Assert.Equal("Riproduzione su Cucina.", ((PlainTextOutputSpeech)after.Response.OutputSpeech).Text);
+            Assert.Equal("192.168.21.149", _target.Requests.Single().Host);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_ConfirmTurn_SpokenSlot_WinsOverTheDialogAttribute()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "salotto", Host = "192.168.1.90", TargetKind = "sonos" });
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("salotto"), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero, DialogSession("cucina"));
+
+            Assert.Equal("192.168.1.90", _target.Requests.Single().Host);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_ConfirmTurn_BlankSlot_FallsThroughToTheDialogAttribute()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            // A blank fill reads as no slot (anti-pattern #7): the dialog attribute is
+            // the surviving ask's target, not the blank fill.
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("   "), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero, DialogSession("cucina"));
+
+            Assert.Equal("192.168.21.149", _target.Requests.Single().Host);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_ConfirmTurn_UnknownDialogTarget_ReplacesThePlayWithTheNamedError()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            SkillResponse after = await _dispatcher.TryCastAsync(YesIntent(), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero, DialogSession("xyzzyfoo"));
+
+            Assert.Empty(after.Response.Directives);
+            Assert.True(after.Response.ShouldEndSession);
+            Assert.Equal("Non ho trovato nessun altoparlante chiamato xyzzyfoo. Altoparlanti configurati: cucina.", ((PlainTextOutputSpeech)after.Response.OutputSpeech).Text);
+            Assert.Empty(_target.Requests);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task TransportCommand_ChainMiss_AfterSpokenLaunch_UsesTheLastRoomMemory()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", Label = "Cucina", TargetKind = "sonos" });
+        try
+        {
+            // Item 2: the voice cast leaves no binding, so the bare 'pausa' previously
+            // resolved nothing. The launch wrote the last-room memory; the transport
+            // seam, on a chain miss with a verifiably idle Echo, now reaches the room.
+            await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero);
+            Assert.Single(_target.Requests);
+
+            SkillResponse? answer = await _dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, "amzn1.ask.device.NOBINDING", CastTransportCommand.Pause, IdleContext());
+
+            Assert.NotNull(answer);
+            Assert.True(answer!.Response.ShouldEndSession);
+            Assert.Equal("Pausa su Cucina.", ((PlainTextOutputSpeech)answer.Response.OutputSpeech).Text);
+            Assert.Equal("192.168.21.149", Assert.Single(_target.TransportCalls).Host);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task TransportCommand_ChainBinding_StillWinsOverTheMemory()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            // The explicit tiers keep winning: a spoken launch on the BOUND device wrote
+            // the memory, but the transport seam resolves the JF-1014 chain first.
+            await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), BoundDevice, ReplaceAllPlay(), UserId, TimeSpan.Zero);
+
+            SkillResponse? answer = await _dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, BoundDevice, CastTransportCommand.Pause, IdleContext());
+
+            Assert.NotNull(answer);
+            Assert.Equal("192.168.1.50", Assert.Single(_target.TransportCalls).Host);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task TransportCommand_MemoryExpired_FallsThroughToTheEchoAnswer()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        var clock = new MutableClock(DateTimeOffset.Parse("2026-12-29T20:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
+        CastDispatcher dispatcher = BuildDispatcher(_target, MusicLibrary(), new CastTargetMemory(() => clock.Now));
+        try
+        {
+            await dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero);
+            clock.Now = clock.Now.Add(CastDispatcher.LastTargetMemoryTtl).Add(TimeSpan.FromMinutes(1));
+
+            SkillResponse? answer = await dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, "amzn1.ask.device.NOBINDING", CastTransportCommand.Pause, IdleContext());
+
+            Assert.Null(answer);
+            Assert.Empty(_target.TransportCalls);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task TransportCommand_Memory_FailsSafeWhenTheEchoOwnsPlayback()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero);
+            _target.TransportCalls.Clear();
+
+            // The Echo started (or paused-with-a-token) its own playback since the cast:
+            // the word belongs to the local device and a stale memory must not stop the
+            // wrong room. A missing Context is UNCERTAIN and fails safe the same way.
+            Assert.Null(await _dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, "amzn1.ask.device.NOBINDING", CastTransportCommand.Stop, PlayingContext()));
+            Assert.Null(await _dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, "amzn1.ask.device.NOBINDING", CastTransportCommand.Stop, PausedWithTokenContext()));
+            Assert.Null(await _dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, "amzn1.ask.device.NOBINDING", CastTransportCommand.Stop, alexaContext: null));
+            Assert.Empty(_target.TransportCalls);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task TransportCommand_Memory_PausedWithoutToken_ServesTheRoom()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            // The PAUSED-without-token shape is an idle Echo (the local stream ended
+            // long ago); the cast receiver is the only plausible owner of the word.
+            await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero);
+
+            SkillResponse? answer = await _dispatcher.TryTransportCommandAsync(
+                MusicIntent(), UserId, "amzn1.ask.device.NOBINDING", CastTransportCommand.Resume,
+                new Context { AudioPlayer = new PlaybackState { PlayerActivity = "PAUSED" } });
+
+            Assert.NotNull(answer);
+            Assert.Equal("192.168.21.149", Assert.Single(_target.TransportCalls).Host);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task TransportCommand_Memory_FailsSafeOnTheBareStoppedVideoAppShape()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            // Review F1: active VideoApp playback commonly reports a bare STOPPED (the
+            // documented Echo Show shape), and a stalled local stream reports
+            // BUFFER_UNDERRUN. The memory tier is an IDLE allowlist, so both shapes
+            // stand down: the word stays with the local device.
+            await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero);
+            _target.TransportCalls.Clear();
+
+            Assert.Null(await _dispatcher.TryTransportCommandAsync(
+                MusicIntent(), UserId, "amzn1.ask.device.NOBINDING", CastTransportCommand.Pause,
+                new Context { AudioPlayer = new PlaybackState { PlayerActivity = "STOPPED", Token = Guid.NewGuid().ToString("N") } }));
+            Assert.Null(await _dispatcher.TryTransportCommandAsync(
+                MusicIntent(), UserId, "amzn1.ask.device.NOBINDING", CastTransportCommand.Pause,
+                new Context { AudioPlayer = new PlaybackState { PlayerActivity = "BUFFER_UNDERRUN" } }));
+            Assert.Empty(_target.TransportCalls);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task Launch_SpokenTarget_VideoAppLaunchResponse_IsNotStamped()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            // Review F3: the seam only casts AudioPlayer play shapes, so a VideoApp
+            // music launch (the seek-mode album concat, an open-session shape) plays
+            // locally and must not leave the room armed for a later room-less play in
+            // the same dialog.
+            SkillResponse videoAppLaunch = new()
+            {
+                Version = "1.0",
+                Response = new ResponseBody
+                {
+                    Directives = new List<IDirective> { new Jellyfin.Plugin.AlexaSkill.Alexa.Directive.VideoAppLaunchDirective() },
+                    ShouldEndSession = null,
+                },
+            };
+            SkillResponse after = await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", videoAppLaunch, UserId, TimeSpan.Zero);
+
+            Assert.Same(videoAppLaunch, after);
+            Assert.True(after.SessionAttributes == null || !after.SessionAttributes.ContainsKey(CastDispatcher.DialogCastTargetAttribute));
+            Assert.Empty(_target.Requests);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task TransportCommand_MemoryNotWritten_ByAFailedSpokenLaunch()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            CastDispatcher dispatcher = BuildDispatcher(new FixedOutcomeTarget(CastOutcome.Failed), MusicLibrary());
+            await dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero);
+
+            SkillResponse? answer = await dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, "amzn1.ask.device.NOBINDING", CastTransportCommand.Pause, IdleContext());
+
+            Assert.Null(answer);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task TransportCommand_MemoryNotWritten_ByAChainResolutionLaunch()
+    {
+        ApplyConfig(_liveConfig);
+        try
+        {
+            // A plain (no-slot) launch on the bound device succeeds, but only SPOKEN
+            // launches write the memory: with the binding later removed, the chain
+            // misses and the memory holds nothing (a chain launch is not a voice-cast
+            // room the user asked for by name).
+            await _dispatcher.TryCastAsync(MusicIntent(), BoundDevice, ReplaceAllPlay(), UserId, TimeSpan.Zero);
+            Assert.Single(_target.Requests);
+            _liveConfig.CastTargetBindings.Clear();
+
+            SkillResponse? answer = await _dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, BoundDevice, CastTransportCommand.Pause, IdleContext());
+
+            Assert.Null(answer);
+            Assert.Empty(_target.TransportCalls);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task TransportCommand_Memory_IsDeviceScoped()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            // The memory keys on the REQUESTING Echo: a cast asked from the kitchen Echo
+            // never serves a pause word spoken to another Echo.
+            await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.ECHOONE", ReplaceAllPlay(), UserId, TimeSpan.Zero);
+
+            SkillResponse? answer = await _dispatcher.TryTransportCommandAsync(MusicIntent(), UserId, "amzn1.ask.device.ECHOTWO", CastTransportCommand.Pause, IdleContext());
+
+            Assert.Null(answer);
+            Assert.Empty(_target.TransportCalls);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    private sealed class MutableClock(DateTimeOffset start)
+    {
+        public DateTimeOffset Now { get; set; } = start;
+    }
+
     // --- Harness ---
 
-    private static CastDispatcher BuildDispatcher(ICastTarget target, ILibraryManager library)
-        => new(new[] { target }, library, TestHelpers.CreateDeviceQueueManager("cast-dispatcher"), new Mock<IUserManager>().Object, Microsoft.Extensions.Logging.LoggerFactory.Create(b => { }).CreateLogger<CastDispatcher>());
+    private static CastDispatcher BuildDispatcher(ICastTarget target, ILibraryManager library, CastTargetMemory? memory = null)
+        => new(new[] { target }, library, TestHelpers.CreateDeviceQueueManager("cast-dispatcher"), new Mock<IUserManager>().Object, Microsoft.Extensions.Logging.LoggerFactory.Create(b => { }).CreateLogger<CastDispatcher>(), memory);
 
 
     private static ILibraryManager MusicLibrary()
