@@ -529,7 +529,11 @@ public class AlexaSkillController : ControllerBase
                 // binding, directive shape, offset 0, music gate, 5s skip) returns the
                 // ORIGINAL response unchanged on every miss, and its wrapped body returns
                 // the original on ANY failure or fault, so a device without a cast binding
-                // keeps byte-identical responses by construction (design section 2).
+                // keeps byte-identical responses by construction (design section 2). The
+                // ONE sanctioned mutation (JF-1028): an OPEN response to a spoken-target
+                // ask gains the cast_target_dialog session attribute, so the room
+                // survives a multi-turn confirm flow; session-ending responses never
+                // carry it.
                 if (_castDispatcher != null)
                 {
                     // user.Id, NOT the token-derived userId above: a voice-profile
@@ -539,7 +543,7 @@ public class AlexaSkillController : ControllerBase
                     // computed only on this branch: the raw timestamps cost nothing on
                     // the requests that never cast.
                     skillResponse = await _castDispatcher.TryCastAsync(
-                        req.Request, deviceId, skillResponse, user.Id, System.Diagnostics.Stopwatch.GetElapsedTime(pipelineStartTimestamp)).ConfigureAwait(false);
+                        req.Request, deviceId, skillResponse, user.Id, System.Diagnostics.Stopwatch.GetElapsedTime(pipelineStartTimestamp), req.Session?.Attributes).ConfigureAwait(false);
                 }
 
                 return SkillResponseContent(skillResponse);

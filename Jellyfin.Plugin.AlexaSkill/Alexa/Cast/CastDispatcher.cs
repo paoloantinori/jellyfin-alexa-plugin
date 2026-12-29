@@ -23,9 +23,12 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa.Cast;
 /// The tier A cast dispatcher (JF-923.5): the ONE post-pipeline seam the controller calls
 /// (design section 1). Every decision is a cheap precondition read; ANY miss returns the
 /// ORIGINAL response untouched, and the whole body is wrapped so any exception (budget,
-/// target failure, or a dispatcher bug) also returns the original response unchanged.
-/// That wrap is the fork's defect class closed at the source. Logging names host and item
-/// ids only, never URLs and never SOAP bodies (they carry the stream token).
+/// target failure, or a dispatcher bug) also returns the original response unchanged,
+/// with ONE sanctioned mutation (JF-1028 item 1): an OPEN response to a spoken-target
+/// ask gains the <see cref="DialogCastTargetAttribute"/> session attribute so the room
+/// survives a multi-turn confirm flow. That wrap is the fork's defect class closed at the
+/// source. Logging names host and item ids only, never URLs and never SOAP bodies (they
+/// carry the stream token).
 /// </summary>
 public sealed class CastDispatcher
 {
@@ -50,6 +53,30 @@ public sealed class CastDispatcher
     private const int CastTargetFuzzyFloor = 85;
 
     /// <summary>
+    /// The last-room memory's lifetime (JF-1028 item 2, the "memoria breve" bound): one
+    /// hour. A bare transport word lands inside the listening session that followed the
+    /// cast ask, minutes not hours later, and 1h comfortably covers even a paused
+    /// session the user resumes late; the bound is deliberately far below the 10h signed
+    /// stream-token TTL so a room remembered this morning can never be stopped tonight.
+    /// The dispatcher's read-time local-playback fail-safe (TryTransportCommandAsync) is
+    /// the second guard; the TTL only bounds HOW LONG the memory can act at all.
+    /// </summary>
+    public static readonly TimeSpan LastTargetMemoryTtl = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// The session attribute that carries the request-scoped spoken cast target across
+    /// the dialog (JF-1028 item 1, "the room must survive the question"): written by the
+    /// launch seam when a cast ask's response stays open (a multi-turn confirm flow such
+    /// as the JF-420.2 artist disambiguation), read back on the dialog's later turns so
+    /// the confirm turn's play re-resolves the same target. A plain string value (the
+    /// DOD's no-ValueTuple rule). The override expires with the dialog: session-ending
+    /// responses never carry it (the JF-387 shape the write gate mirrors), and the
+    /// SessionAttributesInterceptor drops it with the session exactly like the
+    /// disambig_* family it rides beside.
+    /// </summary>
+    public const string DialogCastTargetAttribute = "cast_target_dialog";
+
+    /// <summary>
     /// Launch-batch cap: only this many queue items are resolved, gated, and URL-minted
     /// on the launch path (all inside the request wall clock, before the budgeted launch);
     /// the remainder of the play order and the continuation pages are resolved, gated, and
@@ -64,6 +91,7 @@ public sealed class CastDispatcher
     private readonly ILibraryManager _libraryManager;
     private readonly DeviceQueueManager _deviceQueueManager;
     private readonly IUserManager _userManager;
+    private readonly CastTargetMemory _lastSpokenTarget;
     private readonly ILogger<CastDispatcher> _logger;
 
     /// <summary>
@@ -73,18 +101,21 @@ public sealed class CastDispatcher
     /// <param name="libraryManager">The Jellyfin library manager (queue item resolution, music gate).</param>
     /// <param name="deviceQueueManager">The per-device queue owner (the play order source).</param>
     /// <param name="userManager">The Jellyfin user manager (continuation fetch user).</param>
+    /// <param name="lastSpokenTarget">The last-room memory (JF-1028 item 2); the tests inject a clocked instance.</param>
     /// <param name="logger">The logger.</param>
     public CastDispatcher(
         IEnumerable<ICastTarget> castTargets,
         ILibraryManager libraryManager,
         DeviceQueueManager deviceQueueManager,
         IUserManager userManager,
-        ILogger<CastDispatcher> logger)
+        ILogger<CastDispatcher> logger,
+        CastTargetMemory? lastSpokenTarget = null)
     {
         _castTargets = castTargets.ToList();
         _libraryManager = libraryManager;
         _deviceQueueManager = deviceQueueManager;
         _userManager = userManager;
+        _lastSpokenTarget = lastSpokenTarget ?? new CastTargetMemory();
         _logger = logger;
     }
 
@@ -103,22 +134,24 @@ public sealed class CastDispatcher
     /// </summary>
     /// <param name="request">The Alexa request (the class gate and the locale source).</param>
     /// <param name="deviceId">The requesting device id (the binding key).</param>
-    /// <param name="skillResponse">The pipeline's response; NEVER mutated on any miss or failure.</param>
+    /// <param name="skillResponse">The pipeline's response; unchanged on every miss and failure except the ONE sanctioned mutation: the JF-1028 dialog-target stamp, added to an OPEN (non-session-ending) response that carried a spoken castTarget slot.</param>
     /// <param name="userId">The plugin user id (the fetch user and URL mint selector).</param>
     /// <param name="pipelineElapsed">How much of the request wall clock the pipeline consumed.</param>
+    /// <param name="sessionAttributes">The request's session attributes (JF-1028 item 1: the dialog-carried spoken target read); null when the caller has none.</param>
     /// <returns>The response to serialize: the original, or the cast confirmation.</returns>
     public async Task<SkillResponse> TryCastAsync(
         Request request,
         string deviceId,
         SkillResponse skillResponse,
         Guid userId,
-        TimeSpan pipelineElapsed)
+        TimeSpan pipelineElapsed,
+        IReadOnlyDictionary<string, object>? sessionAttributes = null)
     {
         // The whole body is wrapped: any exception returns the original response unchanged
         // (design section 1, the fork's defect class closed at the source).
         try
         {
-            return await TryCastCoreAsync(request, deviceId, skillResponse, userId, pipelineElapsed).ConfigureAwait(false);
+            return await TryCastCoreAsync(request, deviceId, skillResponse, userId, pipelineElapsed, sessionAttributes).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -129,15 +162,17 @@ public sealed class CastDispatcher
 
     /// <param name="request">The Alexa request (the class gate and the locale source).</param>
     /// <param name="deviceId">The requesting device id (the binding key).</param>
-    /// <param name="skillResponse">The pipeline's response; NEVER mutated on any miss or failure.</param>
+    /// <param name="skillResponse">The pipeline's response; unchanged on every miss and failure except the ONE sanctioned mutation: the JF-1028 dialog-target stamp, added to an OPEN (non-session-ending) response that carried a spoken castTarget slot.</param>
     /// <param name="userId">The plugin user id (the fetch user and URL mint selector).</param>
     /// <param name="pipelineElapsed">How much of the request wall clock the pipeline consumed.</param>
+    /// <param name="sessionAttributes">The request's session attributes (the dialog-carried spoken target read, JF-1028 item 1).</param>
     private async Task<SkillResponse> TryCastCoreAsync(
         Request request,
         string deviceId,
         SkillResponse skillResponse,
         Guid userId,
-        TimeSpan pipelineElapsed)
+        TimeSpan pipelineElapsed,
+        IReadOnlyDictionary<string, object>? sessionAttributes)
     {
         // Class gate (design section 1): IntentRequest and LaunchRequest ONLY. The
         // allowlist subsumes BaseHandler.IsTapRequest/IsEventRequest (taps ARE events in
@@ -166,9 +201,45 @@ public sealed class CastDispatcher
         // on the it-IT music play intents). Null on every other request shape
         // (LaunchRequest, any intent without the slot, a blank fill), and the
         // plain ask then resolves through the JF-1014 chain unchanged.
-        string? spokenCastTarget = request is IntentRequest intentRequest
-            ? SlotValueHelper.GetSlotValue(intentRequest, IntentNames.Slots.CastTarget)
-            : null;
+        // JF-1028 item 1: on an IntentRequest with no non-blank slot fill, the dialog
+        // attribute written on an earlier turn of the same conversation (the
+        // disambiguation confirm flow) re-resolves the same target. A blank slot fill
+        // reads as no slot (anti-pattern #7), so it too defers to the dialog attribute:
+        // the surviving ask's target, not the blank fill.
+        string? spokenCastTarget = null;
+        string? slotCastTarget = null;
+        if (request is IntentRequest intentRequest)
+        {
+            slotCastTarget = SlotValueHelper.GetSlotValue(intentRequest, IntentNames.Slots.CastTarget);
+            spokenCastTarget = !string.IsNullOrWhiteSpace(slotCastTarget)
+                ? slotCastTarget
+                : sessionAttributes != null
+                    && sessionAttributes.TryGetValue(DialogCastTargetAttribute, out object? dialogTarget)
+                    && dialogTarget is string dialogName
+                    ? dialogName
+                    : null;
+        }
+
+        // JF-1028 item 1, the write half: when THIS request carried a SPOKEN-slot target
+        // and the pipeline's response stays open (a multi-turn confirm flow: the
+        // play-shape gate below has not replaced anything yet), stamp the target onto the
+        // response's session attributes so the confirm turn re-resolves it. The stamp
+        // rides on the ORIGINAL response object: if a later gate replaces the response
+        // (the cast confirmation, the spoken not-found), the stamped copy is discarded
+        // with it. Session-ending responses never carry it (the JF-387 shape; fresh plays
+        // end the session), so the override expires with the dialog by construction.
+        // A VideoApp.Launch response is NOT stamped: the seam only casts
+        // AudioPlayerPlayDirective shapes, so a VideoApp music launch (the seek-mode
+        // album concat) plays locally and must not leave the room armed for a later
+        // room-less play in the same dialog (review F3).
+        if (!string.IsNullOrWhiteSpace(slotCastTarget)
+            && skillResponse.Response != null
+            && skillResponse.Response.ShouldEndSession != true
+            && skillResponse.Response.Directives?.OfType<Directive.VideoAppLaunchDirective>().Any() != true)
+        {
+            skillResponse.SessionAttributes ??= new Dictionary<string, object>();
+            skillResponse.SessionAttributes[DialogCastTargetAttribute] = slotCastTarget;
+        }
 
         var castResolution = ResolveCastTargetOrLog(config, deviceId, pluginUser, spokenCastTarget);
         CastTargetBinding? binding = castResolution.Binding;
@@ -272,6 +343,14 @@ public sealed class CastDispatcher
         switch (outcome)
         {
             case CastOutcome.Launched:
+                // JF-1028 item 2: only a SUCCESSFUL spoken-target launch writes the
+                // last-room memory (a failed launch, a chain-resolution launch, and a
+                // non-cast path write nothing).
+                if (!string.IsNullOrWhiteSpace(spokenCastTarget))
+                {
+                    _lastSpokenTarget.Remember(deviceId, binding);
+                }
+
                 string speaker = string.IsNullOrWhiteSpace(binding.Label) ? binding.Host : binding.Label;
                 // The interceptor logging note: the response body snapshot logged above
                 // this line was taken BEFORE the cast seam and still carries the
@@ -306,8 +385,9 @@ public sealed class CastDispatcher
     /// <param name="userId">The plugin user id (the per-user named-default tier of the resolution).</param>
     /// <param name="deviceId">The requesting device id (the binding key).</param>
     /// <param name="command">The transport command.</param>
+    /// <param name="alexaContext">The Alexa request context (the local-playback fail-safe read of the memory tier, JF-1028 item 2); null is UNCERTAIN and the memory tier stands down.</param>
     /// <returns>The cast answer, or null to fall through.</returns>
-    public async Task<SkillResponse?> TryTransportCommandAsync(Request request, Guid userId, string deviceId, CastTransportCommand command)
+    public async Task<SkillResponse?> TryTransportCommandAsync(Request request, Guid userId, string deviceId, CastTransportCommand command, Context? alexaContext = null)
     {
         try
         {
@@ -322,20 +402,36 @@ public sealed class CastDispatcher
                 return null;
             }
 
-            // JF-1026: the transport seam carries NO spoken tier by design (the
-            // cast ask's slot is launch-path data; pause/stop/resume resolve the
-            // JF-1014 chain). Threading the spoken target here would need a
-            // per-request memory of the last voice-cast target, a design call
-            // that stays with JF-1012's recorded resume-vs-cast decision, not
-            // this change.
+            // JF-1026: the transport seam carries NO spoken slot tier (the cast ask's
+            // slot is launch-path data; pause/stop/resume resolve the JF-1014 chain).
+            // JF-1028 item 2 lands the designed memory instead: when the chain misses
+            // (no binding row, no default), the dispatcher's last-room memory of the
+            // device's most recent SUCCESSFUL spoken-target launch serves the command,
+            // so a bare 'pausa' after a voice cast reaches the receiver.
             var castResolution = ResolveCastTargetOrLog(config, deviceId, config.GetUserById(userId), spokenCastTarget: null);
             CastTargetBinding? binding = castResolution.Binding;
             ICastTarget? castTarget = castResolution.Target;
-            // The resolution core already filters blank hosts, so no Host re-check
-            // here; binding stays in the guard for the compiler's nullability only.
+
+            // The memory tier (JF-1028 item 2), only when the chain missed: the
+            // resolution core already filters blank hosts, so no Host re-check here.
             if (binding == null || castTarget == null)
             {
-                return null;
+                // Fail-safe to local (return null) when the dispatcher cannot verify
+                // the local device is free of content: a stale memory must never
+                // cast-stop the WRONG room after the local device started its own
+                // playback. EchoIsVerifiablyIdleForMemory is an IDLE allowlist, not an
+                // ownership denylist: active VideoApp playback commonly reports a bare
+                // STOPPED (the documented Echo Show shape) and a stalled local stream
+                // reports BUFFER_UNDERRUN, and neither may serve the memory.
+                if (!EchoIsVerifiablyIdleForMemory(alexaContext)
+                    || !_lastSpokenTarget.TryGet(deviceId, LastTargetMemoryTtl, out CastTargetBinding remembered)
+                    || (castTarget = _castTargets.FirstOrDefault(t => t.Matches(remembered))) == null)
+                {
+                    return null;
+                }
+
+                binding = remembered;
+                _logger.LogInformation("Cast: {Command} resolved from the last-room memory (device {DeviceId}, host {Host})", command, deviceId, binding.Host);
             }
 
             using var budgetCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(TransportCommandBudgetMs));
@@ -370,6 +466,60 @@ public sealed class CastDispatcher
             _logger.LogWarning(ex, "Cast transport command fault on device {DeviceId}, falling through to the Echo answer", deviceId);
             return null;
         }
+    }
+
+    /// <summary>
+    /// The ONE 'the Echo itself owns playback' predicate (JF-1012 code-review A1,
+    /// hoisted JF-1028): true when the requesting Echo's own AudioPlayer holds content
+    /// (PLAYING, or PAUSED with a stream token). The transport handlers gate their cast
+    /// call on its negation. The last-room memory tier uses the STRICTER
+    /// <see cref="EchoIsVerifiablyIdleForMemory"/> allowlist instead, because for a
+    /// memory hit the question is not who owns the word but whether the local device is
+    /// PROVABLY free of content.
+    /// </summary>
+    /// <param name="alexaContext">The Alexa request context; null and unreadable activity read as NOT owning.</param>
+    /// <returns>True when the Echo verifiably holds content.</returns>
+    public static bool EchoOwnsPlayback(Context? alexaContext)
+    {
+        PlaybackState? audioPlayer = alexaContext?.AudioPlayer;
+        string? activity = audioPlayer?.PlayerActivity;
+        if (string.IsNullOrEmpty(activity))
+        {
+            return false;
+        }
+
+        if (string.Equals(activity, "PLAYING", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return string.Equals(activity, "PAUSED", StringComparison.Ordinal)
+            && !string.IsNullOrEmpty(audioPlayer?.Token);
+    }
+
+    /// <summary>
+    /// The last-room memory's read-time allowlist (JF-1028 item 2, review F1): true
+    /// ONLY on the provably-content-free shapes. IDLE and FINISHED are the two terminal
+    /// idle states; PAUSED without a stream token holds no content. Every other
+    /// activity is UNCERTAIN and fails safe to local: STOPPED is the documented shape
+    /// active VideoApp playback reports on an Echo Show (a bare STOPPED while the video
+    /// plays, CLAUDE.md Stop/Session Routing reference), BUFFER_UNDERRUN/BUFFERING are a
+    /// stalled local stream, and an unknown future value or a missing Context proves
+    /// nothing. An ownership denylist (the EchoOwnsPlayback negation) would route the
+    /// VideoApp and stalled-stream shapes straight into the memory tier and pause the
+    /// wrong room.
+    /// </summary>
+    /// <param name="alexaContext">The Alexa request context; null is UNCERTAIN.</param>
+    /// <returns>True only on the provably idle shapes.</returns>
+    private static bool EchoIsVerifiablyIdleForMemory(Context? alexaContext)
+    {
+        PlaybackState? audioPlayer = alexaContext?.AudioPlayer;
+        return audioPlayer?.PlayerActivity switch
+        {
+            "IDLE" or "FINISHED" => true,
+            "PAUSED" => string.IsNullOrEmpty(audioPlayer.Token),
+            _ => false,
+        };
     }
 
     /// <summary>
