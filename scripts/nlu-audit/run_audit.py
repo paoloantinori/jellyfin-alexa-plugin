@@ -60,6 +60,16 @@ def load_models() -> dict[str, dict]:
 # Entry shape: intent -> {slot: the one locale whose samples reference it}.
 PARITY_SLOT_EXCEPTIONS: dict[str, dict[str, str]] = {
     "ShufflePlayIntent": {"album": "en-US"},
+    # JF-1026: the CastTarget scaffold (the type seed, the slot declaration,
+    # the dialog entry, the ElicitSlots table row) rides every locale because
+    # the JF-613 lockstep compares ONE C# table against all 17 dialog sections;
+    # the spoken-cast SAMPLES are it-IT-only by the measured-absent rule (the
+    # 16-locale sample gap tracked on the JF-1026/JF-1027 task). The dead-slot
+    # precedent named on the JF-1026 card is ShufflePlayIntent's album above.
+    "PlaySongIntent": {"castTarget": "it-IT"},
+    "PlayAlbumIntent": {"castTarget": "it-IT"},
+    "PlayArtistSongsIntent": {"castTarget": "it-IT"},
+    "PlayMoodMusicIntent": {"castTarget": "it-IT"},
 }
 
 
