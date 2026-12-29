@@ -307,6 +307,11 @@ including the zu-form synonyms; the coordinator-addendum sentinels
 Wiederholung an/aus and zufallswiedergabe aktivieren stayed green on every
 arm).
 
-The fr-FR bracket is the remaining arm (launched 2026-12-30 ~00:47; its
-recovery pattern is identical: the R2 skip-deploy probe is the baseline
-when R1 times out).
+The fr-FR bracket is the remaining arm (launched 2026-12-30 00:50, chain
+script /tmp/jf1027p3/chain_fr.sh mirroring chain_de.sh; its recovery
+pattern is identical and twice-proven: when R1 times out at the 600s build
+wait, the R2 skip-deploy probe IS the verified control baseline, and the
+verdict compares are R2-vs-R3 (candidate) and R2-vs-R4 (control-last,
+expect-zero). The de-DE numbers above are the template for reading the
+results; the it-IT trimmed shape is the only per-locale divergence and it
+is already committed).
