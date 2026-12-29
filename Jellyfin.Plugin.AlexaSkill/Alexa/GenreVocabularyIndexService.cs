@@ -25,7 +25,9 @@ namespace Jellyfin.Plugin.AlexaSkill.Alexa;
 /// this index warms the same vocabulary server-wide at startup, so the miss tail
 /// reads pure in-memory data with zero post-miss queries (the JF-994 constraint)
 /// in every household. The kana tier itself is untouched and keeps its
-/// request-scoped cache: this index serves ONLY the suggestion read.
+/// request-scoped cache: this index serves the suggestion read and the JF-1033
+/// spoken-genre resolution (the normalized match universe and the map back to
+/// the raw tags, derived from the same candidates at publish).
 /// <para>
 /// Scope shape: the load is server-wide (both genre item kinds, the shared
 /// <see cref="SearchService.MaxGenreVocabulary"/> bound, name-deduplicated like
@@ -85,6 +87,52 @@ public class GenreVocabularyIndexService : DebouncedLibraryIndexService<GenreVoc
         // query). The leak is names only: the retry query still enforces the
         // user's library access.
         return Cache.GenreVocabulary.SuggestNames(CurrentSnapshot.Candidates);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<string>? ResolveGenreTags(string spokenGenre, int threshold)
+    {
+        // Layer-2 choke point, the same contract as SuggestGenreNames: a
+        // present-but-cold index THROWS so no caller can silently read warming
+        // state as "no resolution". The ONE caller is the PlayByGenre miss-path
+        // rescue tier, which catches the refusal and degrades to the artist
+        // fallback and the plain Tell (the enrichment precedent); a DISABLED
+        // index degrades instead: null, treat-as-absent.
+        IndexWarmingGate.EnsureReady(this);
+
+        if (!IsReady)
+        {
+            return null;
+        }
+
+        // Pin one snapshot (JF-432): the universe and the map come from the same
+        // published state, never a torn old/new mix.
+        GenreVocabularyIndexSnapshot snapshot = CurrentSnapshot;
+        if (snapshot.Resolution.Universe.Count == 0)
+        {
+            return null;
+        }
+
+        // The RANKING entry is the measured requirement (JF-1029): the canonical
+        // FindBestMatchWithScore measured 31/59, BELOW the exact match's 38,
+        // because its containment early exit lets longer containing tags
+        // ('alternative pop' for 'pop') and, through the JF-342 exemption, short
+        // contained tags ('rock' for 'alt rock') steal exact matches. The ranking
+        // entry measured 52/59 on the same universe (its band and tie-break
+        // differences flip zero phrases there).
+        string normalizedQuery = GenreTagNormalization.NormalizeGenre(spokenGenre);
+        List<string> ranked = FuzzyMatcher.RankMatches(normalizedQuery, snapshot.Resolution.Universe, static t => t, threshold);
+        if (ranked.Count == 0)
+        {
+            return null;
+        }
+
+        // Every universe entry is built FROM a raw tag, so a miss here is
+        // structurally impossible; the TryGetValue fail-closed to null is the
+        // defensive shape only.
+        return snapshot.Resolution.QueryTagsByNormalizedTag.TryGetValue(ranked[0], out IReadOnlyList<string>? tags)
+            ? tags
+            : null;
     }
 
     /// <inheritdoc />

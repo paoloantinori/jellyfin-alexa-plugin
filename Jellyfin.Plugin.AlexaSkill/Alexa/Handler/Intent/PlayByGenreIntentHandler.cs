@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Alexa.NET;
@@ -148,14 +149,14 @@ public class PlayByGenreIntentHandler : BaseHandler
         // artist fallback, which is the pre-JF-642 outcome for a genre miss).
         string genreQuery = canonicalGenre ?? Util.KatakanaRomanizer.Romanize(genreSlot);
 
-        Task<IReadOnlyList<BaseItem>> GetGenreItemsAsync(string genre)
+        Task<IReadOnlyList<BaseItem>> GetGenreItemsAsync(IReadOnlyList<string> genres)
         {
             var query = new InternalItemsQuery
             {
                 User = jellyfinUser,
                 Recursive = true,
                 Limit = MaxQueryResults,
-                Genres = new[] { genre },
+                Genres = genres.ToArray(),
                 IncludeItemTypes = FilterByContentAccess(new[] { BaseItemKind.Audio }),
                 OrderBy = new[] { (ItemSortBy.Random, SortOrder.Ascending) },
                 DtoOptions = new DtoOptions(true)
@@ -165,24 +166,52 @@ public class PlayByGenreIntentHandler : BaseHandler
             return RetryAsync(() => _libraryManager.GetItemList(query), "GetGenreItems", cancellationToken);
         }
 
-        IReadOnlyList<BaseItem> items = await GetGenreItemsAsync(genreQuery).ConfigureAwait(false);
+        IReadOnlyList<BaseItem> items = await GetGenreItemsAsync(new[] { genreQuery }).ConfigureAwait(false);
 
+        string? kanaResolvedGenre = null;
         if (items.Count == 0)
         {
             // JF-643: resolve a kana slot against the library's genre vocabulary
             // and re-query with the canonical tag (full contract, gate, and cache
             // on SearchService.ResolveKanaGenreTagAsync, ONE definition since the
             // JF-645 lift). A no-match falls through to the artist fallback and
-            // not-found unchanged.
-            string? resolvedGenre = await Search.ResolveKanaGenreTagAsync(
+            // not-found unchanged. The resolved tag is kept for the JF-1033
+            // tier's skip below.
+            kanaResolvedGenre = await Search.ResolveKanaGenreTagAsync(
                 canonicalGenre, genreSlot, jellyfinUser, user, _libraryManager, _genreVocabularyCache, cancellationToken).ConfigureAwait(false);
-            if (resolvedGenre != null)
+            if (kanaResolvedGenre != null)
             {
                 Logger.LogInformation(
                     "PlayByGenre: kana genre '{Query}' resolved to library tag '{Genre}' (JF-643)",
-                    genreQuery, resolvedGenre);
-                items = await GetGenreItemsAsync(resolvedGenre).ConfigureAwait(false);
+                    genreQuery, kanaResolvedGenre);
+                items = await GetGenreItemsAsync(new[] { kanaResolvedGenre }).ConfigureAwait(false);
             }
+        }
+
+        // JF-1033: the normalized resolution tier's item leg (the read, the
+        // re-query with the RAW tags carrying the winner, and the playable copy).
+        // The exact query only plays a spoken phrase that equals a library tag
+        // verbatim (38 of the 59 measured phrases); resolving the value against
+        // the background-warmed genre vocabulary's NORMALIZED universe (compound
+        // tags split on ';', case/hyphen/ampersand variants folded, junk tags
+        // dropped, the RANK-mode matcher entry) reaches the measured 52/59. The
+        // call site runs it ONLY after the artist fallback also missed, so the
+        // tier is strictly additive over today's outcomes.
+        async Task<List<BaseItem>> ResolveNormalizedGenreItemsAsync()
+        {
+            IReadOnlyList<string>? normalizedTags = TryResolveIndexedGenreTags(genreQuery, user);
+            if (normalizedTags is not { Count: > 0 })
+            {
+                return new List<BaseItem>();
+            }
+
+            Logger.LogInformation(
+                "PlayByGenre: genre '{Query}' normalized-resolved to {Count} library tag(s) via the genre vocabulary index (JF-1033): {Tags}",
+                genreQuery,
+                normalizedTags.Count,
+                string.Join(", ", normalizedTags.Take(5)) + (normalizedTags.Count > 5 ? ", ..." : string.Empty));
+            IReadOnlyList<BaseItem> resolved = await GetGenreItemsAsync(normalizedTags).ConfigureAwait(false);
+            return PlaybackLaunchBuilder.CopyPlayableAudioLaunchItems(resolved, Logger, "PlayByGenre");
         }
 
         // JF-979: drop genre items the audio launch can never play, from the
@@ -201,6 +230,12 @@ public class PlayByGenreIntentHandler : BaseHandler
             // captured as the genre. Mirror the PlayMoodMusic recovery: try the shared
             // cross-media artist fallback (word-count guard + threshold inside); on a
             // miss fall through to the genre not-found unchanged.
+            // The fallback keeps precedence over the JF-1033 tier below by DESIGN
+            // (review finding F1): a title that fuzzy-matches BOTH an artist and a
+            // genre word ("metallica" resolves genre "metal" at containment 90 and
+            // artist "Metallica" at a confident score) must keep playing the
+            // ARTIST, which is what today's behavior already did; the genre tier
+            // only rescues requests the fallback could not.
             SkillResponse? artistFallback = await CrossMedia.TryEntityFallbackAsync(
                 genreSlot, jellyfinUser!, user, session, context, locale,
                 _libraryManager, _userDataManager, _queueManager, _artistIndex,
@@ -210,6 +245,26 @@ public class PlayByGenreIntentHandler : BaseHandler
                 return artistFallback;
             }
 
+            // JF-1033: the normalized resolution, run last among the rescues.
+            // Skipped when the kana tier already resolved (its re-query just
+            // missed; resolving the same value again would re-query the same raw
+            // tags, review finding F4). A resolution that still returns no
+            // playable items falls through to the not-found Tell unchanged.
+            // Residue NOT addressed here by decision (the declined model spike):
+            // the translation gaps (colonne sonore, colonna sonora) and the
+            // synonym gap (musica leggera). Known measured cost, the accepted
+            // arm: two no-tag phrases ('swing', 'reggaeton') accept a wrong
+            // containment scorer at 90 and play the containing genre (the
+            // measurement's no-tag class,
+            // claudedocs/measurement_genre-tag-matching_2026-12-29.md).
+            if (kanaResolvedGenre == null)
+            {
+                playableItems = await ResolveNormalizedGenreItemsAsync().ConfigureAwait(false);
+            }
+        }
+
+        if (playableItems.Count == 0)
+        {
             LogMiss("NotFoundGenre", intentRequest);
             return ResponseBuilder.Tell(BuildGenreMissSpeech(locale, genreSlot, TryBuildIndexedGenreSuggestions()));
         }
@@ -280,6 +335,36 @@ public class PlayByGenreIntentHandler : BaseHandler
         catch (Exceptions.SkillWarmingUpException)
         {
             Logger.LogDebug("PlayByGenre: skipping genre suggestions during genre vocabulary index warm-up");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// JF-1033: the normalized-genre resolution read, warm-index ONLY (the same
+    /// degradation contract as the suggestion read): null on an absent index, on
+    /// the warming refusal (caught here: this tier RESCUES a miss, it must never
+    /// replace a real answer with a SkillWarmingUp escape), on a disabled or
+    /// empty index, and when no normalized candidate reaches the user's fuzzy
+    /// threshold. A non-null result is the raw tag list the exact Genres query
+    /// replays.
+    /// </summary>
+    /// <param name="genreQuery">The genre query text as built for the exact query.</param>
+    /// <param name="user">The plugin user (per-user fuzzy threshold override).</param>
+    /// <returns>The raw library tags to query, or null when the tier has nothing.</returns>
+    private IReadOnlyList<string>? TryResolveIndexedGenreTags(string genreQuery, Entities.User user)
+    {
+        if (_genreVocabularyIndex == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return _genreVocabularyIndex.ResolveGenreTags(genreQuery, FuzzyMatcher.GetDefaultThreshold(user));
+        }
+        catch (Exceptions.SkillWarmingUpException)
+        {
+            Logger.LogDebug("PlayByGenre: skipping normalized genre resolution during genre vocabulary index warm-up");
             return null;
         }
     }

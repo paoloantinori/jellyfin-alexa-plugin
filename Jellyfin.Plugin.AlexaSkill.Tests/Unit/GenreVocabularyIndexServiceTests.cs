@@ -277,4 +277,136 @@ public class GenreVocabularyIndexServiceTests : PluginTestBase
 
         Assert.Equal("Jazz", service.SuggestGenreNames()); // frozen copy, not a view of the loader's list
     }
+
+    // --- JF-1033: the spoken-genre resolution read ---
+
+    private static List<BaseItem> Tags(params string[] names)
+    {
+        var rows = new List<BaseItem>(names.Length);
+        foreach (string name in names)
+        {
+            rows.Add(new MusicGenre { Name = name, Id = Guid.NewGuid() });
+        }
+
+        return rows;
+    }
+
+    // The measured requirement: the RANK-mode pick. A longer containing tag
+    // ('Alternative Pop' for 'pop', listed FIRST so the candidate order gives
+    // the steal its best shot) must not win the exact-normalized match; the
+    // canonical FindBestMatchWithScore entry lost 21 phrases exactly this way
+    // (JF-1029's ranked-steal table).
+    [Fact]
+    public async Task ResolveGenreTags_RankMode_PicksTheExactNormalizedWinner_JF1033()
+    {
+        var service = CreateService(Tags("Alternative Pop", "Pop"));
+        await service.StartAsync(CancellationToken.None);
+
+        Assert.Equal(new[] { "Pop" }, service.ResolveGenreTags("pop", FuzzyMatcher.DefaultThreshold));
+    }
+
+    // The reverse steal: the JF-342 containment exemption keeps a short
+    // contained tag ('rock' inside 'alt rock') at 90; the ranking entry's
+    // exact-100 return still takes the full name.
+    [Fact]
+    public async Task ResolveGenreTags_RankMode_ShortContainedTagDoesNotSteal_JF1033()
+    {
+        var service = CreateService(Tags("Rock", "Alt Rock"));
+        await service.StartAsync(CancellationToken.None);
+
+        Assert.Equal(new[] { "Alt Rock" }, service.ResolveGenreTags("alt rock", FuzzyMatcher.DefaultThreshold));
+    }
+
+    // A compound-tag genre spoken bare resolves to the compound string, the
+    // only spelling the exact Genres filter replays for its components (the
+    // task's device-check case).
+    [Fact]
+    public async Task ResolveGenreTags_CompoundComponentSpokenBare_MapsToTheCompoundTag_JF1033()
+    {
+        var service = CreateService(Tags("Disco;Electro;Funk"));
+        await service.StartAsync(CancellationToken.None);
+
+        Assert.Equal(new[] { "Disco;Electro;Funk" }, service.ResolveGenreTags("disco", FuzzyMatcher.DefaultThreshold));
+    }
+
+    // Case, hyphen, and ampersand variants of a spoken phrase resolve to the
+    // one raw tag carrying the same normalized form.
+    [Fact]
+    public async Task ResolveGenreTags_FoldsCaseHyphenAndAmpersandVariants_JF1033()
+    {
+        var service = CreateService(Tags("Hip-Hop", "Contemporary R&B"));
+        await service.StartAsync(CancellationToken.None);
+
+        Assert.Equal(new[] { "Hip-Hop" }, service.ResolveGenreTags("Hip Hop", FuzzyMatcher.DefaultThreshold));
+        Assert.Equal(new[] { "Contemporary R&B" }, service.ResolveGenreTags("contemporary r&b", FuzzyMatcher.DefaultThreshold));
+    }
+
+    // The junk rule at the read: 'A', '---', '254', and the numeric-prefix
+    // artifacts never win, and a spoken junk-shaped value resolves to nothing.
+    [Fact]
+    public async Task ResolveGenreTags_JunkTagsNeverWin_JF1033()
+    {
+        var service = CreateService(Tags("A", "---", "254", "17 Rock", "Rock"));
+        await service.StartAsync(CancellationToken.None);
+
+        Assert.Equal(new[] { "Rock" }, service.ResolveGenreTags("rock", FuzzyMatcher.DefaultThreshold));
+        Assert.Null(service.ResolveGenreTags("a", FuzzyMatcher.DefaultThreshold));
+        Assert.Null(service.ResolveGenreTags("254", FuzzyMatcher.DefaultThreshold));
+    }
+
+    // Below the caller's threshold: null, the plain miss (the tier must refuse
+    // cleanly, not play something wrong; the translation-gap phrases behaved
+    // this way in the measurement).
+    [Fact]
+    public async Task ResolveGenreTags_BelowThreshold_ReturnsNull_JF1033()
+    {
+        var service = CreateService(Tags("Rock"));
+        await service.StartAsync(CancellationToken.None);
+
+        Assert.Null(service.ResolveGenreTags("xyzzyfoo", FuzzyMatcher.DefaultThreshold));
+    }
+
+    // The threshold is the caller's decision (the per-user override flows
+    // through FuzzyMatcher.GetDefaultThreshold at the handler): 'roc' sits at
+    // containment 90 against 'rock', so a raised bar refuses it.
+    [Fact]
+    public async Task ResolveGenreTags_HonorsTheCallerThreshold_JF1033()
+    {
+        var service = CreateService(Tags("Rock"));
+        await service.StartAsync(CancellationToken.None);
+
+        Assert.Equal(new[] { "Rock" }, service.ResolveGenreTags("roc", FuzzyMatcher.DefaultThreshold));
+        Assert.Null(service.ResolveGenreTags("roc", 95));
+    }
+
+    // The Layer-2 choke point, pinned for the resolution read exactly as for
+    // the suggestion read: a present-but-cold index THROWS (the handler's miss
+    // tier catches and degrades).
+    [Fact]
+    public void ResolveGenreTags_WhileWarming_Throws()
+    {
+        var service = CreateService();
+        Assert.False(service.IsReady);
+
+        Assert.Throws<SkillWarmingUpException>(() => service.ResolveGenreTags("rock", FuzzyMatcher.DefaultThreshold));
+    }
+
+    // The give-up path degrades the resolution read the same way as the
+    // suggestion read: null, treat-as-absent.
+    [Fact]
+    public async Task ResolveGenreTags_DisabledIndex_ReturnsNull()
+    {
+        var service = CreateServiceWithLoad(() => throw new InvalidOperationException("db down"), TimeSpan.FromMilliseconds(5));
+        try
+        {
+            await service.StartAsync(CancellationToken.None);
+
+            Assert.True(await WaitUntilAsync(() => service.IsDisabled), "index should disable itself after the failed-load give-up threshold");
+            Assert.Null(service.ResolveGenreTags("rock", FuzzyMatcher.DefaultThreshold));
+        }
+        finally
+        {
+            service.Dispose();
+        }
+    }
 }
