@@ -61,3 +61,15 @@ THE THREE ROWS, ALL GREEN ON THE LIVE DEPLOYED MODEL:
 So the lab red did NOT transfer to the live state on deployed content. The battery totals on the deployed model: 334 rows, 318 direct matches plus 13 rows whose 'expected' is the pipe-joined set 'LoopSongOnIntent|AMAZON.LoopOnIntent' with LoopSongOnIntent selected (acceptable: effectively 331/334 green). The three exceptions: 'metti pulp fiction' no_selection (the documented skip), 'pleia matrix' no_selection (the documented JF-844-family no-winner), 'suonare la musica di ligabue' a SMAPI transient error (instrument, not model).
 
 WHAT THIS MEANS FOR THE PHASE-2 DECISION: the probable cost of option (a) is now MEASURED as zero on today's deployed content, not estimated at one row. Still unmeasured: whether the three rows stay green on PHASE-2 content live (the lab, which lacks the catalog, says red there). If the maintainer chooses (a): merge with the F2 de-DE twin fix, run the wave, then immediately re-read these three rows with a --live run (the 20261229-160139 run is the pre-wave control). Worst case, some rows go red live until the next content change; the cheap exit is reverting the it-IT PostPlay rows, which is itself just another content change.
+
+
+## Update 2026-12-29 night: THE MAINTAINER'S DECISION on phase 2 (relayed by fable-jf; the maintainer answered 'ok' to 'proceed with the merge under these conditions')
+
+Option (a): merge phase 2 COMPLETE, Italian included, signing off the three-row residual (measured green live in run 20261229-160139, which remains the pre-wave control). FOUR CONDITIONS, in order:
+
+1. The merge itself (as above).
+2. In the SAME sitting, BEFORE the merge: the missing de-DE wrapper twin (the zu form and its synonym), and the it-IT PostPlayOn string fix: it says 'continuerai con musica simile' and must say 'continuero'' (Alexa speaks in FIRST PERSON); check the same verbal person in the other locales.
+3. BEFORE the wave: VALID candidate readings for en-US and de-DE on the FINAL tree (none exist today; runs 131951 and 135651 failed on build timeout). Check the worker's lab_driver2.sh (PID 677602) is not running before launching anything on the lab skill. If en-US or de-DE show a G->R flip on a row whose static class is NOT NO_SAMPLE_MATCH (a row with a literal model row covering it): STOP and report to the maintainer instead of running the wave.
+4. Immediately AFTER the wave: --live re-read of the three it-IT rows against today's control. If any is red: report to the maintainer immediately with the outcome; do NOT attempt a third content tweak on my own initiative.
+
+Phases 3 through 5 stay put until the maintainer's word. Execution order: this record first (context is scarce), then the branch fixes, regen + validators + full battery, the two lab candidate readings, the merge, the wave, the live re-read.
