@@ -1,0 +1,21 @@
+# JF-1027 phase-2 flip-check: the six rows that moved pass-to-fail on the
+# r3c-cand2-it candidate (the card's noise clause: one re-probe on the SAME
+# deployed candidate before attributing an H2 steal).
+locale: it-IT
+tests:
+  - utterance: "Suona imagine di john lennon"
+    expected_intent: PlaySongIntent
+    expected_slots: {}
+  - utterance: "mettere la stagione 1 episodio 3 di murderbot"
+    expected_intent: PlayEpisodeIntent
+    expected_slots: {}
+  - utterance: "mettere la stagione uno episodio tre di murderbot"
+    expected_intent: PlayEpisodeIntent
+    expected_slots: {}
+  - utterance: "mettere musica di nora jones"
+    expected_intent: PlayMoodMusicIntent
+    expected_slots: {}
+  - utterance: "suona la canzone sugar free jazz"
+    expected_intent: PlaySongIntent
+    expected_slots: {}
+  - utterance: "metti la serie sailor moon"

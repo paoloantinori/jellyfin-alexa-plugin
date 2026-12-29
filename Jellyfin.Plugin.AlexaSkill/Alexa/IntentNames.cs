@@ -135,6 +135,17 @@ internal static class IntentNames
     /// batch rather than widening the drift debt).
     /// </summary>
     public const string PodcastAdvance = "PodcastAdvanceIntent";
+
+    /// <summary>
+    /// JF-1027 phase 2: the per-user post-play behavior setter
+    /// (Stop/AutoPlay, see <see cref="Jellyfin.Plugin.AlexaSkill.Configuration.PostPlayBehavior"/>).
+    /// Declared in all 17 locales like the whole voice-setter family (the
+    /// drift-debt rule). The two values map to the user's INTENT, not to a
+    /// literal on/off: AutoPlay is "when it ends, keep going with similar
+    /// music", Stop is "when it ends, stop"; the ids "on"/"off" of the shared
+    /// OnOffMode vocabulary carry the mapping ("on" = AutoPlay, "off" = Stop).
+    /// </summary>
+    public const string PostPlayBehavior = "PostPlayBehaviorIntent";
     public const string ShowPhotoAlbum = "ShowPhotoAlbumIntent";
 
     public const string AmazonFallback = "AMAZON.FallbackIntent";
@@ -244,6 +255,15 @@ internal static class IntentNames
 
         /// <summary>JF-1017: the on/off slot on PodcastAdvanceIntent (all 17 locales since JF-1027 phase 1).</summary>
         public const string PodcastAdvanceAction = "advance";
+
+        /// <summary>
+        /// JF-1027 phase 2: the decision slot on PostPlayBehaviorIntent, typed
+        /// OnOffMode in all 17 locales (the shared-type-by-construction rule:
+        /// the PostPlay intent phrases ride the shared block as SYNONYMS of
+        /// the existing on/off pair only, never new values (SMAPI
+        /// DuplicateIdWithinSameSlot) and never a per-setter type copy).
+        /// </summary>
+        public const string PostPlayMode = "postplay";
 
         /// <summary>
         /// JF-1026: the request-time cast target slot on the it-IT music play

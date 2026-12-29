@@ -1,0 +1,30 @@
+# JF-1027 phase-2 workingset: the PostPlay second-row battery for fr-FR.
+# Rows: the 2 new pins, the radio/resume/continue sentinels (the Gate-1
+# same-word surfaces: the similarity phrases are radio rows, 'continua'-class
+# words are ShowMore/Resume carriers), the sibling PodcastAdvance rows, and
+# the bare similarity rows as observation rows (no expectation: the radio
+# families must keep them).
+locale: fr-FR
+tests:
+  - utterance: "de continuer avec une musique similaire quand la musique se termine"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+  - utterance: "quand la musique se termine arrête-toi à la fin"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+  - utterance: "Lis la radio jazz fm"
+    expected_intent: PlayChannelIntent
+    expected_slots: {}
+  - utterance: "Continuer à regarder"
+    expected_intent: ContinueWatchingIntent
+    expected_slots: {}
+  - utterance: "d'activer l'avance automatique des podcasts"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots: {}
+  - utterance: "active l'avance automatique des podcasts"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots: {}
+  - utterance: "enchaîne avec une musique similaire"
+  - utterance: "arrête la lecture"

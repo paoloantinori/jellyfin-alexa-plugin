@@ -633,6 +633,19 @@
         ]
       },
       {
+        "name": "PostPlayBehaviorIntent",
+        "samples": [
+          "曲が終わったら {postplay}",
+          "音楽が終わったら {postplay}"
+        ],
+        "slots": [
+          {
+            "name": "postplay",
+            "type": "OnOffMode"
+          }
+        ]
+      },
+      {
         "name": "BrowseLibraryIntent",
         "slots": [
           {
@@ -1007,7 +1020,11 @@
               "synonyms": [
                 "オン",
                 "有効にして",
-                "つけて"
+                "つけて",
+                "似たような曲を続けて再生して",
+                "似た曲を続けて",
+                "続けて再生して",
+                "似たような音楽を続けて"
               ]
             },
             "id": "on"
@@ -1018,7 +1035,10 @@
               "synonyms": [
                 "オフ",
                 "無効にして",
-                "止めて"
+                "止めて",
+                "止めて",
+                "再生を停止して",
+                "そこで止めて"
               ]
             },
             "id": "off"
@@ -1034,7 +1054,11 @@
               "synonyms": [
                 "オン",
                 "有効にして",
-                "つけて"
+                "つけて",
+                "似たような曲を続けて再生して",
+                "似た曲を続けて",
+                "続けて再生して",
+                "似たような音楽を続けて"
               ]
             },
             "id": "on"
@@ -1045,7 +1069,10 @@
               "synonyms": [
                 "オフ",
                 "無効にして",
-                "止めて"
+                "止めて",
+                "止めて",
+                "再生を停止して",
+                "そこで止めて"
               ]
             },
             "id": "off"
@@ -2020,6 +2047,18 @@
           {
             "name": "advance",
             "type": "PodcastAdvanceMode",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "PostPlayBehaviorIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "postplay",
+            "type": "OnOffMode",
             "confirmationRequired": false,
             "elicitationRequired": false
           }

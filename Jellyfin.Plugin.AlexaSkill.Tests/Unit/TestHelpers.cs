@@ -834,6 +834,30 @@ internal static class TestHelpers
         => CreateSlotsIntent(intentName, slots, "en-US");
 
     /// <summary>
+    /// JF-1027: the ONE voice-setter request builder (the hoist pattern on the
+    /// second near-identical copy: the PodcastAdvance and PostPlay setter
+    /// suites build the same resolved-single-slot intent request shape). A
+    /// null slot lands as no entry (the absent-slot not-understood legs).
+    /// </summary>
+    /// <param name="intentName">The setter intent name.</param>
+    /// <param name="slotName">The decision slot name.</param>
+    /// <param name="slot">The resolved slot (any ER shape), or null.</param>
+    /// <param name="locale">The request locale.</param>
+    /// <param name="dialogState">The dialog state.</param>
+    /// <returns>The intent request.</returns>
+    internal static IntentRequest CreateResolvedSlotIntent(
+        string intentName, string slotName, Slot? slot, string locale = "it-IT", string dialogState = "COMPLETED")
+    {
+        var intent = new Intent { Name = intentName, Slots = new Dictionary<string, Slot>() };
+        if (slot != null)
+        {
+            intent.Slots[slotName] = slot;
+        }
+
+        return new IntentRequest { Intent = intent, Locale = locale, RequestId = "test-req", DialogState = dialogState };
+    }
+
+    /// <summary>
     /// The locale-taking twin of the params overload above (JF-994: the
     /// genre/decade/miss-logging suites exercise non-en-US locale strings; C#
     /// forbids an optional parameter after a params array, so the locale rides

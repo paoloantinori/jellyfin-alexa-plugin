@@ -544,6 +544,25 @@ intents:
   samples:
   - "{advance} l'avance automatique des balados"
   - de {advance} l'avance automatique des balados
+# JF-1027 phase 2: the per-user post-play behavior setter (the second row of the
+# voice-setter family; the first is PodcastAdvanceIntent). The setting maps to the
+# user's INTENT, not a literal on/off: AutoPlay = "when it ends, keep going with
+# similar music", Stop = "when it ends, stop"; the shared OnOffMode ids "on"/"off"
+# carry the mapping. Slotted samples ONLY (anti-pattern #1).
+# COLLISION RULE (Gate-1): the Gate-1 lookup found no bare similarity row in this locale, so the fills ride
+# freely behind the end-of-song carrier (the JF-1027 phase-2 collision rule)
+# The wrapper twin rides by construction: the value at the slot is the form the
+# one-shot wrapper tail presents, so the slotted natural row and its wrapper
+# twin share the same slot (the JF-965 twin rule).
+- name: PostPlayBehaviorIntent
+  samples:
+  - quand la musique se termine {postplay}
+  - quand un morceau se termine {postplay}
+  - de {postplay} quand la musique se termine
+  slots:
+  - name: postplay
+    type: OnOffMode
+
 - name: SearchMediaIntent
   slots:
   - name: query
@@ -816,6 +835,9 @@ types:
       - activation
       - allume
       - d'activer
+      - continue avec une musique similaire
+      - enchaîne avec une musique similaire
+      - continuer avec une musique similaire
     - value: désactiver
       id: "off"
       synonyms:
@@ -823,9 +845,17 @@ types:
       - désactivation
       - arrête
       - de désactiver
-  # JF-1017's live setter type; the name is unchanged and its values delegate
-  # to the shared block above through the YAML alias, so the two types can
-  # never drift within a locale.
+      - arrête-toi à la fin
+      - arrête la lecture à la fin
+      - s'arrêter
+      - s'arrêter à la fin
+      # REWORK NOTE (the jf1027-phase2 card, corrected root cause): a slot
+      # type's value IDs must be UNIQUE within the type (SMAPI
+      # DuplicateIdWithinSameSlot), so a second setter can NOT add new values
+      # to this shared block: its decision phrases ride as SYNONYMS of the
+      # existing on/off pair. See the corrected it-IT template for the full
+      # record (the first phase-2 candidate failed to build on this exact
+      # check).
   PodcastAdvanceMode:
     values: *onoff_values
   SpeedRate:
@@ -1188,6 +1218,14 @@ dialog:
       type: PodcastAdvanceMode
       confirmationRequired: false
       elicitationRequired: false
+  - name: PostPlayBehaviorIntent
+    confirmationRequired: false
+    slots:
+    - name: postplay
+      type: OnOffMode
+      confirmationRequired: false
+      elicitationRequired: false
+
   - name: RateItemIntent
     confirmationRequired: false
     slots:

@@ -103,6 +103,20 @@
         ]
       },
       {
+        "name": "PostPlayBehaviorIntent",
+        "samples": [
+          "quando finisce {postplay}",
+          "quando la musica finisce {postplay}",
+          "di {postplay} quando la musica finisce"
+        ],
+        "slots": [
+          {
+            "name": "postplay",
+            "type": "OnOffMode"
+          }
+        ]
+      },
+      {
         "name": "LoopAllOffIntent",
         "samples": [
           "Disattiva loop",
@@ -2676,7 +2690,11 @@
                 "attiva",
                 "attivazione",
                 "accendi",
-                "accendere"
+                "accendere",
+                "continua",
+                "continuare",
+                "continua con musica simile",
+                "continuare con musica simile"
               ]
             },
             "id": "on"
@@ -2688,7 +2706,11 @@
                 "disattiva",
                 "disattivazione",
                 "spegni",
-                "spegnere"
+                "spegnere",
+                "fermati",
+                "fermarsi",
+                "fermati alla fine",
+                "fermarsi alla fine"
               ]
             },
             "id": "off"
@@ -2705,7 +2727,11 @@
                 "attiva",
                 "attivazione",
                 "accendi",
-                "accendere"
+                "accendere",
+                "continua",
+                "continuare",
+                "continua con musica simile",
+                "continuare con musica simile"
               ]
             },
             "id": "on"
@@ -2717,7 +2743,11 @@
                 "disattiva",
                 "disattivazione",
                 "spegni",
-                "spegnere"
+                "spegnere",
+                "fermati",
+                "fermarsi",
+                "fermati alla fine",
+                "fermarsi alla fine"
               ]
             },
             "id": "off"
@@ -3995,6 +4025,18 @@
           {
             "name": "advance",
             "type": "PodcastAdvanceMode",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "PostPlayBehaviorIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "postplay",
+            "type": "OnOffMode",
             "confirmationRequired": false,
             "elicitationRequired": false
           }

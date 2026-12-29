@@ -344,5 +344,8 @@
   "PodcastAdvanceOn": "Automatisch verdergaan met podcasts is ingeschakeld: na de laatste aflevering wordt de nieuwste onbeluisterde aflevering afgespeeld.",
   "PodcastAdvanceOff": "Automatisch verdergaan met podcasts is uitgeschakeld: na de laatste aflevering stopt het afspelen.",
   "PodcastAdvanceNotUnderstood": "Dat heb ik niet begrepen. Je kunt zeggen: schakel het automatisch verdergaan met podcasts in of uit.",
-  "PodcastLatestAvailableAnnounce": "{0}, de nieuwste beschikbare aflevering"
+  "PodcastLatestAvailableAnnounce": "{0}, de nieuwste beschikbare aflevering",
+  "PostPlayOn": "Ingesteld: als het nummer afgelopen is, speel ik vergelijkbare muziek af.",
+  "PostPlayOff": "Ingesteld: als het nummer afgelopen is, stopt het afspelen.",
+  "PostPlayNotUnderstood": "Dat heb ik niet begrepen. Je kunt zeggen: als het nummer afgelopen is, speel vergelijkbare muziek, of stop als het nummer afgelopen is."
 }

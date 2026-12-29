@@ -1,0 +1,28 @@
+# JF-1027 phase-2 trim-check: the two pins plus the five H2-regressed rows,
+# probed on the trimmed candidate (suonare-token synonym dropped). Run with
+# -k to keep the battery to just these rows.
+locale: it-IT
+tests:
+  - utterance: "di continuare con musica simile quando la musica finisce"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+  - utterance: "quando finisce fermati alla fine"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+  - utterance: "Suona imagine di john lennon"
+    expected_intent: PlaySongIntent
+    expected_slots: {}
+  - utterance: "suona la canzone sugar free jazz"
+    expected_intent: PlaySongIntent
+    expected_slots: {}
+  - utterance: "mettere la stagione 1 episodio 3 di murderbot"
+    expected_intent: PlayEpisodeIntent
+    expected_slots: {}
+  - utterance: "mettere la stagione uno episodio tre di murderbot"
+    expected_intent: PlayEpisodeIntent
+    expected_slots: {}
+  - utterance: "mettere musica di nora jones"
+    expected_intent: PlayMoodMusicIntent
+    expected_slots: {}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Alexa.NET;
 using Alexa.NET.Request.Type;
 using Alexa.NET.Response;
@@ -82,6 +83,57 @@ public static class VoiceSetterTable
         "PodcastAdvanceNotUnderstood");
 
     /// <summary>
+    /// The JF-1027 phase-2 post-play behavior setter: what happens when the
+    /// last queued song finishes. The mapping rides the user's INTENT, not a
+    /// literal on/off: "on" = <see cref="PostPlayBehavior.AutoPlay"/> ("when
+    /// it ends, keep going with similar music"), "off" =
+    /// <see cref="PostPlayBehavior.Stop"/> ("when it ends, stop"). The
+    /// decision words are the PostPlay intent phrases of the shared OnOffMode
+    /// vocabulary (the on family: the continue-with-similar-music phrases;
+    /// the off family: the stop-at-the-end phrases); the raw words here are
+    /// the it-IT vocabulary, the same documented phase-1 asymmetry as the
+    /// PodcastAdvance belt (the other 16 locales deliver through the
+    /// resolved id, the normal ER path). The raw words carry the it-IT
+    /// PHRASE families the slot can deliver raw (the continue/stop synonyms
+    /// plus the id keys), not the full OnOffMode value set (attivare and
+    /// kin resolve through the ids); "continua a suonare musica simile" is
+    /// an extra delivery shape outside the type vocabulary, accepted here
+    /// for the same coverage-over-precision doctrine as the templates; the
+    /// per-locale belt question stays the phase-1 shared-vocabulary decision).
+    /// The utterance shape rides the end-of-song carrier per locale ("quando
+    /// finisce ..."), which the Gate-1 lookup proved absent in every locale;
+    /// the bare similarity phrases themselves stay owned by the radio
+    /// families. SHARED-BLOCK NOTE: the PostPlay phrases ride the same
+    /// OnOffMode block the PodcastAdvance slot reads (and vice versa); the
+    /// semantics align today (both setters' on/off agree), so a future setter
+    /// whose decision words map a shared phrase DIFFERENTLY must not reuse
+    /// this block.
+    /// </summary>
+    public static readonly VoiceSetterRow PostPlay = new(
+        IntentNames.PostPlayBehavior,
+        IntentNames.Slots.PostPlayMode,
+        "PostPlay",
+        new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["on"] = true,
+            ["continuare con musica simile"] = true,
+            ["continua con musica simile"] = true,
+            ["continuare"] = true,
+            ["continua a suonare musica simile"] = true,
+            ["off"] = false,
+            ["fermarsi alla fine"] = false,
+            ["fermati alla fine"] = false,
+            ["fermati"] = false,
+            ["fermarsi"] = false,
+        },
+        static (user, on) => user.PostPlayBehavior = on
+            ? PostPlayBehavior.AutoPlay
+            : PostPlayBehavior.Stop,
+        "PostPlayOn",
+        "PostPlayOff",
+        "PostPlayNotUnderstood");
+
+    /// <summary>
     /// The registry: every row reachable by its intent name, so a new setter
     /// costs one entry here and nothing else (the dispatch seam a future
     /// generic handler or a second row consumer drives).
@@ -89,7 +141,16 @@ public static class VoiceSetterTable
     private static readonly Dictionary<string, VoiceSetterRow> Rows = new(StringComparer.Ordinal)
     {
         [PodcastAdvance.IntentName] = PodcastAdvance,
+        [PostPlay.IntentName] = PostPlay,
     };
+
+    /// <summary>
+    /// Every registered row, so the per-row invariant tests (the confirmation
+    /// keys are locale keys) enumerate the table instead of hand-listing rows:
+    /// a new row is covered without a test edit.
+    /// </summary>
+    public static IReadOnlyList<VoiceSetterRow> AllRows { get; } =
+        Rows.Values.ToArray();
 
     /// <summary>
     /// The row for an intent name, or null when the intent is not a setter.

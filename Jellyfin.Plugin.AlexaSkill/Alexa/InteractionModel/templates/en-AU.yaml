@@ -559,6 +559,25 @@ intents:
   samples:
   - to {advance} podcast auto advance
   - '{advance} podcast auto advance'
+# JF-1027 phase 2: the per-user post-play behavior setter (the second row of the
+# voice-setter family; the first is PodcastAdvanceIntent). The setting maps to the
+# user's INTENT, not a literal on/off: AutoPlay = "when it ends, keep going with
+# similar music", Stop = "when it ends, stop"; the shared OnOffMode ids "on"/"off"
+# carry the mapping. Slotted samples ONLY (anti-pattern #1).
+# COLLISION RULE (Gate-1): the bare "keep playing similar music" phrase is a PlayRadioIntent row: it rides
+# here ONLY behind the end-of-song carrier, never as a bare row (the Gate-1 rule)
+# The wrapper twin rides by construction: the value at the slot is the form the
+# one-shot wrapper tail presents, so the slotted natural row and its wrapper
+# twin share the same slot (the JF-965 twin rule).
+- name: PostPlayBehaviorIntent
+  samples:
+  - when the song ends {postplay}
+  - when the music ends {postplay}
+  - to {postplay} when the song ends
+  slots:
+  - name: postplay
+    type: OnOffMode
+
 - name: SearchMediaIntent
   slots:
   - name: query
@@ -831,15 +850,27 @@ types:
       - enable
       - activate
       - switch on
+      - keep playing similar music
+      - continue playing
+      - keep going
+      - continue with similar music
     - value: turn off
       id: "off"
       synonyms:
       - disable
       - deactivate
       - switch off
-  # JF-1017's live setter type; the name is unchanged and its values delegate
-  # to the shared block above through the YAML alias, so the two types can
-  # never drift within a locale.
+      - stop
+      - stop playing
+      - stop the music
+      - stop at the end
+      # REWORK NOTE (the jf1027-phase2 card, corrected root cause): a slot
+      # type's value IDs must be UNIQUE within the type (SMAPI
+      # DuplicateIdWithinSameSlot), so a second setter can NOT add new values
+      # to this shared block: its decision phrases ride as SYNONYMS of the
+      # existing on/off pair. See the corrected it-IT template for the full
+      # record (the first phase-2 candidate failed to build on this exact
+      # check).
   PodcastAdvanceMode:
     values: *onoff_values
   SpeedRate:
@@ -1199,6 +1230,14 @@ dialog:
       type: PodcastAdvanceMode
       confirmationRequired: false
       elicitationRequired: false
+  - name: PostPlayBehaviorIntent
+    confirmationRequired: false
+    slots:
+    - name: postplay
+      type: OnOffMode
+      confirmationRequired: false
+      elicitationRequired: false
+
   - name: RateItemIntent
     confirmationRequired: false
     slots:

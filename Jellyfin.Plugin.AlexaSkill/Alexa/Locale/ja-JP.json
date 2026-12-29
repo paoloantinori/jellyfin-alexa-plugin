@@ -344,5 +344,8 @@
   "PodcastAdvanceOn": "ポッドキャストの自動送りを有効にしました。最新エピソードの後、まだ再生していない最新のエピソードを再生します。",
   "PodcastAdvanceOff": "ポッドキャストの自動送りを無効にしました。最新エピソードの後、再生は終了します。",
   "PodcastAdvanceNotUnderstood": "よく聞き取れませんでした。ポッドキャストの自動送りを有効にする、または無効にすると言えます。",
-  "PodcastLatestAvailableAnnounce": "{0}、最新のエピソードです"
+  "PodcastLatestAvailableAnnounce": "{0}、最新のエピソードです",
+  "PostPlayOn": "設定しました。曲が終わったら、似たような曲を続けて再生します。",
+  "PostPlayOff": "設定しました。曲が終わったら、再生を停止します。",
+  "PostPlayNotUnderstood": "よく聞き取れませんでした。曲が終わったら似たような曲を続けて再生して、または曲が終わったら再生を止めてと言えます。"
 }

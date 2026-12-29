@@ -54,6 +54,7 @@ Placeholder legend:
 | `<اسم قائمة التشغيل>` | `{playlist}` |
 | `<اسم قائمة التشغيل>` | `{playlist_target}` |
 | `<اسم البودكاست>` | `{podcast_name}` |
+| `<استمرار أو توقف>` | `{postplay}` |
 | `<نص البحث>` | `{query}` |
 | `<أغانٍ أو ألبومات>` | `{query_type}` |
 | `<المدة (5 دقائق، 30 ثانية، نص ساعة)>` | `{reminder_duration}` |
@@ -74,7 +75,7 @@ Placeholder legend:
 | `<كلمات من عنوان الأغنية>` | `{titleKeywords}` |
 | `<اسم المستخدم>` | `{username}` |
 
-Complete phrase list (353 phrases across 71 commands):
+Complete phrase list (355 phrases across 72 commands):
 
 #### Play music
 
@@ -587,6 +588,11 @@ Complete phrase list (353 phrases across 71 commands):
 
 - `<تشغيل أو إيقاف> التقديم التلقائي للبودكاست`
 
+**Set what happens when the music ends**
+
+- `عند انتهاء الأغنية <استمرار أو توقف>`
+- `بعد انتهاء الموسيقى <استمرار أو توقف>`
+
 **Follow me (move playback here)**
 
 - `تابعني`
@@ -663,6 +669,7 @@ Placeholder legend:
 | `<naam van de playlist>` | `{playlist}` |
 | `<playlist name>` | `{playlist_target}` |
 | `<naam van de podcast>` | `{podcast_name}` |
+| `<vergelijkbare muziek blijven spelen, of stoppen>` | `{postplay}` |
 | `<zoektekst>` | `{query}` |
 | `<nummers of albums>` | `{query_type}` |
 | `<duur (5 minuten, 30 seconden, een half uur)>` | `{reminder_duration}` |
@@ -683,7 +690,7 @@ Placeholder legend:
 | `<woorden uit de songtitel>` | `{titleKeywords}` |
 | `<gebruikersnaam>` | `{username}` |
 
-Complete phrase list (419 phrases across 71 commands):
+Complete phrase list (422 phrases across 72 commands):
 
 #### Play music
 
@@ -1259,6 +1266,12 @@ Complete phrase list (419 phrases across 71 commands):
 - `het automatisch verdergaan met podcasts <in- of uitschakelen>`
 - `<in- of uitschakelen> het automatisch verdergaan met podcasts`
 
+**Set what happens when the music ends**
+
+- `als het nummer afgelopen is <vergelijkbare muziek blijven spelen, of stoppen>`
+- `als de muziek afgelopen is <vergelijkbare muziek blijven spelen, of stoppen>`
+- `om <vergelijkbare muziek blijven spelen, of stoppen> als het nummer afgelopen is`
+
 **Follow me (move playback here)**
 
 - `volg me`
@@ -1338,6 +1351,7 @@ Placeholder legend:
 | `<playlist name>` | `{playlist}` |
 | `<playlist name>` | `{playlist_target}` |
 | `<podcast name>` | `{podcast_name}` |
+| `<keep playing similar music, or stop>` | `{postplay}` |
 | `<what to search for>` | `{query}` |
 | `<tracks or albums>` | `{query_type}` |
 | `<duration (5 minutes, 30 seconds, half an hour)>` | `{reminder_duration}` |
@@ -1357,7 +1371,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (517 phrases across 71 commands):
+Complete phrase list (520 phrases across 72 commands):
 
 #### Play music
 
@@ -2027,6 +2041,12 @@ Complete phrase list (517 phrases across 71 commands):
 - `to <on or off> podcast auto advance`
 - `<on or off> podcast auto advance`
 
+**Set what happens when the music ends**
+
+- `when the song ends <keep playing similar music, or stop>`
+- `when the music ends <keep playing similar music, or stop>`
+- `to <keep playing similar music, or stop> when the song ends`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -2110,6 +2130,7 @@ Placeholder legend:
 | `<playlist name>` | `{playlist}` |
 | `<playlist name>` | `{playlist_target}` |
 | `<podcast name>` | `{podcast_name}` |
+| `<keep playing similar music, or stop>` | `{postplay}` |
 | `<what to search for>` | `{query}` |
 | `<tracks or albums>` | `{query_type}` |
 | `<duration (5 minutes, 30 seconds, half an hour)>` | `{reminder_duration}` |
@@ -2129,7 +2150,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (519 phrases across 71 commands):
+Complete phrase list (522 phrases across 72 commands):
 
 #### Play music
 
@@ -2802,6 +2823,12 @@ Complete phrase list (519 phrases across 71 commands):
 - `to <on or off> podcast auto advance`
 - `<on or off> podcast auto advance`
 
+**Set what happens when the music ends**
+
+- `when the song ends <keep playing similar music, or stop>`
+- `when the music ends <keep playing similar music, or stop>`
+- `to <keep playing similar music, or stop> when the song ends`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -2884,6 +2911,7 @@ Placeholder legend:
 | `<playlist name>` | `{playlist}` |
 | `<playlist name>` | `{playlist_target}` |
 | `<podcast name>` | `{podcast_name}` |
+| `<keep playing similar music, or stop>` | `{postplay}` |
 | `<what to search for>` | `{query}` |
 | `<tracks or albums>` | `{query_type}` |
 | `<duration (5 minutes, 30 seconds, half an hour)>` | `{reminder_duration}` |
@@ -2903,7 +2931,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (605 phrases across 71 commands):
+Complete phrase list (608 phrases across 72 commands):
 
 #### Play music
 
@@ -3657,6 +3685,12 @@ Complete phrase list (605 phrases across 71 commands):
 - `to <on or off> podcast auto advance`
 - `<on or off> podcast auto advance`
 
+**Set what happens when the music ends**
+
+- `when the song ends <keep playing similar music, or stop>`
+- `when the music ends <keep playing similar music, or stop>`
+- `to <keep playing similar music, or stop> when the song ends`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -3744,6 +3778,7 @@ Placeholder legend:
 | `<playlist name>` | `{playlist}` |
 | `<playlist name>` | `{playlist_target}` |
 | `<podcast name>` | `{podcast_name}` |
+| `<keep playing similar music, or stop>` | `{postplay}` |
 | `<what to search for>` | `{query}` |
 | `<tracks or albums>` | `{query_type}` |
 | `<duration (5 minutes, 30 seconds, half an hour)>` | `{reminder_duration}` |
@@ -3763,7 +3798,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (521 phrases across 71 commands):
+Complete phrase list (524 phrases across 72 commands):
 
 #### Play music
 
@@ -4439,6 +4474,12 @@ Complete phrase list (521 phrases across 71 commands):
 - `to <on or off> podcast auto advance`
 - `<on or off> podcast auto advance`
 
+**Set what happens when the music ends**
+
+- `when the song ends <keep playing similar music, or stop>`
+- `when the music ends <keep playing similar music, or stop>`
+- `to <keep playing similar music, or stop> when the song ends`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -4523,6 +4564,7 @@ Placeholder legend:
 | `<hours>` | `{position_hours}` |
 | `<minutes>` | `{position_minutes}` |
 | `<seconds>` | `{position_seconds}` |
+| `<keep playing similar music, or stop>` | `{postplay}` |
 | `<what to search for>` | `{query}` |
 | `<tracks or albums>` | `{query_type}` |
 | `<duration (5 minutes, 30 seconds, half an hour)>` | `{reminder_duration}` |
@@ -4543,7 +4585,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (783 phrases across 72 commands):
+Complete phrase list (786 phrases across 73 commands):
 
 #### Play music
 
@@ -5478,6 +5520,12 @@ Complete phrase list (783 phrases across 72 commands):
 - `to <on or off> podcast auto advance`
 - `<on or off> podcast auto advance`
 
+**Set what happens when the music ends**
+
+- `when the song ends <keep playing similar music, or stop>`
+- `when the music ends <keep playing similar music, or stop>`
+- `to <keep playing similar music, or stop> when the song ends`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -5565,6 +5613,7 @@ Placeholder legend:
 | `<nom de la playlist>` | `{playlist}` |
 | `<playlist name>` | `{playlist_target}` |
 | `<nom du podcast>` | `{podcast_name}` |
+| `<continuer avec une musique similaire, ou s'arrêter>` | `{postplay}` |
 | `<texte à rechercher>` | `{query}` |
 | `<chansons ou albums>` | `{query_type}` |
 | `<durée (5 minutes, 30 secondes, une demi-heure)>` | `{reminder_duration}` |
@@ -5584,7 +5633,7 @@ Placeholder legend:
 | `<mots du titre de la chanson>` | `{titleKeywords}` |
 | `<nom d'utilisateur>` | `{username}` |
 
-Complete phrase list (487 phrases across 75 commands):
+Complete phrase list (490 phrases across 76 commands):
 
 #### Play music
 
@@ -6240,6 +6289,12 @@ Complete phrase list (487 phrases across 75 commands):
 - `<activer ou désactiver> l'avance automatique des balados`
 - `de <activer ou désactiver> l'avance automatique des balados`
 
+**Set what happens when the music ends**
+
+- `quand la musique se termine <continuer avec une musique similaire, ou s'arrêter>`
+- `quand un morceau se termine <continuer avec une musique similaire, ou s'arrêter>`
+- `de <continuer avec une musique similaire, ou s'arrêter> quand la musique se termine`
+
 **Follow me (move playback here)**
 
 - `suis-moi`
@@ -6319,6 +6374,7 @@ Placeholder legend:
 | `<nom de la playlist>` | `{playlist}` |
 | `<playlist name>` | `{playlist_target}` |
 | `<nom du podcast>` | `{podcast_name}` |
+| `<continuer avec une musique similaire, ou s'arrêter>` | `{postplay}` |
 | `<texte à rechercher>` | `{query}` |
 | `<chansons ou albums>` | `{query_type}` |
 | `<durée (5 minutes, 30 secondes, une demi-heure)>` | `{reminder_duration}` |
@@ -6338,7 +6394,7 @@ Placeholder legend:
 | `<mots du titre de la chanson>` | `{titleKeywords}` |
 | `<nom d'utilisateur>` | `{username}` |
 
-Complete phrase list (583 phrases across 75 commands):
+Complete phrase list (586 phrases across 76 commands):
 
 #### Play music
 
@@ -7089,6 +7145,12 @@ Complete phrase list (583 phrases across 75 commands):
 - `<activer ou désactiver> l'avance automatique des podcasts`
 - `de <activer ou désactiver> l'avance automatique des podcasts`
 
+**Set what happens when the music ends**
+
+- `quand la musique se termine <continuer avec une musique similaire, ou s'arrêter>`
+- `quand un morceau se termine <continuer avec une musique similaire, ou s'arrêter>`
+- `de <continuer avec une musique similaire, ou s'arrêter> quand la musique se termine`
+
 **Follow me (move playback here)**
 
 - `suis-moi`
@@ -7170,6 +7232,7 @@ Placeholder legend:
 | `<Name der Playlist>` | `{playlist}` |
 | `<playlist name>` | `{playlist_target}` |
 | `<Name des Podcasts>` | `{podcast_name}` |
+| `<ähnliche Musik weiterspielen, oder aufhören>` | `{postplay}` |
 | `<Suchbegriff>` | `{query}` |
 | `<Titel oder Alben>` | `{query_type}` |
 | `<Dauer (5 Minuten, 30 Sekunden, eine halbe Stunde)>` | `{reminder_duration}` |
@@ -7189,7 +7252,7 @@ Placeholder legend:
 | `<Wörter aus dem Songtitel>` | `{titleKeywords}` |
 | `<Benutzername>` | `{username}` |
 
-Complete phrase list (505 phrases across 76 commands):
+Complete phrase list (509 phrases across 77 commands):
 
 #### Play music
 
@@ -7863,6 +7926,13 @@ Complete phrase list (505 phrases across 76 commands):
 - `das automatische Podcast-Weiterschalten <aktivieren oder deaktivieren>`
 - `das automatische Podcast-Weiterschalten zu <aktivieren oder deaktivieren>`
 
+**Set what happens when the music ends**
+
+- `wenn das Lied endet <ähnliche Musik weiterspielen, oder aufhören>`
+- `wenn die Musik endet <ähnliche Musik weiterspielen, oder aufhören>`
+- `wenn ein Lied zu Ende ist <ähnliche Musik weiterspielen, oder aufhören>`
+- `wenn das Lied endet zu <ähnliche Musik weiterspielen, oder aufhören>`
+
 **Follow me (move playback here)**
 
 - `folge mir`
@@ -7945,6 +8015,7 @@ Placeholder legend:
 | `<प्लेलिस्ट का नाम>` | `{playlist}` |
 | `<प्लेलिस्ट का नाम>` | `{playlist_target}` |
 | `<पॉडकास्ट का नाम>` | `{podcast_name}` |
+| `<बजाते रहो या बंद करो>` | `{postplay}` |
 | `<खोजने के लिए शब्द>` | `{query}` |
 | `<गाने या एल्बम>` | `{query_type}` |
 | `<अवधि (5 मिनट, 30 सेकंड, आधा घंटा)>` | `{reminder_duration}` |
@@ -7965,7 +8036,7 @@ Placeholder legend:
 | `<गाने के नाम के शब्द>` | `{titleKeywords}` |
 | `<उपयोगकर्ता का नाम>` | `{username}` |
 
-Complete phrase list (390 phrases across 71 commands):
+Complete phrase list (392 phrases across 72 commands):
 
 #### Play music
 
@@ -8514,6 +8585,11 @@ Complete phrase list (390 phrases across 71 commands):
 
 - `पॉडकास्ट ऑटो आगे बढ़ना <चालू या बंद>`
 
+**Set what happens when the music ends**
+
+- `गाना खत्म होने पर <बजाते रहो या बंद करो>`
+- `गाने के खत्म होने पर <बजाते रहो या बंद करो>`
+
 **Follow me (move playback here)**
 
 - `मेरे साथ आओ`
@@ -8595,6 +8671,7 @@ Placeholder legend:
 | `<nome della playlist>` | `{playlist}` |
 | `<nome della playlist>` | `{playlist_target}` |
 | `<nome del podcast>` | `{podcast_name}` |
+| `<continua con musica simile oppure fermati>` | `{postplay}` |
 | `<testo da cercare>` | `{query}` |
 | `<brani o album>` | `{query_type}` |
 | `<durata (5 minuti, 30 secondi, mezz'ora)>` | `{reminder_duration}` |
@@ -8614,7 +8691,7 @@ Placeholder legend:
 | `<titolo del video o del film>` | `{title}` |
 | `<parole del titolo del brano>` | `{titleKeywords}` |
 
-Complete phrase list (1922 phrases across 77 commands):
+Complete phrase list (1925 phrases across 78 commands):
 
 #### Play music
 
@@ -10698,6 +10775,12 @@ Complete phrase list (1922 phrases across 77 commands):
 - `di <attiva o disattiva> l'avanzamento dei podcast`
 - `<attiva o disattiva> l'avanzamento dei podcast`
 
+**Set what happens when the music ends**
+
+- `quando finisce <continua con musica simile oppure fermati>`
+- `quando la musica finisce <continua con musica simile oppure fermati>`
+- `di <continua con musica simile oppure fermati> quando la musica finisce`
+
 **Follow me (move playback here)**
 
 - `seguimi`
@@ -10793,6 +10876,7 @@ Placeholder legend:
 | `<プレイリスト名>` | `{playlist}` |
 | `<プレイリスト名>` | `{playlist_target}` |
 | `<ポッドキャスト名>` | `{podcast_name}` |
+| `<続けて再生、または停止>` | `{postplay}` |
 | `<検索したい言葉>` | `{query}` |
 | `<トラックまたはアルバム>` | `{query_type}` |
 | `<時間（5分、30秒、30分）>` | `{reminder_duration}` |
@@ -10813,7 +10897,7 @@ Placeholder legend:
 | `<曲名のキーワード>` | `{titleKeywords}` |
 | `<ユーザー名>` | `{username}` |
 
-Complete phrase list (348 phrases across 71 commands):
+Complete phrase list (350 phrases across 72 commands):
 
 #### Play music
 
@@ -11319,6 +11403,11 @@ Complete phrase list (348 phrases across 71 commands):
 
 - `ポッドキャストの自動送りを <オンまたはオフ>`
 
+**Set what happens when the music ends**
+
+- `曲が終わったら <続けて再生、または停止>`
+- `音楽が終わったら <続けて再生、または停止>`
+
 **Follow me (move playback here)**
 
 - `ついてきて`
@@ -11397,6 +11486,7 @@ Placeholder legend:
 | `<nome da playlist>` | `{playlist}` |
 | `<nome da playlist>` | `{playlist_target}` |
 | `<nome do podcast>` | `{podcast_name}` |
+| `<continuar com música parecida, ou parar>` | `{postplay}` |
 | `<texto a procurar>` | `{query}` |
 | `<faixas ou álbuns>` | `{query_type}` |
 | `<duração (5 minutos, 30 segundos, meia hora)>` | `{reminder_duration}` |
@@ -11417,7 +11507,7 @@ Placeholder legend:
 | `<palavras do título da música>` | `{titleKeywords}` |
 | `<nome do usuário>` | `{username}` |
 
-Complete phrase list (423 phrases across 71 commands):
+Complete phrase list (426 phrases across 72 commands):
 
 #### Play music
 
@@ -11995,6 +12085,12 @@ Complete phrase list (423 phrases across 71 commands):
 - `<ativar ou desativar> o avanço automático de podcasts`
 - `para <ativar ou desativar> o avanço automático de podcasts`
 
+**Set what happens when the music ends**
+
+- `quando a música terminar <continuar com música parecida, ou parar>`
+- `quando a música acabar <continuar com música parecida, ou parar>`
+- `para <continuar com música parecida, ou parar> quando a música terminar`
+
 **Follow me (move playback here)**
 
 - `me siga`
@@ -12076,6 +12172,7 @@ Placeholder legend:
 | `<nombre de la lista>` | `{playlist}` |
 | `<nombre de la lista>` | `{playlist_target}` |
 | `<nombre del pódcast>` | `{podcast_name}` |
+| `<seguir con música parecida, o detenerse>` | `{postplay}` |
 | `<texto a buscar>` | `{query}` |
 | `<canciones o álbumes>` | `{query_type}` |
 | `<duración (5 minutos, 30 segundos, media hora)>` | `{reminder_duration}` |
@@ -12095,7 +12192,7 @@ Placeholder legend:
 | `<palabras del título de la canción>` | `{titleKeywords}` |
 | `<nombre de usuario>` | `{username}` |
 
-Complete phrase list (491 phrases across 71 commands):
+Complete phrase list (494 phrases across 72 commands):
 
 #### Play music
 
@@ -12742,6 +12839,12 @@ Complete phrase list (491 phrases across 71 commands):
 - `que <activar o desactivar> el avance automático de podcasts`
 - `<activar o desactivar> el avance automático de podcasts`
 
+**Set what happens when the music ends**
+
+- `cuando termine la canción <seguir con música parecida, o detenerse>`
+- `cuando termine la música <seguir con música parecida, o detenerse>`
+- `que <seguir con música parecida, o detenerse> cuando termine la canción`
+
 **Follow me (move playback here)**
 
 - `sígueme`
@@ -12822,6 +12925,7 @@ Placeholder legend:
 | `<nombre de la lista>` | `{playlist}` |
 | `<nombre de la lista>` | `{playlist_target}` |
 | `<nombre del pódcast>` | `{podcast_name}` |
+| `<seguir con música parecida, o detenerse>` | `{postplay}` |
 | `<texto a buscar>` | `{query}` |
 | `<canciones o álbumes>` | `{query_type}` |
 | `<duración (5 minutos, 30 segundos, media hora)>` | `{reminder_duration}` |
@@ -12841,7 +12945,7 @@ Placeholder legend:
 | `<palabras del título de la canción>` | `{titleKeywords}` |
 | `<nombre de usuario>` | `{username}` |
 
-Complete phrase list (490 phrases across 71 commands):
+Complete phrase list (493 phrases across 72 commands):
 
 #### Play music
 
@@ -13488,6 +13592,12 @@ Complete phrase list (490 phrases across 71 commands):
 - `que <activar o desactivar> el avance automático de podcasts`
 - `<activar o desactivar> el avance automático de podcasts`
 
+**Set what happens when the music ends**
+
+- `cuando termine la canción <seguir con música parecida, o detenerse>`
+- `cuando termine la música <seguir con música parecida, o detenerse>`
+- `que <seguir con música parecida, o detenerse> cuando termine la canción`
+
 **Follow me (move playback here)**
 
 - `sígueme`
@@ -13567,6 +13677,7 @@ Placeholder legend:
 | `<nombre de la lista>` | `{playlist}` |
 | `<nombre de la lista>` | `{playlist_target}` |
 | `<nombre del pódcast>` | `{podcast_name}` |
+| `<seguir con música parecida, o detenerse>` | `{postplay}` |
 | `<texto a buscar>` | `{query}` |
 | `<canciones o álbumes>` | `{query_type}` |
 | `<duración (5 minutos, 30 segundos, media hora)>` | `{reminder_duration}` |
@@ -13586,7 +13697,7 @@ Placeholder legend:
 | `<palabras del título de la canción>` | `{titleKeywords}` |
 | `<nombre de usuario>` | `{username}` |
 
-Complete phrase list (480 phrases across 71 commands):
+Complete phrase list (483 phrases across 72 commands):
 
 #### Play music
 
@@ -14223,6 +14334,12 @@ Complete phrase list (480 phrases across 71 commands):
 - `que <activar o desactivar> el avance automático de podcasts`
 - `<activar o desactivar> el avance automático de podcasts`
 
+**Set what happens when the music ends**
+
+- `cuando termine la canción <seguir con música parecida, o detenerse>`
+- `cuando termine la música <seguir con música parecida, o detenerse>`
+- `que <seguir con música parecida, o detenerse> cuando termine la canción`
+
 **Follow me (move playback here)**
 
 - `sígueme`
@@ -14336,6 +14453,7 @@ The body above is user-facing and never names intents or handlers. This table ma
 | Playback control | Jump to a position | `JumpToPositionIntent` |
 | Playback control | Change the playback speed | `SetPlaybackSpeedIntent` |
 | Playback control | Turn podcast auto-advance on or off | `PodcastAdvanceIntent` |
+| Playback control | Set what happens when the music ends | `PostPlayBehaviorIntent` |
 | Playback control | Follow me (move playback here) | `FollowMeIntent` |
 | Playback control | Pause | `AMAZON.PauseIntent` |
 | Playback control | Resume | `AMAZON.ResumeIntent` |

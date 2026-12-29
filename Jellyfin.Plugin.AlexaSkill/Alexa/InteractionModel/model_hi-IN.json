@@ -671,6 +671,19 @@
         ]
       },
       {
+        "name": "PostPlayBehaviorIntent",
+        "samples": [
+          "गाना खत्म होने पर {postplay}",
+          "गाने के खत्म होने पर {postplay}"
+        ],
+        "slots": [
+          {
+            "name": "postplay",
+            "type": "OnOffMode"
+          }
+        ]
+      },
+      {
         "name": "BrowseLibraryIntent",
         "slots": [
           {
@@ -1048,7 +1061,11 @@
               "value": "चालू करो",
               "synonyms": [
                 "चालू",
-                "ऑन करो"
+                "ऑन करो",
+                "मिलते-जुलते गाने बजाते रहो",
+                "मिलते जुलते गाने चलाते रहो",
+                "बजाते रहो",
+                "आगे बजाते रहो"
               ]
             },
             "id": "on"
@@ -1058,7 +1075,10 @@
               "value": "बंद करो",
               "synonyms": [
                 "बंद",
-                "ऑफ करो"
+                "ऑफ करो",
+                "रुक जाओ",
+                "बजाना बंद कर दो",
+                "बजाना बंद करो"
               ]
             },
             "id": "off"
@@ -1073,7 +1093,11 @@
               "value": "चालू करो",
               "synonyms": [
                 "चालू",
-                "ऑन करो"
+                "ऑन करो",
+                "मिलते-जुलते गाने बजाते रहो",
+                "मिलते जुलते गाने चलाते रहो",
+                "बजाते रहो",
+                "आगे बजाते रहो"
               ]
             },
             "id": "on"
@@ -1083,7 +1107,10 @@
               "value": "बंद करो",
               "synonyms": [
                 "बंद",
-                "ऑफ करो"
+                "ऑफ करो",
+                "रुक जाओ",
+                "बजाना बंद कर दो",
+                "बजाना बंद करो"
               ]
             },
             "id": "off"
@@ -1878,6 +1905,18 @@
           {
             "name": "advance",
             "type": "PodcastAdvanceMode",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "PostPlayBehaviorIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "postplay",
+            "type": "OnOffMode",
             "confirmationRequired": false,
             "elicitationRequired": false
           }

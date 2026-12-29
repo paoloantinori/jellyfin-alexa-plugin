@@ -860,6 +860,20 @@
         ]
       },
       {
+        "name": "PostPlayBehaviorIntent",
+        "samples": [
+          "quand la musique se termine {postplay}",
+          "quand un morceau se termine {postplay}",
+          "de {postplay} quand la musique se termine"
+        ],
+        "slots": [
+          {
+            "name": "postplay",
+            "type": "OnOffMode"
+          }
+        ]
+      },
+      {
         "name": "SearchMediaIntent",
         "slots": [
           {
@@ -1265,7 +1279,10 @@
                 "active",
                 "activation",
                 "allume",
-                "d'activer"
+                "d'activer",
+                "continue avec une musique similaire",
+                "enchaîne avec une musique similaire",
+                "continuer avec une musique similaire"
               ]
             },
             "id": "on"
@@ -1277,7 +1294,11 @@
                 "désactive",
                 "désactivation",
                 "arrête",
-                "de désactiver"
+                "de désactiver",
+                "arrête-toi à la fin",
+                "arrête la lecture à la fin",
+                "s'arrêter",
+                "s'arrêter à la fin"
               ]
             },
             "id": "off"
@@ -1294,7 +1315,10 @@
                 "active",
                 "activation",
                 "allume",
-                "d'activer"
+                "d'activer",
+                "continue avec une musique similaire",
+                "enchaîne avec une musique similaire",
+                "continuer avec une musique similaire"
               ]
             },
             "id": "on"
@@ -1306,7 +1330,11 @@
                 "désactive",
                 "désactivation",
                 "arrête",
-                "de désactiver"
+                "de désactiver",
+                "arrête-toi à la fin",
+                "arrête la lecture à la fin",
+                "s'arrêter",
+                "s'arrêter à la fin"
               ]
             },
             "id": "off"
@@ -2139,6 +2167,18 @@
           {
             "name": "advance",
             "type": "PodcastAdvanceMode",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "PostPlayBehaviorIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "postplay",
+            "type": "OnOffMode",
             "confirmationRequired": false,
             "elicitationRequired": false
           }

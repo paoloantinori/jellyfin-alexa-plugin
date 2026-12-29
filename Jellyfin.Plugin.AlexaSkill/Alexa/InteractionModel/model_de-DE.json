@@ -834,6 +834,21 @@
         ]
       },
       {
+        "name": "PostPlayBehaviorIntent",
+        "samples": [
+          "wenn das Lied endet {postplay}",
+          "wenn die Musik endet {postplay}",
+          "wenn ein Lied zu Ende ist {postplay}",
+          "wenn das Lied endet zu {postplay}"
+        ],
+        "slots": [
+          {
+            "name": "postplay",
+            "type": "OnOffMode"
+          }
+        ]
+      },
+      {
         "name": "SearchMediaIntent",
         "slots": [
           {
@@ -1254,7 +1269,13 @@
             "name": {
               "value": "aktivieren",
               "synonyms": [
-                "aktiviere"
+                "aktiviere",
+                "ähnliche Musik weiterspielen",
+                "mit ähnlicher Musik weitermachen",
+                "spiel ähnliche Musik",
+                "ähnliche Musik spielen",
+                "ähnliche Musik zu spielen",
+                "mit ähnlicher Musik weiterzumachen"
               ]
             },
             "id": "on"
@@ -1263,7 +1284,11 @@
             "name": {
               "value": "deaktivieren",
               "synonyms": [
-                "deaktiviere"
+                "deaktiviere",
+                "hör auf",
+                "stopp die Musik",
+                "hör auf zu spielen",
+                "die Wiedergabe beenden"
               ]
             },
             "id": "off"
@@ -1277,7 +1302,13 @@
             "name": {
               "value": "aktivieren",
               "synonyms": [
-                "aktiviere"
+                "aktiviere",
+                "ähnliche Musik weiterspielen",
+                "mit ähnlicher Musik weitermachen",
+                "spiel ähnliche Musik",
+                "ähnliche Musik spielen",
+                "ähnliche Musik zu spielen",
+                "mit ähnlicher Musik weiterzumachen"
               ]
             },
             "id": "on"
@@ -1286,7 +1317,11 @@
             "name": {
               "value": "deaktivieren",
               "synonyms": [
-                "deaktiviere"
+                "deaktiviere",
+                "hör auf",
+                "stopp die Musik",
+                "hör auf zu spielen",
+                "die Wiedergabe beenden"
               ]
             },
             "id": "off"
@@ -2160,6 +2195,18 @@
           {
             "name": "advance",
             "type": "PodcastAdvanceMode",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "PostPlayBehaviorIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "postplay",
+            "type": "OnOffMode",
             "confirmationRequired": false,
             "elicitationRequired": false
           }
