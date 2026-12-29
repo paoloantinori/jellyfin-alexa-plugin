@@ -502,8 +502,16 @@ tests:
   # -------------------------------------------------------------------------
   # 17. InProgressMediaListIntent (no slots)
   # -------------------------------------------------------------------------
+  # JF-1031 (the maintainer's call, 2026-12-29): the model is right here.
+  # The committed en-US model carries "what am I watching" as a LITERAL
+  # MediaInfoIntent sample (template line 553): the phrase asks what is
+  # currently playing, MediaInfo's job; the list question stays on
+  # "What's in progress". The lab measured MediaInfoIntent on both the
+  # phase-1-era content (run 20261229-130802) and the final phase-2
+  # candidate (run 20261229-164415). The en mirrors carry no model row for
+  # this phrase (bet rows there): their pins are untouched, queued.
   - utterance: "What am I watching"
-    expected_intent: InProgressMediaListIntent
+    expected_intent: MediaInfoIntent
     expected_slots: {}
 
   - utterance: "What's in progress"
