@@ -96,6 +96,7 @@ tests:
 
   # The wrapper twin (the JF-844 discipline): the phrase ends with the
   # literal 'Di ripetere la coda' sample.
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "chiedi a mia collezione di ripetere la coda"
     expected_intent: LoopAllOnIntent
     expected_slots: {}
@@ -152,6 +153,7 @@ tests:
   # belongs to the prefixed-phrase artifact class (see the podcast note below)
   # and the pin moves to the battery's simulate row instead; verify once
   # after the deploy before trusting the class.
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "chiedi a mia collezione di attivare loop"
     expected_intent: LoopSongOnIntent|AMAZON.LoopOnIntent
     expected_slots: {}
@@ -269,6 +271,7 @@ tests:
   # "ripeti" resolves to the BUILT-IN or stays with the curated Ripeti family
   # above is live-unprobed (profile-nlu, post-deploy). Probe, then drop
   # skip_reason and set the real expectation either way.
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "ripeti"
     expected_intent: AMAZON.RepeatIntent
     expected_slots: {}
@@ -289,6 +292,7 @@ tests:
   # (twin carrier) across rebuilds. All three are correct: the song plays via
   # the handler or the JF-439 fallback. Pinned to the twin (most likely stable
   # shape with the catalog active).
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SongTitle seed covers 'canzone'; JellyfinArtist: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Suona {genre}', PlayVideoIntent 'Suona {title}'
   - utterance: "suona la canzone sugar free jazz"
     expected_intent: PlayLibrarySongIntent
     expected_slots:
@@ -410,21 +414,25 @@ tests:
   # version (JF-684 live-effect path); 'sunny dancer' is a real library movie.
   # Slots pinned presence-only: the movie slot may carry the ER canonical
   # ('Sunny Dancer') or the raw fill depending on the pinned catalog version.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; MovieTitle: no seed value occurs in the utterance; rivals: none
   - utterance: "chiedi a mia collezione di mettere il film sunny dancer"
     expected_intent: PlayMovieIntent
     expected_slots:
       movie: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; MovieTitle: no seed value occurs in the utterance; rivals: none
   - utterance: "chiedi a mia collezione di riprodurre il film sunny dancer"
     expected_intent: PlayMovieIntent
     expected_slots:
       movie: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; MovieTitle: no seed value occurs in the utterance; rivals: none
   - utterance: "chiedi a mia collezione di vedere il film sunny dancer"
     expected_intent: PlayMovieIntent
     expected_slots:
       movie: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; MovieTitle: no seed value occurs in the utterance; rivals: none
   - utterance: "chiedi a mia collezione di guardare il film sunny dancer"
     expected_intent: PlayMovieIntent
     expected_slots:
@@ -489,6 +497,7 @@ tests:
   # inside the Dec 7-24 window unknowable from disk evidence. The pin stays
   # as the record of the shape this row used to guard; profile-nlu cannot
   # express a no-selection expectation, hence the skip.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Metti {genre}', PlayVideoIntent 'Metti {title}'
   - utterance: "metti pulp fiction"
     expected_intent: PlayArtistSongsIntent
     expected_slots:
@@ -501,6 +510,7 @@ tests:
   # ShowMore/PlaySong/BrowseLibrary/PlayArtistSongs). profile-nlu cannot
   # express a no-selection expectation, so the row is skipped with the
   # reality recorded here; on-device the skill answers CouldNotUnderstand.
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: PlayByGenreIntent 'Pleia {genre}', PlayVideoIntent 'Pleia {title}'
   - utterance: "pleia matrix"
     expected_intent: FallbackIntent
     expected_slots: {}
@@ -536,6 +546,7 @@ tests:
   # a per-shape generalization, not a family flip. Same convention as
   # every re-pin above: record reality, do not endorse; a future flip
   # re-flags here.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; MovieTitle: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Suona {genre}', PlayVideoIntent 'Suona {title}'
   - utterance: "suona il film star wars"
     expected_intent: PlayMovieIntent
     expected_slots:
@@ -742,6 +753,7 @@ tests:
   # route is a measured trainer race, stable per build and re-verified
   # 2026-10-08: triage a future red probe-first (rebuild re-roll) before
   # suspecting the seed. JF-823 owns the per-user library wiring.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; AudiobookTitle: no seed value occurs in the utterance; rivals: PlaySongIntent 'mettere {song}'
   - utterance: "mettere l'audiolibro di upside of irrationality"
     expected_intent: PlayBookIntent
     expected_slots:
@@ -824,6 +836,7 @@ tests:
   # The collision pin: "mettere la canzone X" is PLAY vocabulary; the add intent's
   # twin set deliberately carries NO mettere-canzone form (review finding: it
   # stole the play utterance).
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SongTitle seed covers 'canzone'; JellyfinArtist: no seed value occurs in the utterance; rivals: none
   - utterance: "di mettere la canzone rapsodia"
     expected_intent: PlayLibrarySongIntent
     expected_slots:
@@ -896,12 +909,14 @@ tests:
       seek_amount: {}
       seek_unit: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "chiedi a mia collezione di saltare avanti"
     expected_intent: SkipForwardBackIntent
     expected_slots:
       seek_direction: {}
 
   # Transport steal guard: the built-in keeps its vocabulary.
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "successivo"
     expected_intent: AMAZON.NextIntent
     expected_slots: {}
@@ -952,6 +967,7 @@ tests:
     expected_slots:
       media_info_type: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "Di che album è questo brano"
     expected_intent: MediaInfoIntent
     expected_slots:
@@ -963,6 +979,7 @@ tests:
       media_info_type: {}
 
   # "Che genere è" may not match a MediaInfoType value — slot may be empty
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "Che genere è"
     expected_intent: MediaInfoIntent
     expected_slots: {}
@@ -973,6 +990,7 @@ tests:
     expected_slots: {}
 
   # "Che anno è" may not match a MediaInfoType value — slot may be empty
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "Che anno è"
     expected_intent: MediaInfoIntent
     expected_slots: {}
@@ -1042,6 +1060,7 @@ tests:
       season_number: {}
       episode_number: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SeriesName: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Metti {genre}', PlayVideoIntent 'Metti {title}'
   - utterance: "Metti la stagione uno episodio uno di adolescence"
     expected_intent: PlayEpisodeIntent
     expected_slots: {}
@@ -1075,6 +1094,7 @@ tests:
   # non-seed series (JF-552 family); the two NUMBER slots are the incident
   # surface, and episode_number is pinned too so a fix that lands the season
   # while breaking the episode still fails here.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SeriesName: no seed value occurs in the utterance; rivals: PlaySongIntent 'mettere {song}'
   - utterance: "mettere la stagione 1 episodio 3 di murderbot"
     expected_intent: PlayEpisodeIntent
     expected_slots:
@@ -1086,6 +1106,7 @@ tests:
   # rests on word-fills vs digit-does-not, so the word form is pinned
   # beside the digit pin to catch a fix that lands the digits while
   # breaking the words.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SeriesName: no seed value occurs in the utterance; rivals: PlaySongIntent 'mettere {song}'
   - utterance: "mettere la stagione uno episodio tre di murderbot"
     expected_intent: PlayEpisodeIntent
     expected_slots:
@@ -1124,10 +1145,12 @@ tests:
   # the NLU select NO intent at all); this battery's safety today rests on the
   # live catalog resolving "sailor moon" into the JellyfinArtist/SeriesName
   # catalog values.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SeriesName: no seed value occurs in the utterance; rivals: none
   - utterance: "chiedi a mia collezione di mettere l'episodio 54 di sailor moon"
     expected_intent: PlayEpisodeIntent
     expected_slots: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SeriesName: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Metti {genre}', PlayVideoIntent 'Metti {title}'
   - utterance: "metti l'episodio 54 di sailor moon"
     expected_intent: PlayEpisodeIntent
     expected_slots:
@@ -1141,6 +1164,7 @@ tests:
   # the phrase routed PlayEpisodeIntent because PlayNextEpisode carried no
   # article + noun-first family to claim "l'episodio {position} di {series}";
   # the articled samples added to the it-IT template now own that shape.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SeriesName: no seed value occurs in the utterance; rivals: none
   - utterance: "l'episodio successivo di sailor moon"
     expected_intent: PlayNextEpisodeIntent
     expected_slots: {}
@@ -1148,6 +1172,7 @@ tests:
   # JF-814 article-form position pin: the new articled family's own shape
   # (verbless "l'episodio {position} di {series}", the pre-fix steal surface;
   # "prossimo" is the other article-less synonym of the "next" position).
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SeriesName: no seed value occurs in the utterance; rivals: none
   - utterance: "l'episodio prossimo di sailor moon"
     expected_intent: PlayNextEpisodeIntent
     expected_slots: {}
@@ -1280,6 +1305,7 @@ tests:
   # -------------------------------------------------------------------------
   # 17. PlayMoodMusicIntent (mood)
   # -------------------------------------------------------------------------
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "Musica felice"
     expected_intent: PlayMoodMusicIntent
     expected_slots:
@@ -1382,11 +1408,13 @@ tests:
   # -------------------------------------------------------------------------
   # 22. QueryArtistLibraryIntent (musician, query_type)
   # -------------------------------------------------------------------------
+  # JF-1030 bet-row decision: in-vocabulary value; NO_SAMPLE_MATCH; JellyfinArtist seed covers 'Queen'; rivals: none
   - utterance: "Quali brani abbiamo dei queen"
     expected_intent: QueryArtistLibraryIntent
     expected_slots:
       musician: {}
 
+  # JF-1030 bet-row decision: in-vocabulary value; NO_SAMPLE_MATCH; JellyfinArtist seed covers 'Pink Floyd'; rivals: none
   - utterance: "Quali album abbiamo dei pink floyd"
     expected_intent: QueryArtistLibraryIntent
     expected_slots:
@@ -1407,11 +1435,13 @@ tests:
   # twin PlayLibrarySongIntent (the issue #46 fix: the slot carries the raw
   # spoken title). PlaySong keeps musician-qualified and bare-infinitive forms.
   # -------------------------------------------------------------------------
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SongTitle seed covers 'brano'; JellyfinArtist: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Riproduci {genre}', PlayVideoIntent 'Riproduci {title}'
   - utterance: "Riproduci il brano bohemian rhapsody"
     expected_intent: PlayLibrarySongIntent
     expected_slots:
       librarySong: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Suona {genre}', PlayVideoIntent 'Suona {title}'
   - utterance: "Suona imagine di john lennon"
     expected_intent: PlaySongIntent
     expected_slots:
@@ -1421,6 +1451,7 @@ tests:
   # Short-form utterances with English proper nouns
   # NOTE: bare "Suona bohemian rhapsody" is unreliable — NLU routes to PlayNextIntent
   # ("suona {song} dopo" matches more strongly). Use song_noun carrier for reliability.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SongTitle seed covers 'brano'; JellyfinArtist: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Suona {genre}', PlayVideoIntent 'Suona {title}'
   - utterance: "Suona il brano bohemian rhapsody"
     expected_intent: PlayLibrarySongIntent
     expected_slots:
@@ -1429,6 +1460,7 @@ tests:
   # JF-940: non-famous title on the carrier lands on the twin (measured:
   # 'suona il brano rapsodia' -> twin, battery-green live; the musician-tail
   # variant 'suona il brano rapsodia di mia martini' also measured -> twin)
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SongTitle seed covers 'brano'; JellyfinArtist: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Suona {genre}', PlayVideoIntent 'Suona {title}'
   - utterance: "suona il brano rapsodia"
     expected_intent: PlayLibrarySongIntent
     expected_slots:
@@ -1445,6 +1477,7 @@ tests:
 
   # JF-940 wrapper tail (bare, per Fable's Gate-3 rule 2026-11-26): the
   # composed one-shot form anchors on the new intent's infinitive carrier row
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SongTitle seed covers 'brano'; JellyfinArtist: no seed value occurs in the utterance; rivals: PlaySongIntent 'suonare {song}'
   - utterance: "suonare il brano rapsodia"
     expected_intent: PlayLibrarySongIntent
     expected_slots:
@@ -1454,6 +1487,7 @@ tests:
   # PlaySongIntent, PlayVideoIntent, PlayArtistSongsIntent). Use explicit forms
   # like "Metti il brano hotel california" for reliable routing.
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: none
   - utterance: "Ascolta stairway to heaven"
     expected_intent: PlaySongIntent
     expected_slots:
@@ -1462,6 +1496,7 @@ tests:
   # "Riproduci yesterday" is ambiguous (NLU: no selectedIntent, considered MediaInfo/PlaySong/Recommend/SleepTimer/BrowseLibrary)
   # Short single-word song names cannot be reliably resolved; use explicit forms like "Riproduci il brano yesterday"
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: none
   - utterance: "Fai partire Comfortably Numb"
     expected_intent: PlaySongIntent
     expected_slots:
@@ -1472,6 +1507,7 @@ tests:
   # has no vocabulary collision. The row pins that non-famous titles keep
   # routing to a song-playing intent here; since JF-940 the carrier form lands
   # on PlayLibrarySongIntent (the custom-type arm) instead of PlaySongIntent.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SongTitle seed covers 'canzone'; JellyfinArtist: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Suona {genre}', PlayVideoIntent 'Suona {title}'
   - utterance: "suona la canzone pesci di latta"
     expected_intent: PlayLibrarySongIntent
     expected_slots:
@@ -1494,6 +1530,7 @@ tests:
   # multi-word statistical match on the verbatim sample wins without any ER
   # anchor: the live AlbumName catalog v745, 880 values, carries no Dark
   # Side of the Moon). Pin updated to the correct winner.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; AlbumName: no seed value occurs in the utterance; JellyfinArtist: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Riproduci {genre}', PlayVideoIntent 'Riproduci {title}'
   - utterance: "Riproduci album dark side of the moon"
     expected_intent: PlayAlbumIntent
     expected_slots:
@@ -1548,6 +1585,7 @@ tests:
     expected_slots:
       album: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; AlbumName: no seed value occurs in the utterance; JellyfinArtist: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Suona {genre}', PlayVideoIntent 'Suona {title}'
   - utterance: "Suona l'album dark side of the moon"
     expected_intent: PlayAlbumIntent
     expected_slots:
@@ -1649,6 +1687,7 @@ tests:
       musician: {}
 
   # "Di suonare" patterns (invocation-prefix form used via "chiedi a mia collezione di ...")
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: none
   - utterance: "Di suonare una canzone dei soul coughing"
     expected_intent: PlayArtistSongsIntent
     expected_slots:
@@ -1666,11 +1705,13 @@ tests:
   # won and the fill ate "di nora"). RED-UNTIL-DEPLOY for the four bare-
   # infinitive musica rows (the JF-844 class, third occurrence); the bare
   # payload pin below rides the same rows.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: none
   - utterance: "chiedi a mia collezione di mettere musica di nora jones"
     expected_intent: PlayArtistSongsIntent
     expected_slots:
       musician: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: PlaySongIntent 'mettere {song}'
   - utterance: "mettere musica di nora jones"
     expected_intent: PlayArtistSongsIntent
     expected_slots:
@@ -1760,16 +1801,19 @@ tests:
     expected_slots:
       musician: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Suona {genre}', PlayVideoIntent 'Suona {title}'
   - utterance: "suona la musica degli u2"
     expected_intent: PlayArtistSongsIntent
     expected_slots:
       musician: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: none
   - utterance: "di suonare la musica degli u2"
     expected_intent: PlayArtistSongsIntent
     expected_slots:
       musician: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: PlaySongIntent 'suonare {song}'
   - utterance: "suonare la musica degli u2"
     expected_intent: PlayArtistSongsIntent
     expected_slots:
@@ -1782,6 +1826,7 @@ tests:
       musician: {}
 
   # "Metti" pattern (real-world test case)
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Metti {genre}', PlayVideoIntent 'Metti {title}'
   - utterance: "Metti una canzone dei soul coughing"
     expected_intent: PlayArtistSongsIntent
     expected_slots:
@@ -1795,6 +1840,7 @@ tests:
       musician: {}
 
   # Singular article (solo artist): exercises the singular half of the vocabulary.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Suona {genre}', PlayVideoIntent 'Suona {title}'
   - utterance: "Suona la mina"
     expected_intent: PlayArtistSongsIntent
     expected_slots:
@@ -1805,6 +1851,7 @@ tests:
     expected_slots:
       musician: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Suona {genre}', PlayVideoIntent 'Suona {title}'
   - utterance: "Suona gli soul coughing"
     expected_intent: PlayArtistSongsIntent
     expected_slots:
@@ -1915,6 +1962,7 @@ tests:
   # fill cleanly on this exact shape ("c'e un album chiamato surfer rosa" ->
   # album ER_SUCCESS_MATCH). Do not re-add a slot expectation while the title
   # is out-of-catalog; the handler degrades gracefully (NotFoundAlbumByArtist).
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; AlbumName: no seed value occurs in the utterance; JellyfinArtist: no seed value occurs in the utterance; rivals: none
   - utterance: "c'e un album chiamato dark side of the moon"
     expected_intent: PlayAlbumIntent
     expected_slots: {}
@@ -1927,6 +1975,7 @@ tests:
   # rebuilds (on 2026-09-04 even the JF-441 shape "un album chiamato surfer
   # rosa" flipped to musician="chiamato surfer rosa", deterministic 2/2);
   # the handler-side calling-word strips are the fill coverage.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; AlbumName: no seed value occurs in the utterance; JellyfinArtist: no seed value occurs in the utterance; rivals: none
   - utterance: "un album che si chiama surfer rosa"
     expected_intent: PlayAlbumIntent
     expected_slots: {}
@@ -1935,6 +1984,7 @@ tests:
   # but NOT on-device ASR (four FallbackIntent attempts, corr=d94fb3da et al.);
   # verb-ful anchors added. Intent-level only, same fill-drift rationale as the
   # bare pair above.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; AlbumName: no seed value occurs in the utterance; JellyfinArtist: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Metti {genre}', PlayVideoIntent 'Metti {title}'
   - utterance: "metti un album che si chiama surfer rosa"
     expected_intent: PlayAlbumIntent
     expected_slots: {}
@@ -1943,6 +1993,7 @@ tests:
   # 2026-09-04: a play request the statistical router already sends to
   # PlayAlbumIntent with the span stolen by musician). The new sample anchors
   # the fill; the musician-theft recovery is JF-489's handler fix.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; AlbumName: no seed value occurs in the utterance; JellyfinArtist: no seed value occurs in the utterance; rivals: none
   - utterance: "cerca un album chiamato surfer rosa"
     expected_intent: PlayAlbumIntent
     expected_slots: {}
@@ -1950,6 +2001,7 @@ tests:
   # "c'e un film che si chiama matrix" hits FallbackIntent — the NLU can't match
   # it to any intent reliably. SearchMediaIntent's "c'è {query}" pattern isn't
   # strong enough. Accept FallbackIntent; users should use "Cerca matrix" instead.
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "c'e un film che si chiama matrix"
     expected_intent: AMAZON.FallbackIntent
     expected_slots: {}
@@ -1957,6 +2009,7 @@ tests:
   # -------------------------------------------------------------------------
   # 31. FindSongIntent / FindSongByArtistIntent
   # -------------------------------------------------------------------------
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: none
   - utterance: "cerca una canzone dei police"
     expected_intent: FindSongByArtistIntent
     expected_slots:
@@ -2019,18 +2072,22 @@ tests:
     expected_intent: AMAZON.StopIntent
     expected_slots: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "pausa"
     expected_intent: AMAZON.PauseIntent
     expected_slots: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "riprendi"
     expected_intent: AMAZON.ResumeIntent
     expected_slots: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "avanti"
     expected_intent: AMAZON.NextIntent
     expected_slots: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "indietro"
     expected_intent: AMAZON.PreviousIntent
     expected_slots: {}
@@ -2099,6 +2156,7 @@ tests:
 
   # JF-816 residual guard: the seed extension must not steal this shape;
   # deliberate twin of the JF-493 pin below with a different series token.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SeriesName: no seed value occurs in the utterance; rivals: none
   - utterance: "di mettere la serie sailor moon"
     expected_intent: PlayNextEpisodeIntent
     expected_slots:
@@ -2110,6 +2168,7 @@ tests:
   # empty episode_position defaults to NextUp, which IS the series-play
   # semantic; the twins just make it an exact match instead of a
   # generalization, stable across trainer re-rolls.
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SeriesName: no seed value occurs in the utterance; rivals: PlayByGenreIntent 'Metti {genre}', PlayVideoIntent 'Metti {title}'
   - utterance: "metti la serie sailor moon"
     expected_intent: PlayNextEpisodeIntent
     expected_slots:
@@ -2149,6 +2208,7 @@ tests:
     expected_slots:
       series_name: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; SeriesName: no seed value occurs in the utterance; rivals: none
   - utterance: "Di mettere il prossimo episodio di adolescence"
     expected_intent: PlayNextEpisodeIntent
     expected_slots: {}

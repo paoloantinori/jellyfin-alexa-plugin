@@ -296,13 +296,26 @@ def cmd_run(args, *, lab_dir: Path | None = None,
               "(--live probes the real skill, --skip-deploy profiles the "
               "already-deployed lab model; pass only one)", file=sys.stderr)
         return 1
+    if getattr(args, "live", False) and getattr(args, "snapshot", None):
+        # JF-1030: the snapshot injection exists to change the model the LAB
+        # skill deploys; the --live arm deploys nothing and probes the real
+        # skill read-only, so an injected snapshot there could only confuse
+        # the recorded model sha. Refuse before any preflight work.
+        print("refusing to run: --snapshot injects values into a DEPLOYED lab "
+              "model and makes no sense with --live (which deploys nothing); "
+              "pass only one", file=sys.stderr)
+        return 1
     lab_dir = _lab_dir_from(args, lab_dir)
     fixtures = Path(fixtures_dir) if fixtures_dir is not None else FIXTURES_DIR_DEFAULT
     try:
-        run, rows, payload = _preflight(args, lab_dir, fixtures)
+        run, rows, payload, snapshot_info = _preflight(args, lab_dir, fixtures)
     except (RunRefused, LabConfigError) as exc:
         print(f"refusing to run: {exc}", file=sys.stderr)
         return 1
+    run.catalog_snapshot = snapshot_info
+    if snapshot_info:
+        print(f"catalog snapshot injected as static values: "
+              f"{snapshot_info.get('types')} (limit: {snapshot_info['limit']})")
 
     runs_dir = lab_dir / "runs"
     run_path = save_run(runs_dir, run)  # exists from run start, in "running" state
@@ -524,7 +537,7 @@ def _preflight(args, lab_dir: Path, fixtures: Path):
             label=args.label, model_source=f"live:{model_source}",
             model_sha256=sha, skill_id=skill_id, status="running",
             intent_roster=roster)
-        return run, rows, payload
+        return run, rows, payload, None
 
     cfg = LabConfig.load(lab_dir / "lab.json")
 
@@ -536,6 +549,19 @@ def _preflight(args, lab_dir: Path, fixtures: Path):
     cfg.guard_deploy_target(cfg.skill_id, live_skill_name=live_name)
 
     model, model_source = _resolve_model(args)
+    # JF-1030: --snapshot injects the catalog snapshot as STATIC values of the
+    # catalog-backed types BEFORE validation, so the deployed model (and the
+    # sha over it) carries the injected vocabulary; the run file records the
+    # injection block. Static values are not the wired-catalog mechanism
+    # (JF-684): the limit travels inside the info block.
+    if getattr(args, "snapshot", None):
+        try:
+            model, snapshot_info = models.inject_catalog_snapshot(
+                model, args.snapshot, args.locale)
+        except (ValueError, OSError, json.JSONDecodeError) as exc:
+            raise RunRefused(f"--snapshot {args.snapshot}: {exc}") from exc
+    else:
+        snapshot_info = None
     payload, sha, roster = _validated_payload(model, model_source,
                                               cfg.invocation_name, args.locale)
 
@@ -558,7 +584,7 @@ def _preflight(args, lab_dir: Path, fixtures: Path):
         status=STATUS_RUNNING,
         intent_roster=roster,
     )
-    return run, rows, payload
+    return run, rows, payload, snapshot_info
 
 
 def cmd_export(args) -> int:
@@ -638,6 +664,46 @@ def cmd_serve(args, *, lab_dir: Path | None = None) -> int:
     return 0
 
 
+def _annotate_flips(diffs, run_new) -> None:
+    """JF-1030: stamp the static class of every flipped row (kind green/red,
+    a selection change) onto its RowDiff, computed against the locale's
+    COMMITTED model (the static answer to "does any literal sample cover
+    this row"), and give every NO_SAMPLE_MATCH row its bet reason. A
+    committed model that cannot be read leaves the classes None with one
+    stderr line, never a crash: the diff itself stays usable."""
+    import nlu_static.matcher as matcher
+    from nlu_static.effective_model import build_effective_model
+    from nlu_static.normalize import is_whitespace_tokenized, skip_line
+    flipped = [d for d in diffs if d.kind in ("green", "red")]
+    if not flipped:
+        return
+    # The JF-954 tokenization contract: a locale without word spaces (ja-JP)
+    # gets an explicit SKIP, never a silently wrong whitespace-token answer
+    # (triage refuses to classify ja for the same reason).
+    if not is_whitespace_tokenized(run_new.locale):
+        print(skip_line(run_new.locale), file=sys.stderr)
+        return
+    try:
+        model = build_effective_model(run_new.locale)
+        prepared = matcher.PreparedMatcher(model)
+    except Exception as exc:  # noqa: BLE001 - annotation is additive, never load-bearing
+        print(f"*** WARNING *** static bet-row classification unavailable for "
+              f"{run_new.locale}: {exc}", file=sys.stderr)
+        return
+    rows = {(r.utterance, r.source): r for r in run_new.results}
+    for d in flipped:
+        row = rows.get((d.utterance, d.source))
+        if row is None or not row.expected_intent:
+            continue
+        verdict = matcher.classify_fixture_row(
+            {"utterance": d.utterance, "expected_intent": row.expected_intent},
+            model, prepared)
+        d.static_class = verdict["classification"]
+        if d.static_class == "NO_SAMPLE_MATCH":
+            d.bet_reason = matcher.bet_reason(
+                d.utterance, row.expected_intent, model, prepared)
+
+
 def cmd_compare(args, *, lab_dir: Path | None = None) -> int:
     """Diff RUN_B (new) against RUN_A (baseline): one line per non-same row
     ("KIND  utterance  (source)") plus a "N changed of M rows" summary. The
@@ -694,13 +760,32 @@ def cmd_compare(args, *, lab_dir: Path | None = None) -> int:
             f"{run_new.id} is locale {run_new.locale}: a cross-locale diff judges "
             "rows against incomparable models ***", file=sys.stderr)
     diffs = run_new.diff_against(run_old)
+    _annotate_flips(diffs, run_new)
     changed = 0
+    class_counts: dict[str, int] = {}
     for d in diffs:
         if d.kind == "same":
             continue
         changed += 1
-        print(f"{d.kind}  {d.utterance}  ({d.source})")
+        if d.static_class:
+            class_counts[d.static_class] = class_counts.get(d.static_class, 0) + 1
+        line = f"{d.kind}  {d.utterance}  ({d.source})"
+        if d.static_class == "NO_SAMPLE_MATCH":
+            # JF-1030: a bet row is LISTED with its reason but can neither
+            # block nor authorize a merge on its own; the separation is the
+            # BET marker plus the reason line.
+            line += "  [BET NO_SAMPLE_MATCH]"
+        print(line)
+        if d.bet_reason:
+            print(f"    bet: {d.bet_reason}")
     print(f"{changed} changed of {len(diffs)} rows")
+    if class_counts:
+        summary = ", ".join(f"{name}={count}"
+                            for name, count in sorted(class_counts.items()))
+        bets = class_counts.get("NO_SAMPLE_MATCH", 0)
+        print(f"static classes of the flipped rows: {summary}"
+              + (f" ({bets} bet row(s): a bet row alone neither blocks nor "
+                 "authorizes a merge, JF-1030)" if bets else ""))
     if args.expect_zero_changes and changed:
         return 1
     return 0
@@ -756,6 +841,11 @@ def build_parser() -> argparse.ArgumentParser:
                           "time out the build wait, live-verified 2026-11-21)")
     run.add_argument("-k", dest="filter_k", default=None, metavar="SUBSTR",
                      help="substring filter on utterances, applied across both battery sources")
+    run.add_argument("--snapshot", default=None, metavar="FILE",
+                     help="catalog snapshot JSON injected as STATIC values of the "
+                          "catalog-backed slot types before the deploy (JF-1030; "
+                          "lab-deploy only, refused with --live; static values are "
+                          "not the wired-catalog mechanism, JF-684)")
     run.set_defaults(func=cmd_run)
     export = sub.add_parser(
         "export",
