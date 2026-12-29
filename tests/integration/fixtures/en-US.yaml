@@ -787,6 +787,7 @@ tests:
       musician: {}
 
   # "What songs do we have by the beatles" — "songs" is literal in the sample, query_type not captured
+  # JF-1030 bet-row decision: in-vocabulary value; NO_SAMPLE_MATCH; JellyfinArtist seed covers 'The Beatles'; rivals: none
   - utterance: "What songs do we have by the beatles"
     expected_intent: QueryArtistLibraryIntent
     expected_slots:
@@ -837,6 +838,7 @@ tests:
   # -------------------------------------------------------------------------
   # 35. FindSongIntent / FindSongByArtistIntent
   # -------------------------------------------------------------------------
+  # JF-1030 bet-row decision: declared generalization probe (out-of-vocabulary value); NO_SAMPLE_MATCH; JellyfinArtist: no seed value occurs in the utterance; rivals: none
   - utterance: "find a song by police"
     expected_intent: FindSongByArtistIntent
     expected_slots:
@@ -887,22 +889,27 @@ tests:
   # -------------------------------------------------------------------------
   # 36. AMAZON.* built-in intents (regression guard)
   # -------------------------------------------------------------------------
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "stop"
     expected_intent: AMAZON.StopIntent
     expected_slots: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "pause"
     expected_intent: AMAZON.PauseIntent
     expected_slots: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "resume"
     expected_intent: AMAZON.ResumeIntent
     expected_slots: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "next"
     expected_intent: AMAZON.NextIntent
     expected_slots: {}
 
+  # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "previous"
     expected_intent: AMAZON.PreviousIntent
     expected_slots: {}
@@ -984,6 +991,7 @@ tests:
 
   # The one-shot numbers-first tail shape (verified green 2026-09-08): the ONLY
   # reliable bare-context episode path on this marketplace.
+  # JF-1030 bet-row decision: in-vocabulary value; NO_SAMPLE_MATCH; SeriesName seed covers 'Game of Thrones'; rivals: none
   - utterance: "ask jellyfin to play season one episode five of game of thrones"
     expected_intent: PlayEpisodeIntent
     expected_slots:

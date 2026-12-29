@@ -1,0 +1,29 @@
+# JF-1030 workingset: the three JF-1027 phase-2 rows whose live-vs-lab
+# divergence drove the bet-row task, re-read on the phase-2 content (the
+# merged main templates) with and without the catalog snapshot injected as
+# static values (the lab run --snapshot flag). All three are NO_SAMPLE_MATCH
+# bet rows on the committed model: the murderbot rows turn in-vocabulary
+# under the snapshot (Murderbot exists as a Series on the live library);
+# the imagine row stays out-of-vocabulary (John Lennon is not a library
+# artist), so it measures generalization on both arms.
+locale: it-IT
+tests:
+  - utterance: "Suona imagine di john lennon"
+    expected_intent: PlaySongIntent
+    expected_slots:
+      song: {}
+      musician: {}
+
+  - utterance: "mettere la stagione 1 episodio 3 di murderbot"
+    expected_intent: PlayEpisodeIntent
+    expected_slots:
+      season_number: {}
+      episode_number: {}
+      series_name: {}
+
+  - utterance: "mettere la stagione uno episodio tre di murderbot"
+    expected_intent: PlayEpisodeIntent
+    expected_slots:
+      season_number: {}
+      episode_number: {}
+      series_name: {}

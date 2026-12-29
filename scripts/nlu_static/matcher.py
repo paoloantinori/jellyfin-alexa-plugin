@@ -13,8 +13,8 @@ choose it".
 from __future__ import annotations
 
 from nlu_static import patterns
-from nlu_static.effective_model import EffectiveModel
-from nlu_static.normalize import tokenize
+from nlu_static.effective_model import EffectiveModel, is_catalog_type
+from nlu_static.normalize import contains_contiguous, tokenize
 
 
 class PreparedMatcher:
@@ -116,3 +116,80 @@ def classify_fixture_row(
         "rivals": [dict(hit) for hit in rivals],
         "rival_at_least_as_specific": at_least_as_specific,
     }
+
+
+def _contiguous(utterance_tokens: tuple[str, ...], entry_tokens: tuple[str, ...]) -> bool:
+    """The shared contiguous-run test (normalize.contains_contiguous); kept
+    as a one-line alias so bet_reason reads in token-tuple terms."""
+    return contains_contiguous(utterance_tokens, entry_tokens)
+
+
+def bet_reason(
+    utterance: str,
+    expected_intent: str,
+    effective_model: EffectiveModel,
+    prepared: PreparedMatcher | None = None,
+) -> str:
+    """The JF-1030 bet-row reason for one NO_SAMPLE_MATCH fixture row.
+
+    Names (a) the expected intents the row relies on the trainer to select
+    without a literal sample, (b) for every catalog-backed slot type those
+    intents declare, whether any committed value of the type occurs in the
+    utterance (in-vocabulary value) or none does (out-of-vocabulary: the
+    trainer must generalize over a value the model has never seen), and
+    (c) the rival intents a literal sample DOES match, which the bet row
+    loses to whenever generalization fails. Pure text analysis; the caller
+    (the lab compare's flip annotation) prints it verbatim.
+
+    ``prepared`` is the same optional compiled matcher
+    ``classify_fixture_row`` takes: a caller that classified first passes
+    it so the model compiles once, not per row.
+
+    Only meaningful for a row classified NO_SAMPLE_MATCH; the caller
+    decides that with ``classify_fixture_row`` first.
+    """
+    expected = {
+        name.strip() for name in str(expected_intent).split("|") if name.strip()
+    }
+    utterance_tokens = tuple(tokenize(utterance))
+    intents = [i for i in effective_model.intents if i.name in expected]
+    catalog_lines: list[str] = []
+    seen_types: set[str] = set()
+    for intent in intents:
+        for slot in intent.slots:
+            if not is_catalog_type(slot.type) or slot.type in seen_types:
+                continue
+            seen_types.add(slot.type)
+            vocab = effective_model.type_vocab(slot.type)
+            entries = vocab.entries if vocab is not None else []
+            matched = [
+                canonical
+                for canonical, synonyms in entries
+                if _contiguous(utterance_tokens, tuple(tokenize(canonical)))
+                or any(
+                    _contiguous(utterance_tokens, tuple(tokenize(syn)))
+                    for syn in synonyms
+                )
+            ]
+            if matched:
+                # Longest first (a multi-token title hit is the informative
+                # one; a generic single-noun seed value like SongTitle's
+                # 'canzone' is technically in-vocabulary but says little).
+                matched.sort(key=lambda value: (-len(tokenize(value)), value))
+                shown = ", ".join(repr(v) for v in matched[:3])
+                catalog_lines.append(
+                    f"{slot.type}: committed value(s) occurring in the utterance: {shown}"
+                )
+            else:
+                catalog_lines.append(
+                    f"{slot.type}: NO committed value occurs in the utterance "
+                    "(out-of-vocabulary)"
+                )
+    hits = match_intents(utterance, effective_model, prepared)
+    rival_text = ", ".join(f"{h['intent']} {h['sample']!r}" for h in hits)
+    parts = [
+        "no literal sample of " + " or ".join(sorted(expected)),
+    ]
+    parts.extend(catalog_lines)
+    parts.append("rivals a literal sample matches: " + (rival_text or "none"))
+    return "; ".join(parts)

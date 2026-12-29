@@ -81,6 +81,13 @@ class RowDiff:
     # JF-975: the compare output must say WHY, not just that). None on every
     # other kind.
     error: str | None = None
+    # JF-1030: the static class (UNCONTESTED / CONTESTED / NO_SAMPLE_MATCH)
+    # of the changed row, computed by compare against the locale's committed
+    # model. None on same rows and in comparisons whose locale model could
+    # not be read. A NO_SAMPLE_MATCH row is a BET row: listed with its
+    # bet_reason, but it can neither block nor authorize a merge on its own.
+    static_class: str | None = None
+    bet_reason: str | None = None
 
 
 @dataclass
@@ -106,6 +113,14 @@ class RunRecord:
     # files written before the field.
     catalog_start: dict | None = None
     catalog_end: dict | None = None
+    # JF-1030: the catalog-snapshot injection block (models.inject_catalog_
+    # snapshot's info dict) when the run deployed with --snapshot; None
+    # otherwise and in files written before the field. The block records
+    # THAT the static-value injection ran (path, per-type entry counts) and
+    # carries the standing limit: static values are not the wired-catalog
+    # mechanism (JF-684: catalog types gate intent selection), so the
+    # injection narrows the lab-vs-live vocabulary gap and does not close it.
+    catalog_snapshot: dict | None = None
     intent_roster: list[dict] = field(default_factory=list)
     results: list[RowResult] = field(default_factory=list)
 
@@ -204,6 +219,7 @@ def _to_dict(run: RunRecord) -> dict:
         "build_etag": run.build_etag,
         "catalog_start": run.catalog_start,
         "catalog_end": run.catalog_end,
+        "catalog_snapshot": run.catalog_snapshot,
         "intent_roster": run.intent_roster,
         "results": [_row_to_dict(r) for r in run.results],
     }
@@ -254,6 +270,7 @@ def load_run(path: Path) -> RunRecord:
             error=data.get("error"),
             build_etag=data.get("build_etag"),
             catalog_start=data.get("catalog_start"),
+            catalog_snapshot=data.get("catalog_snapshot"),
             catalog_end=data.get("catalog_end"),
             intent_roster=data.get("intent_roster") or [],
             results=results,

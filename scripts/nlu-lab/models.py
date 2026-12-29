@@ -130,3 +130,108 @@ def prepare_payload(model: dict, lab_invocation_name: str) -> tuple[dict, str, l
         for i in language_model["intents"]
     ]
     return payload, sha256, intent_roster
+
+
+def inject_catalog_snapshot(model: dict, snapshot_path: str, locale: str) -> tuple[dict, dict]:
+    """JF-1030: inject a catalog snapshot as STATIC values of the locale's
+    catalog-backed slot types, in place, before the deploy.
+
+    The ONE injection path: the snapshot file is validated with the
+    nlu_static machinery (validate_snapshot / resolve_locale_table), then
+    every declared catalog-backed type the snapshot names for the locale
+    has its values array replaced by the snapshot entries (canonical value
+    plus synonyms). Types the snapshot names but the model does not declare
+    are listed in the info block, never silently dropped.
+
+    LIMIT, stated wherever the injection is reported: static values are NOT
+    the wired-catalog mechanism (JF-684: catalog types gate intent
+    selection); the injection narrows the lab-vs-live vocabulary gap and
+    does not close it.
+
+    Returns (model, info): the same model dict mutated in place and an info
+    block the run file records verbatim (run.catalog_snapshot).
+    """
+    from nlu_static.effective_model import (
+        CATALOG_TYPE_NAMES,
+        resolve_locale_table,
+        validate_snapshot,
+    )
+
+    snapshot = json.loads(Path(snapshot_path).read_text(encoding="utf-8"))
+    validate_snapshot(snapshot, context=str(snapshot_path))
+    table = resolve_locale_table(snapshot, locale)
+    language_model = model.get("languageModel") or (
+        (model.get("interactionModel") or {}).get("languageModel"))
+    if language_model is None:
+        raise ValueError(
+            f"{snapshot_path}: inject_catalog_snapshot received a model without "
+            "a languageModel")
+    info: dict = {
+        "mode": "static-values",
+        "path": str(snapshot_path),
+        "locale": locale,
+        "types": {},
+        "ignored_types": [],
+        "limit": ("static values are not the wired-catalog mechanism (JF-684: "
+                  "catalog types gate intent selection); this narrows the "
+                  "lab-vs-live vocabulary gap and does not close it"),
+    }
+    if table is None:
+        info["note"] = (f"snapshot has no entry for locale {locale} and no '*' "
+                        "fallback; committed values kept")
+        return model, info
+    declared: dict[str, dict] = {}
+    for type_spec in language_model.get("types", []):
+        # a type entry without a usable name key is the JF-935 raw-traceback
+        # class: refuse cleanly here, before the CLI's refusal conversion.
+        name = type_spec.get("name") if isinstance(type_spec, dict) else None
+        if not isinstance(name, str) or not name:
+            raise ValueError(
+                "model types array carries an entry without a string 'name'; "
+                "refusing to inject a snapshot into a malformed model")
+        declared[name] = type_spec
+    for type_name in sorted(table):
+        entries = table[type_name]
+        if type_name not in CATALOG_TYPE_NAMES:
+            info["ignored_types"].append(type_name)
+            continue
+        type_spec = declared.get(type_name)
+        if type_spec is None:
+            info["ignored_types"].append(type_name)
+            continue
+        values = []
+        for entry in entries:
+            canonical = entry.get("value")
+            if not canonical:
+                continue
+            # Alexa's documented 140-character hard limit on slot values and
+            # synonyms (the CLAUDE.md Key Gotchas rule; the plugin's own
+            # value paths cap via SlotValueHelper.Truncate). The plugin
+            # export already truncates, but this tool accepts any snapshot
+            # file: refuse here so a bad entry never reaches a deploy.
+            overlong = [text for text in (canonical, *(entry.get("synonyms") or []))
+                        if len(text) > 140]
+            if overlong:
+                raise ValueError(
+                    f"snapshot entry for {type_name} exceeds Alexa's 140-char "
+                    f"slot value limit ({overlong[0][:40]!r}... is "
+                    f"{len(overlong[0])} chars); refusing to inject")
+            value_spec: dict = {"name": {"value": canonical}}
+            synonyms = entry.get("synonyms") or []
+            if synonyms:
+                value_spec["name"]["synonyms"] = list(synonyms)
+            values.append(value_spec)
+        if not values:
+            # an empty replacement list would wipe the type's vocabulary,
+            # the exact outcome the snapshot format forbids (the empty-list
+            # rule of _parse_snapshot_entries); all-blank values are the
+            # same shape in disguise.
+            raise ValueError(
+                f"snapshot replacement for {type_name} produced 0 usable "
+                "values; refusing to wipe the type's vocabulary")
+        type_spec["values"] = values
+        info["types"][type_name] = len(values)
+    if not info["types"]:
+        info["note"] = ("no declared catalog-backed type was replaced (check the "
+                        "snapshot's locale table and the model's declared types)")
+    return model, info
