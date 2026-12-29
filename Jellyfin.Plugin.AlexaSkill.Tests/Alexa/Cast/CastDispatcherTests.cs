@@ -1070,6 +1070,79 @@ public class CastDispatcherTests : PluginTestBase
     }
 
     [Fact]
+    public async Task TransportCommand_CancelInContinuingSession_MemoryStandsDown()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            // F-A (fable's review of JF-1028): a Cancel inside an open session (the
+            // caller marks it; dialog attributes present) is the user cancelling the
+            // QUESTION: the memory must not stop the remembered room. The write
+            // happened, the Echo is idle, the chain misses: every other condition
+            // for the memory to serve holds, and the mark alone stands it down.
+            await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero);
+
+            SkillResponse? answer = await _dispatcher.TryTransportCommandAsync(
+                MusicIntent(), UserId, "amzn1.ask.device.NOBINDING", CastTransportCommand.Stop, IdleContext(), cancelInContinuingSession: true);
+
+            Assert.Null(answer);
+            Assert.Empty(_target.TransportCalls);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task TransportCommand_StopWithoutTheCancelMark_MemoryStillServes()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            // The guard is the MARK, not the word: a bare Stop (no open session, the
+            // one-shot 'stop the kitchen' ask) keeps the JF-1012 behavior and the
+            // memory serves it.
+            await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero);
+
+            SkillResponse? answer = await _dispatcher.TryTransportCommandAsync(
+                MusicIntent(), UserId, "amzn1.ask.device.NOBINDING", CastTransportCommand.Stop, IdleContext(), cancelInContinuingSession: false);
+
+            Assert.NotNull(answer);
+            Assert.Equal("192.168.21.149", Assert.Single(_target.TransportCalls).Host);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
+    public async Task TransportCommand_CancelMark_OnPause_MemoryStillServes()
+    {
+        ApplyConfig(_liveConfig);
+        _liveConfig.CastTargets.Add(new CastTargetDefinition { Name = "cucina", Host = "192.168.21.149", TargetKind = "sonos" });
+        try
+        {
+            // The guard is Stop-ONLY: Pause stays served in every session shape (a
+            // paused question cannot exist; pausing the room is always the ask).
+            await _dispatcher.TryCastAsync(MusicIntentWithCastSlot("cucina"), "amzn1.ask.device.NOBINDING", ReplaceAllPlay(), UserId, TimeSpan.Zero);
+
+            SkillResponse? answer = await _dispatcher.TryTransportCommandAsync(
+                MusicIntent(), UserId, "amzn1.ask.device.NOBINDING", CastTransportCommand.Pause, IdleContext(), cancelInContinuingSession: true);
+
+            Assert.NotNull(answer);
+            Assert.Equal("192.168.21.149", Assert.Single(_target.TransportCalls).Host);
+        }
+        finally
+        {
+            ApplyConfig(_liveConfig);
+        }
+    }
+
+    [Fact]
     public async Task TransportCommand_MemoryExpired_FallsThroughToTheEchoAnswer()
     {
         ApplyConfig(_liveConfig);

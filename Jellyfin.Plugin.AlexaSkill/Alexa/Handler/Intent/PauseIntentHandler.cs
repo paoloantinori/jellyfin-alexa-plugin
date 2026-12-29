@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Alexa.NET;
@@ -103,12 +104,27 @@ public class PauseIntentHandler : BaseHandler
     /// <param name="session">The session instance.</param>
     /// <param name="cancellationToken">Cancellation token for request timeout.</param>
     /// <returns>A task representing the async operation.</returns>
-    public override async Task<SkillResponse> HandleAsync(Request request, Context context, Entities.User user, SessionInfo session, CancellationToken cancellationToken)
+    public override Task<SkillResponse> HandleAsync(Request request, Context context, Entities.User user, SessionInfo session, CancellationToken cancellationToken)
+    {
+        // The session-unaware path: no dialog attributes means no continuing
+        // session, so the F-A cancel guard can never fire (cancelInContinuingSession
+        // is false by construction).
+        return HandleAsync(request, context, user, session, sessionAttributes: null, cancellationToken);
+    }
+
+    public override async Task<SkillResponse> HandleAsync(Request request, Context context, Entities.User user, SessionInfo session, Dictionary<string, object>? sessionAttributes, CancellationToken cancellationToken)
     {
         IntentRequest? intentRequest = request as IntentRequest;
         string? intentName = intentRequest?.Intent?.Name;
         bool isStop = string.Equals(intentName, IntentNames.AmazonStop, System.StringComparison.Ordinal);
         bool isCancel = string.Equals(intentName, IntentNames.AmazonCancel, System.StringComparison.Ordinal);
+
+        // F-A (fable's review of JF-1028, 2026-12-29): a Cancel delivered inside an
+        // open session (dialog attributes present; the SessionAttributesInterceptor
+        // guarantees attributes ride every open session) is the user cancelling the
+        // QUESTION, not the playback: the cast memory tier must stand down for it.
+        // Stop and Pause stay served in every session shape.
+        bool cancelInContinuingSession = isCancel && sessionAttributes is { Count: > 0 };
 
         Logger.LogDebug(
             "PauseIntent: isStop={IsStop}, isCancel={IsCancel}, activity={Activity}, offset={OffsetMs}ms",
@@ -129,7 +145,7 @@ public class PauseIntentHandler : BaseHandler
         if (_castDispatcher != null && context.System?.Device?.DeviceID is { } castDeviceId && !Cast.CastDispatcher.EchoOwnsPlayback(context))
         {
             Cast.CastTransportCommand castCommand = isStop || isCancel ? Cast.CastTransportCommand.Stop : Cast.CastTransportCommand.Pause;
-            SkillResponse? castAnswer = await _castDispatcher.TryTransportCommandAsync(request, user.Id, castDeviceId, castCommand, context).ConfigureAwait(false);
+            SkillResponse? castAnswer = await _castDispatcher.TryTransportCommandAsync(request, user.Id, castDeviceId, castCommand, context, cancelInContinuingSession).ConfigureAwait(false);
             if (castAnswer != null)
             {
                 return request is PlaybackControllerRequest

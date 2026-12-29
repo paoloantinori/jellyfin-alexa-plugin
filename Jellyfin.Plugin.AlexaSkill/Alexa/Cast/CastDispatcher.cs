@@ -386,8 +386,11 @@ public sealed class CastDispatcher
     /// <param name="deviceId">The requesting device id (the binding key).</param>
     /// <param name="command">The transport command.</param>
     /// <param name="alexaContext">The Alexa request context (the local-playback fail-safe read of the memory tier, JF-1028 item 2); null is UNCERTAIN and the memory tier stands down.</param>
+    /// <param name="cancelInContinuingSession">True when this Stop is an AMAZON.CancelIntent delivered inside an
+    /// open session (dialog attributes present): the memory tier stands down for it (F-A, fable's review of
+    /// JF-1028: the user cancelling a question must not stop the remembered room); the binding tier is unaffected.</param>
     /// <returns>The cast answer, or null to fall through.</returns>
-    public async Task<SkillResponse?> TryTransportCommandAsync(Request request, Guid userId, string deviceId, CastTransportCommand command, Context? alexaContext = null)
+    public async Task<SkillResponse?> TryTransportCommandAsync(Request request, Guid userId, string deviceId, CastTransportCommand command, Context? alexaContext = null, bool cancelInContinuingSession = false)
     {
         try
         {
@@ -416,6 +419,22 @@ public sealed class CastDispatcher
             // resolution core already filters blank hosts, so no Host re-check here.
             if (binding == null || castTarget == null)
             {
+                // F-A (fable's review of JF-1028, 2026-12-29): the memory never
+                // serves a Cancel that arrived inside an already-open session. The
+                // scenario: the kitchen plays from a voice cast under an hour old,
+                // the user answers 'annulla' to a disambiguation or elicit question,
+                // and the memory would stop the kitchen cast when the user only
+                // wanted the QUESTION gone. The caller marks the shape (an
+                // AMAZON.CancelIntent delivered with dialog session attributes; the
+                // SessionAttributesInterceptor guarantees attributes ride every open
+                // session, so their presence is the practical continuing-session
+                // signal). Stop and Pause stay served in every session shape, and a
+                // one-shot Cancel with no open session keeps the JF-1012 behavior.
+                if (cancelInContinuingSession && command == CastTransportCommand.Stop)
+                {
+                    return null;
+                }
+
                 // Fail-safe to local (return null) when the dispatcher cannot verify
                 // the local device is free of content: a stale memory must never
                 // cast-stop the WRONG room after the local device started its own
