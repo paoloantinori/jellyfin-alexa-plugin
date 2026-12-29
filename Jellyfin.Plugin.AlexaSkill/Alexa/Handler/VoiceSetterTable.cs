@@ -93,8 +93,12 @@ public static class VoiceSetterTable
     /// the off family: the stop-at-the-end phrases); the raw words here are
     /// the it-IT vocabulary, the same documented phase-1 asymmetry as the
     /// PodcastAdvance belt (the other 16 locales deliver through the
-    /// resolved id, the normal ER path). The raw words MIRROR the it-IT
-    /// OnOffMode PostPlay entries (the value names plus the synonyms; the
+    /// resolved id, the normal ER path). The raw words carry the it-IT
+    /// PHRASE families the slot can deliver raw (the continue/stop synonyms
+    /// plus the id keys), not the full OnOffMode value set (attivare and
+    /// kin resolve through the ids); "continua a suonare musica simile" is
+    /// an extra delivery shape outside the type vocabulary, accepted here
+    /// for the same coverage-over-precision doctrine as the templates; the
     /// per-locale belt question stays the phase-1 shared-vocabulary decision).
     /// The utterance shape rides the end-of-song carrier per locale ("quando
     /// finisce ..."), which the Gate-1 lookup proved absent in every locale;

@@ -345,7 +345,7 @@
   "PodcastAdvanceOff": "Podcast auto-advance is off: after the latest episode, playback will stop.",
   "PodcastAdvanceNotUnderstood": "I didn't catch that. You can say: turn on or turn off podcast auto-advance.",
   "PodcastLatestAvailableAnnounce": "{0}, the latest available episode",
-  "PostPlayOn": "Done: when a song ends, you'll keep going with similar music.",
+  "PostPlayOn": "Done: when a song ends, I'll keep going with similar music.",
   "PostPlayOff": "Done: when a song ends, playback will stop.",
   "PostPlayNotUnderstood": "I didn't understand. You can say: when the song ends, keep playing similar music, or stop when the song ends."
 }

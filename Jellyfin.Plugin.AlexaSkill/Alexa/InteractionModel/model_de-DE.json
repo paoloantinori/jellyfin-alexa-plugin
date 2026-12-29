@@ -838,7 +838,8 @@
         "samples": [
           "wenn das Lied endet {postplay}",
           "wenn die Musik endet {postplay}",
-          "wenn ein Lied zu Ende ist {postplay}"
+          "wenn ein Lied zu Ende ist {postplay}",
+          "wenn das Lied endet zu {postplay}"
         ],
         "slots": [
           {
@@ -1272,7 +1273,9 @@
                 "ähnliche Musik weiterspielen",
                 "mit ähnlicher Musik weitermachen",
                 "spiel ähnliche Musik",
-                "ähnliche Musik spielen"
+                "ähnliche Musik spielen",
+                "ähnliche Musik zu spielen",
+                "mit ähnlicher Musik weiterzumachen"
               ]
             },
             "id": "on"
@@ -1303,7 +1306,9 @@
                 "ähnliche Musik weiterspielen",
                 "mit ähnlicher Musik weitermachen",
                 "spiel ähnliche Musik",
-                "ähnliche Musik spielen"
+                "ähnliche Musik spielen",
+                "ähnliche Musik zu spielen",
+                "mit ähnlicher Musik weiterzumachen"
               ]
             },
             "id": "on"

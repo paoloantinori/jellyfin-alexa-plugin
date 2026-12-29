@@ -345,7 +345,7 @@
   "PodcastAdvanceOff": "El avance automático de podcasts está desactivado: después del último episodio la reproducción se detendrá.",
   "PodcastAdvanceNotUnderstood": "No he entendido. Puedes decir: activa o desactiva el avance automático de podcasts.",
   "PodcastLatestAvailableAnnounce": "{0}, el último episodio disponible",
-  "PostPlayOn": "Hecho: cuando termine la canción, seguirás con música parecida.",
+  "PostPlayOn": "Hecho: cuando termine la canción, seguiré con música parecida.",
   "PostPlayOff": "Hecho: cuando termine la canción, la reproducción se detendrá.",
   "PostPlayNotUnderstood": "No he entendido. Puedes decir: cuando termine la canción, sigue con música parecida, o detente cuando termine."
 }

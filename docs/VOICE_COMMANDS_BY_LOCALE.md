@@ -7252,7 +7252,7 @@ Placeholder legend:
 | `<Wörter aus dem Songtitel>` | `{titleKeywords}` |
 | `<Benutzername>` | `{username}` |
 
-Complete phrase list (508 phrases across 77 commands):
+Complete phrase list (509 phrases across 77 commands):
 
 #### Play music
 
@@ -7931,6 +7931,7 @@ Complete phrase list (508 phrases across 77 commands):
 - `wenn das Lied endet <ähnliche Musik weiterspielen, oder aufhören>`
 - `wenn die Musik endet <ähnliche Musik weiterspielen, oder aufhören>`
 - `wenn ein Lied zu Ende ist <ähnliche Musik weiterspielen, oder aufhören>`
+- `wenn das Lied endet zu <ähnliche Musik weiterspielen, oder aufhören>`
 
 **Follow me (move playback here)**
 

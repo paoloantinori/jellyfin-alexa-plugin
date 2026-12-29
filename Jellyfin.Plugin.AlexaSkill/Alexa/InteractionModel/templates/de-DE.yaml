@@ -576,12 +576,17 @@ intents:
 # shapes and the fills ride the end-of-song carrier (the Gate-1 collision rule)
 # The wrapper twin rides by construction: the value at the slot is the form the
 # one-shot wrapper tail presents, so the slotted natural row and its wrapper
-# twin share the same slot (the JF-965 twin rule).
+# twin share the same slot (the JF-965 twin rule). The zu row below is the
+# literal-zu twin (the PodcastAdvance 'zu {advance}' precedent): the wrapper
+# tail 'wenn das lied endet zu aktivieren' carries zu as literal text; the
+# phrase-order tail 'ähnliche Musik zu spielen' resolves through the zu-form
+# on-synonyms in the type block (the merge-review F2 fix, maintainer-approved).
 - name: PostPlayBehaviorIntent
   samples:
   - wenn das Lied endet {postplay}
   - wenn die Musik endet {postplay}
   - wenn ein Lied zu Ende ist {postplay}
+  - wenn das Lied endet zu {postplay}
   slots:
   - name: postplay
     type: OnOffMode
@@ -872,6 +877,13 @@ types:
       - mit ähnlicher Musik weitermachen
       - spiel ähnliche Musik
       - ähnliche Musik spielen
+      # zu-form twins of the two phrase synonyms (the merge-review F2 fix:
+      # the one-shot wrapper tail presents the phrase with zu, 'ähnliche
+      # Musik zu spielen'; separable weitermachen takes the infix form).
+      # SYNONYMS ONLY, never new values (SMAPI DuplicateIdWithinSameSlot,
+      # the shared-block constraint).
+      - ähnliche Musik zu spielen
+      - mit ähnlicher Musik weiterzumachen
     - value: deaktivieren
       id: "off"
       synonyms:

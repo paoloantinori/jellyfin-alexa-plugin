@@ -125,7 +125,7 @@ Invocation name: **"jellyfin player"**
 | Play Song | `Spiele {song}` · `Spiele {song} von {musician}` · `Spiele Lied {song}` · `Spiele Lied {song} von {musician}` · `Höre {song}` · `Höre {song} von {musician}` |
 | Play Video | `Spiele das Video {title}` · `Ich möchte {title} sehen` · `Lass uns {title} schauen` · `Ich will {title} anschauen` · `Zeig mir {title}` · `Kannst du {title} zeigen` |
 | Podcast Advance | `{advance} das automatische Podcast-Weiterschalten` · `das automatische Podcast-Weiterschalten {advance}` · `das automatische Podcast-Weiterschalten zu {advance}` |
-| Post Play Behavior | `wenn das Lied endet {postplay}` · `wenn die Musik endet {postplay}` · `wenn ein Lied zu Ende ist {postplay}` |
+| Post Play Behavior | `wenn das Lied endet {postplay}` · `wenn die Musik endet {postplay}` · `wenn ein Lied zu Ende ist {postplay}` · `wenn das Lied endet zu {postplay}` |
 | Query Artist Library | `Welche Titel haben wir von {musician}` · `Welche {query_type} haben wir von {musician}` · `Welche Lieder haben wir von {musician}` · `Welche Alben haben wir von {musician}` · `Was haben wir von {musician}` · `Zeige Titel von {musician}` |
 | Query Recently Added | `was ist neu` · `was wurde kürzlich hinzugefügt` · `zeige mir die Neuzugänge` · `gibt es etwas Neues` · `was ist neu in meiner Bibliothek` · `die neuesten Elemente` |
 | Rate Item | `Bewerte dies mit {star_rating} Sternen` · `Bewerte dieses Lied mit {star_rating} Sternen` · `Bewerte das Video mit {star_rating} Sternen` · `Gib diesem Lied {star_rating} Sterne` · `Gib {star_rating} Sterne` |

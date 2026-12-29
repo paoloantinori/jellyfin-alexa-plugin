@@ -259,8 +259,9 @@ internal static class IntentNames
         /// <summary>
         /// JF-1027 phase 2: the decision slot on PostPlayBehaviorIntent, typed
         /// OnOffMode in all 17 locales (the shared-type-by-construction rule:
-        /// the PostPlay intent phrases ride the shared block as added values
-        /// and synonyms, never a per-setter type copy).
+        /// the PostPlay intent phrases ride the shared block as SYNONYMS of
+        /// the existing on/off pair only, never new values (SMAPI
+        /// DuplicateIdWithinSameSlot) and never a per-setter type copy).
         /// </summary>
         public const string PostPlayMode = "postplay";
 
