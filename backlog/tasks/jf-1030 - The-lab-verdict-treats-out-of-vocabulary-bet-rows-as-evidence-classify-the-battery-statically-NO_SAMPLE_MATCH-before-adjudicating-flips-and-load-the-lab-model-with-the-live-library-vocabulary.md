@@ -7,6 +7,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-29 15:08'
+updated_date: '2026-12-29 19:03'
 labels:
   - nlu
   - lab
@@ -46,13 +47,19 @@ Not in scope: any change to the interaction model samples; the JF-1027 phase-2 d
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The lab compare/verdict output shows the static class of every flipped row and separates bet rows (NO_SAMPLE_MATCH) from rows with a literal sample match
-- [ ] #2 The nlu-debug-protocol skill states the rule: a bet row alone neither blocks nor authorizes a merge
-- [ ] #3 Every NO_SAMPLE_MATCH fixture row in it-IT and en-US carries a recorded decision (in-vocabulary value, declared generalization probe, or removed)
-- [ ] #4 A lab run can deploy a model with a catalog snapshot injected as static values, and the run file records that it did
-- [ ] #5 The cross-tab of point 2 is recomputed on at least one more locale and the result is written in the task, whatever it shows
-- [ ] #6 The three JF-1027 rows are re-read in the snapshot-loaded lab on the phase-2 content and the outcome is recorded
+- [x] #1 The lab compare/verdict output shows the static class of every flipped row and separates bet rows (NO_SAMPLE_MATCH) from rows with a literal sample match
+- [x] #2 The nlu-debug-protocol skill states the rule: a bet row alone neither blocks nor authorizes a merge
+- [x] #3 Every NO_SAMPLE_MATCH fixture row in it-IT and en-US carries a recorded decision (in-vocabulary value, declared generalization probe, or removed)
+- [x] #4 A lab run can deploy a model with a catalog snapshot injected as static values, and the run file records that it did
+- [x] #5 The cross-tab of point 2 is recomputed on at least one more locale and the result is written in the task, whatever it shows
+- [x] #6 The three JF-1027 rows are re-read in the snapshot-loaded lab on the phase-2 content and the outcome is recorded
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-29 night (orchestrator transcription from claudedocs/jf1030_bet-row-classes_2026-12-29.md, branch jf1030-bet-row-evidence commit c9107369): ALL SIX AC LANDED. A: compare annotates every flipped row with its static class; NO_SAMPLE_MATCH rows print [BET NO_SAMPLE_MATCH] plus a bet-reason line (expected intents, catalog-type coverage, literal rivals); ja-JP gets the mandated SKIP line; verified on the historical it-IT pair 082009 vs 20261227-084151 (6 of 9 flips bet rows, all three JF-1027 rows among them). B: the skill gains Gate 1b (a bet row neither blocks nor authorizes a merge). C: all 60 it-IT + 8 en-US bet rows carry machine-generated decision markers verified against the classifier by the code-review round; 4 in-vocabulary-value decisions, the rest declared generalization probes; NO utterance text changed. D: run --snapshot FILE injects the snapshot as STATIC values of the declared catalog-backed types (one injection path, 140-char cap, refuses zero-value/malformed entries, refuses with --live); the run file records the catalog_snapshot block with the standing limit sentence (static values are not the wired catalog, JF-684; narrows, does not close). E (the cross-tab recomputed on BOTH fr-FR and es-ES): fr-FR UNCONTESTED 0/108, CONTESTED 2/29, NO_SAMPLE_MATCH 0/12; es-ES 2/47, 3/29, 0/14; EVERY flip on both sits on a row its own change introduced. The it-IT bet-row flip concentration does NOT reproduce on either locale; caveats recorded (classes computed against the current model, and fr/es carry far fewer catalog-dependent rows: 12/14 vs it-IT's 60). The predictor stands as it-IT-concentrated evidence, not a law. F (the snapshot-loaded re-read of the three JF-1027 rows on phase-2 content, lab): arm A control reproduces the historical lab table (3/3 red); arm B snapshot-loaded (SeriesName 161 + JellyfinArtist 1138 static values) ALL THREE GREEN with ER-resolved slots, matching the live skill's table (pre-wave control 160139); A/A gates 0-changed; the imagine surprise investigated and honestly attributed (John Lennon is in NO vocabulary on either arm, so the flip is arbitration-landscape, not value coverage; mechanism attributed, not observed); the lab restored to the plain template afterwards (run 195650). Gates in the worker transcript: build 0/0 both TFMs, tests 7083 both TFMs, dry-run 49, models PASS, python suites green except the pre-existing jf-820 raw-tail red (surfaced to the orchestrator, fixed by the orchestrator in the same window).
+<!-- SECTION:NOTES:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
