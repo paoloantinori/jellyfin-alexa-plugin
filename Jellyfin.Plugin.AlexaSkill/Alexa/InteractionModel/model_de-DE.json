@@ -1268,7 +1268,11 @@
             "name": {
               "value": "aktivieren",
               "synonyms": [
-                "aktiviere"
+                "aktiviere",
+                "ähnliche Musik weiterspielen",
+                "mit ähnlicher Musik weitermachen",
+                "spiel ähnliche Musik",
+                "ähnliche Musik spielen"
               ]
             },
             "id": "on"
@@ -1277,29 +1281,11 @@
             "name": {
               "value": "deaktivieren",
               "synonyms": [
-                "deaktiviere"
-              ]
-            },
-            "id": "off"
-          },
-          {
-            "name": {
-              "value": "ähnliche Musik zu spielen",
-              "synonyms": [
-                "ähnliche Musik weiterspielen",
-                "mit ähnlicher Musik weitermachen",
-                "spiel ähnliche Musik"
-              ]
-            },
-            "id": "on"
-          },
-          {
-            "name": {
-              "value": "die Wiedergabe zu beenden",
-              "synonyms": [
+                "deaktiviere",
                 "hör auf",
                 "stopp die Musik",
-                "hör auf zu spielen"
+                "hör auf zu spielen",
+                "die Wiedergabe beenden"
               ]
             },
             "id": "off"
@@ -1313,7 +1299,11 @@
             "name": {
               "value": "aktivieren",
               "synonyms": [
-                "aktiviere"
+                "aktiviere",
+                "ähnliche Musik weiterspielen",
+                "mit ähnlicher Musik weitermachen",
+                "spiel ähnliche Musik",
+                "ähnliche Musik spielen"
               ]
             },
             "id": "on"
@@ -1322,29 +1312,11 @@
             "name": {
               "value": "deaktivieren",
               "synonyms": [
-                "deaktiviere"
-              ]
-            },
-            "id": "off"
-          },
-          {
-            "name": {
-              "value": "ähnliche Musik zu spielen",
-              "synonyms": [
-                "ähnliche Musik weiterspielen",
-                "mit ähnlicher Musik weitermachen",
-                "spiel ähnliche Musik"
-              ]
-            },
-            "id": "on"
-          },
-          {
-            "name": {
-              "value": "die Wiedergabe zu beenden",
-              "synonyms": [
+                "deaktiviere",
                 "hör auf",
                 "stopp die Musik",
-                "hör auf zu spielen"
+                "hör auf zu spielen",
+                "die Wiedergabe beenden"
               ]
             },
             "id": "off"

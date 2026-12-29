@@ -2690,7 +2690,11 @@
                 "attiva",
                 "attivazione",
                 "accendi",
-                "accendere"
+                "accendere",
+                "continua",
+                "continuare",
+                "continua con musica simile",
+                "continuare con musica simile"
               ]
             },
             "id": "on"
@@ -2702,29 +2706,11 @@
                 "disattiva",
                 "disattivazione",
                 "spegni",
-                "spegnere"
-              ]
-            },
-            "id": "off"
-          },
-          {
-            "name": {
-              "value": "continuare con musica simile",
-              "synonyms": [
-                "continua con musica simile",
-                "continuare",
-                "continua a suonare musica simile"
-              ]
-            },
-            "id": "on"
-          },
-          {
-            "name": {
-              "value": "fermarsi alla fine",
-              "synonyms": [
-                "fermati alla fine",
+                "spegnere",
                 "fermati",
-                "fermarsi"
+                "fermarsi",
+                "fermati alla fine",
+                "fermarsi alla fine"
               ]
             },
             "id": "off"
@@ -2741,7 +2727,11 @@
                 "attiva",
                 "attivazione",
                 "accendi",
-                "accendere"
+                "accendere",
+                "continua",
+                "continuare",
+                "continua con musica simile",
+                "continuare con musica simile"
               ]
             },
             "id": "on"
@@ -2753,29 +2743,11 @@
                 "disattiva",
                 "disattivazione",
                 "spegni",
-                "spegnere"
-              ]
-            },
-            "id": "off"
-          },
-          {
-            "name": {
-              "value": "continuare con musica simile",
-              "synonyms": [
-                "continua con musica simile",
-                "continuare",
-                "continua a suonare musica simile"
-              ]
-            },
-            "id": "on"
-          },
-          {
-            "name": {
-              "value": "fermarsi alla fine",
-              "synonyms": [
-                "fermati alla fine",
+                "spegnere",
                 "fermati",
-                "fermarsi"
+                "fermarsi",
+                "fermati alla fine",
+                "fermarsi alla fine"
               ]
             },
             "id": "off"

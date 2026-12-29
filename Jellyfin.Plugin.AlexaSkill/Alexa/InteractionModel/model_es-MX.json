@@ -1164,25 +1164,7 @@
               "value": "active",
               "synonyms": [
                 "activa",
-                "activar"
-              ]
-            },
-            "id": "on"
-          },
-          {
-            "name": {
-              "value": "desactive",
-              "synonyms": [
-                "desactiva",
-                "desactivar"
-              ]
-            },
-            "id": "off"
-          },
-          {
-            "name": {
-              "value": "siga con música parecida",
-              "synonyms": [
+                "activar",
                 "sigue con música parecida",
                 "seguir con música parecida",
                 "siga con música similar"
@@ -1192,8 +1174,10 @@
           },
           {
             "name": {
-              "value": "se detenga",
+              "value": "desactive",
               "synonyms": [
+                "desactiva",
+                "desactivar",
                 "detente",
                 "detenerse",
                 "se pare la música"
@@ -1211,25 +1195,7 @@
               "value": "active",
               "synonyms": [
                 "activa",
-                "activar"
-              ]
-            },
-            "id": "on"
-          },
-          {
-            "name": {
-              "value": "desactive",
-              "synonyms": [
-                "desactiva",
-                "desactivar"
-              ]
-            },
-            "id": "off"
-          },
-          {
-            "name": {
-              "value": "siga con música parecida",
-              "synonyms": [
+                "activar",
                 "sigue con música parecida",
                 "seguir con música parecida",
                 "siga con música similar"
@@ -1239,8 +1205,10 @@
           },
           {
             "name": {
-              "value": "se detenga",
+              "value": "desactive",
               "synonyms": [
+                "desactiva",
+                "desactivar",
                 "detente",
                 "detenerse",
                 "se pare la música"

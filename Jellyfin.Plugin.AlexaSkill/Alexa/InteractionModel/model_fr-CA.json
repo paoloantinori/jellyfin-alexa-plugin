@@ -1183,7 +1183,10 @@
                 "active",
                 "activation",
                 "allume",
-                "d'activer"
+                "d'activer",
+                "continue avec une musique similaire",
+                "enchaîne avec une musique similaire",
+                "continuer avec une musique similaire"
               ]
             },
             "id": "on"
@@ -1195,28 +1198,11 @@
                 "désactive",
                 "désactivation",
                 "arrête",
-                "de désactiver"
-              ]
-            },
-            "id": "off"
-          },
-          {
-            "name": {
-              "value": "continuer avec une musique similaire",
-              "synonyms": [
-                "continue avec une musique similaire",
-                "enchaîne avec une musique similaire"
-              ]
-            },
-            "id": "on"
-          },
-          {
-            "name": {
-              "value": "s'arrêter à la fin",
-              "synonyms": [
+                "de désactiver",
                 "arrête-toi à la fin",
                 "arrête la lecture à la fin",
-                "s'arrêter"
+                "s'arrêter",
+                "s'arrêter à la fin"
               ]
             },
             "id": "off"
@@ -1233,7 +1219,10 @@
                 "active",
                 "activation",
                 "allume",
-                "d'activer"
+                "d'activer",
+                "continue avec une musique similaire",
+                "enchaîne avec une musique similaire",
+                "continuer avec une musique similaire"
               ]
             },
             "id": "on"
@@ -1245,28 +1234,11 @@
                 "désactive",
                 "désactivation",
                 "arrête",
-                "de désactiver"
-              ]
-            },
-            "id": "off"
-          },
-          {
-            "name": {
-              "value": "continuer avec une musique similaire",
-              "synonyms": [
-                "continue avec une musique similaire",
-                "enchaîne avec une musique similaire"
-              ]
-            },
-            "id": "on"
-          },
-          {
-            "name": {
-              "value": "s'arrêter à la fin",
-              "synonyms": [
+                "de désactiver",
                 "arrête-toi à la fin",
                 "arrête la lecture à la fin",
-                "s'arrêter"
+                "s'arrêter",
+                "s'arrêter à la fin"
               ]
             },
             "id": "off"

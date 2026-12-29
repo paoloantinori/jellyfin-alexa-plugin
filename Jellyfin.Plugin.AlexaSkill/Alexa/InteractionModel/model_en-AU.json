@@ -1192,7 +1192,11 @@
               "synonyms": [
                 "enable",
                 "activate",
-                "switch on"
+                "switch on",
+                "keep playing similar music",
+                "continue playing",
+                "keep going",
+                "continue with similar music"
               ]
             },
             "id": "on"
@@ -1203,26 +1207,8 @@
               "synonyms": [
                 "disable",
                 "deactivate",
-                "switch off"
-              ]
-            },
-            "id": "off"
-          },
-          {
-            "name": {
-              "value": "continue with similar music",
-              "synonyms": [
-                "keep playing similar music",
-                "keep playing music",
-                "continue playing"
-              ]
-            },
-            "id": "on"
-          },
-          {
-            "name": {
-              "value": "stop",
-              "synonyms": [
+                "switch off",
+                "stop",
                 "stop playing",
                 "stop the music",
                 "stop at the end"
@@ -1241,7 +1227,11 @@
               "synonyms": [
                 "enable",
                 "activate",
-                "switch on"
+                "switch on",
+                "keep playing similar music",
+                "continue playing",
+                "keep going",
+                "continue with similar music"
               ]
             },
             "id": "on"
@@ -1252,26 +1242,8 @@
               "synonyms": [
                 "disable",
                 "deactivate",
-                "switch off"
-              ]
-            },
-            "id": "off"
-          },
-          {
-            "name": {
-              "value": "continue with similar music",
-              "synonyms": [
-                "keep playing similar music",
-                "keep playing music",
-                "continue playing"
-              ]
-            },
-            "id": "on"
-          },
-          {
-            "name": {
-              "value": "stop",
-              "synonyms": [
+                "switch off",
+                "stop",
                 "stop playing",
                 "stop the music",
                 "stop at the end"

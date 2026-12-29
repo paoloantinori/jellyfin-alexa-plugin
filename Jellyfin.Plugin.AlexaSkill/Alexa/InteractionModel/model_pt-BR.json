@@ -1097,7 +1097,11 @@
                 "ative",
                 "ativa",
                 "liga",
-                "ligar"
+                "ligar",
+                "continue com música parecida",
+                "continuar tocando música parecida",
+                "continua com música parecida",
+                "continuar com música parecida"
               ]
             },
             "id": "on"
@@ -1109,29 +1113,11 @@
                 "desative",
                 "desativa",
                 "desliga",
-                "desligar"
-              ]
-            },
-            "id": "off"
-          },
-          {
-            "name": {
-              "value": "continuar com música parecida",
-              "synonyms": [
-                "continue com música parecida",
-                "continuar tocando música parecida",
-                "continua com música parecida"
-              ]
-            },
-            "id": "on"
-          },
-          {
-            "name": {
-              "value": "parar",
-              "synonyms": [
+                "desligar",
                 "pare",
                 "parar a reprodução",
-                "pare a reprodução"
+                "pare a reprodução",
+                "parar"
               ]
             },
             "id": "off"
@@ -1148,7 +1134,11 @@
                 "ative",
                 "ativa",
                 "liga",
-                "ligar"
+                "ligar",
+                "continue com música parecida",
+                "continuar tocando música parecida",
+                "continua com música parecida",
+                "continuar com música parecida"
               ]
             },
             "id": "on"
@@ -1160,29 +1150,11 @@
                 "desative",
                 "desativa",
                 "desliga",
-                "desligar"
-              ]
-            },
-            "id": "off"
-          },
-          {
-            "name": {
-              "value": "continuar com música parecida",
-              "synonyms": [
-                "continue com música parecida",
-                "continuar tocando música parecida",
-                "continua com música parecida"
-              ]
-            },
-            "id": "on"
-          },
-          {
-            "name": {
-              "value": "parar",
-              "synonyms": [
+                "desligar",
                 "pare",
                 "parar a reprodução",
-                "pare a reprodução"
+                "pare a reprodução",
+                "parar"
               ]
             },
             "id": "off"

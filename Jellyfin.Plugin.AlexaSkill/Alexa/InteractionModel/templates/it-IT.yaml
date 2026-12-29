@@ -1286,19 +1286,22 @@ types:
     values: &onoff_values
       - value: attivare
         id: "on"
-        synonyms: [attiva, attivazione, accendi, accendere]
+        synonyms: [attiva, attivazione, accendi, accendere, continua, continuare, continua con musica simile, continuare con musica simile]
       - value: disattivare
         id: "off"
-        synonyms: [disattiva, disattivazione, spegni, spegnere]
+        synonyms: [disattiva, disattivazione, spegni, spegnere, fermati, fermarsi, fermati alla fine, fermarsi alla fine]
       # JF-1027 phase 2: the PostPlay intent phrases (the user's INTENT, not a literal
       # on/off: the continue-with-similar-music family = "on", the stop-at-the-end
       # family = "off"). Same shared block, no per-setter type copy.
-      - value: continuare con musica simile
-        id: "on"
-        synonyms: [continua con musica simile, continuare, continua a suonare musica simile]
-      - value: fermarsi alla fine
-        id: "off"
-        synonyms: [fermati alla fine, fermati, fermarsi]
+      # REWORK NOTE (the jf1027-phase2 card, corrected root cause): a slot
+      # type's value IDs must be UNIQUE within the type (SMAPI
+      # DuplicateIdWithinSameSlot), so a second setter can NOT add new values
+      # to this shared block: its decision phrases ride as SYNONYMS of the
+      # existing on/off pair (the first phase-2 candidate failed to build on
+      # this exact check, which is why the first lab "candidate" round probed
+      # the still-deployed control and read red). PostPlay's phrases are
+      # therefore synonyms here, and the handler's per-user write is keyed on
+      # the SAME shared ids.
 
   # JF-1017's live setter type. The name is unchanged (no rename of the
   # deployed surface; JF-1027's constraint); its values delegate to the

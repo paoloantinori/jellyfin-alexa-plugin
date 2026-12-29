@@ -868,23 +868,25 @@ types:
       id: "on"
       synonyms:
       - aktiviere
+      - ähnliche Musik weiterspielen
+      - mit ähnlicher Musik weitermachen
+      - spiel ähnliche Musik
+      - ähnliche Musik spielen
     - value: deaktivieren
       id: "off"
       synonyms:
       - deaktiviere
-    # JF-1027 phase 2: the PostPlay intent phrases (the user's INTENT, not a literal
-    # on/off: the continue-with-similar-music family = "on", the stop-at-the-end
-    # family = "off"). Same shared block, no per-setter type copy.
-    - value: ähnliche Musik zu spielen
-      id: "on"
-      synonyms: [ähnliche Musik weiterspielen, mit ähnlicher Musik weitermachen, spiel ähnliche Musik]
-    - value: die Wiedergabe zu beenden
-      id: "off"
-      synonyms: [hör auf, stopp die Musik, hör auf zu spielen]
-
-  # JF-1017's live setter type; the name is unchanged and its values delegate
-  # to the shared block above through the YAML alias, so the two types can
-  # never drift within a locale.
+      - hör auf
+      - stopp die Musik
+      - hör auf zu spielen
+      - die Wiedergabe beenden
+      # REWORK NOTE (the jf1027-phase2 card, corrected root cause): a slot
+      # type's value IDs must be UNIQUE within the type (SMAPI
+      # DuplicateIdWithinSameSlot), so a second setter can NOT add new values
+      # to this shared block: its decision phrases ride as SYNONYMS of the
+      # existing on/off pair. See the corrected it-IT template for the full
+      # record (the first phase-2 candidate failed to build on this exact
+      # check).
   PodcastAdvanceMode:
     values: *onoff_values
   SpeedRate:
