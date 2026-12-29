@@ -30,3 +30,8 @@ Read the JF-1027 task file first (backlog/tasks/ | grep jf-1027): it carries the
 ## The voice guide shipped to the maintainer (already live)
 
 'riproduci la musica di X in cucina' casts to the kitchen Nest; the plain ask stays local; an unknown room degrades to local (the seed words are the voice-addressable set; 'cucina' is one). The maintainer's config state: bindings cleared (local default), the named target 'cucina' added, no default tier.
+
+
+## Update 2026-12-29 (phase 2 dispatched and reviewed)
+
+Phase 1 deployed and spot-verified (the '*' rebuild: 17 locales zero failures; en 10 + de 2 + fr 14 spot filters green). Phase 2 (the PostPlay voice setter, branch jf1027-phase2-postplay, commits 78c4321d + 35b82de6) complete with worker gates green (7081/7081 both TFMs); LOAD-BEARING: SMAPI rejects a second value pair on the shared OnOffMode block (DuplicateIdWithinSameSlot): future setters = SYNONYMS of the existing on/off pair only; also the protocol hazard (a failed lab build's eTag is the PUT's etag and profile-nlu silently serves the PREVIOUS model: a failed build can masquerade as a candidate). The worker left a 5-row fragile-basin residual to the merge review (the murderbot pair, imagine, sugar free jazz, nora jones: intent-level regressions stable across readings and the trim arm). The merge-round review is IN FLIGHT (dispatched with the residual adjudication as the explicit question: ship-with-residual vs merge-blocked, decided against the phase-1-era baselines in the run files). At its verdict: merge (if ready) with the standard pattern, the wave (DLL rebuild + '*' rebuild) after, then phases 3-5 await the maintainer's go. The state files: this file + the JF-1027 task notes carry everything.
