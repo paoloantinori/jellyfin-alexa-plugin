@@ -344,5 +344,8 @@
   "PodcastAdvanceOn": "L'avance automatique des balados est activée : après le dernier épisode, le plus récent non écouté sera lu.",
   "PodcastAdvanceOff": "L'avance automatique des balados est désactivée : après le dernier épisode, la lecture s'arrêtera.",
   "PodcastAdvanceNotUnderstood": "Je n'ai pas compris. Tu peux dire : active ou désactive l'avance automatique des balados.",
-  "PodcastLatestAvailableAnnounce": "{0}, le dernier épisode disponible"
+  "PodcastLatestAvailableAnnounce": "{0}, le dernier épisode disponible",
+  "PostPlayOn": "C'est fait : quand la musique se termine, tu enchaîneras avec une musique similaire.",
+  "PostPlayOff": "C'est fait : quand la musique se termine, la lecture s'arrêtera.",
+  "PostPlayNotUnderstood": "Je n'ai pas compris. Tu peux dire : quand la musique se termine, continue avec une musique similaire, ou arrête-toi à la fin."
 }

@@ -344,5 +344,8 @@
   "PodcastAdvanceOn": "Avanzamento automatico dei podcast attivato: dopo l'ultimo episodio verrà riprodotto il più recente non ancora ascoltato.",
   "PodcastAdvanceOff": "Avanzamento automatico dei podcast disattivato: dopo l'ultimo episodio la riproduzione si fermerà.",
   "PodcastAdvanceNotUnderstood": "Non ho capito. Puoi dire: attiva o disattiva l'avanzamento automatico dei podcast.",
-  "PodcastLatestAvailableAnnounce": "{0}, l'ultimo episodio disponibile"
+  "PodcastLatestAvailableAnnounce": "{0}, l'ultimo episodio disponibile",
+  "PostPlayOn": "Fatto: quando finisce un brano, continuerai con musica simile.",
+  "PostPlayOff": "Fatto: quando finisce un brano, la riproduzione si fermerà.",
+  "PostPlayNotUnderstood": "Non ho capito. Puoi dire: quando finisce continua con musica simile, oppure fermati alla fine."
 }

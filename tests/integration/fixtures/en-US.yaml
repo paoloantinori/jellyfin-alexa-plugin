@@ -1148,3 +1148,21 @@ tests:
     expected_slots:
       advance: {}
 
+
+
+  # -------------------------------------------------------------------------
+  # PostPlayBehaviorIntent (JF-1027 phase 2: the per-user post-play behavior
+  # setter, the second row of the voice-setter family). Tails only, never
+  # headed forms (the profile-nlu domain rule). RED UNTIL DEPLOY on the live
+  # skill: green only after the model deploy + rebuild wave.
+  # -------------------------------------------------------------------------
+  - utterance: "to continue with similar music when the song ends"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+
+  - utterance: "when the song ends stop"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+

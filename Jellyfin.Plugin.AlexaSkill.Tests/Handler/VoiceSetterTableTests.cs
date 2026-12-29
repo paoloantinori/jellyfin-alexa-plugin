@@ -43,17 +43,9 @@ public class VoiceSetterTableTests : PluginTestBase, IDisposable
     }
 
     private static IntentRequest CreateRequest(string? raw, string? id)
-    {
-        var intent = new Intent { Name = IntentNames.PodcastAdvance };
-        intent.Slots = new Dictionary<string, Slot>();
-        if (raw != null)
-        {
-            intent.Slots[IntentNames.Slots.PodcastAdvanceAction] = TestHelpers.ResolvedSlot(
-                raw, raw, slotName: IntentNames.Slots.PodcastAdvanceAction, id: id);
-        }
-
-        return new IntentRequest { Intent = intent, Locale = "it-IT", RequestId = "test-req", DialogState = "COMPLETED" };
-    }
+        => TestHelpers.CreateResolvedSlotIntent(
+            IntentNames.PodcastAdvance, IntentNames.Slots.PodcastAdvanceAction,
+            raw != null ? TestHelpers.ResolvedSlot(raw, raw, slotName: IntentNames.Slots.PodcastAdvanceAction, id: id) : null);
 
     [Fact]
     public void For_RoutesByIntentName()
@@ -63,18 +55,33 @@ public class VoiceSetterTableTests : PluginTestBase, IDisposable
         Assert.Null(VoiceSetterTable.For("NotASetterIntent"));
     }
 
-    [Fact]
-    public void Row_ConfirmationKeys_AreLocaleKeysNotSpeech()
+    [Theory]
+    [MemberData(nameof(SetterRows))]
+    public void Row_ConfirmationKeys_AreLocaleKeysNotSpeech(VoiceSetterRow row)
     {
         // The per-user hard rule is the row's contract: the delegate writes
         // Entities.User fields only. The mechanical pin here: the
         // confirmation values ARE locale keys (ResponseStrings resolves them
-        // per locale), never speech text baked into the row.
-        var row = VoiceSetterTable.PodcastAdvance;
+        // per locale), never speech text baked into the row. One theory over
+        // every row, so a new setter is covered without a new fact.
         foreach (var key in new[] { row.OnConfirmationKey, row.OffConfirmationKey, row.NotUnderstoodKey })
         {
             Assert.NotEqual(key, ResponseStrings.Get(key, "it-IT"));
             Assert.NotEqual(key, ResponseStrings.Get(key, "en-US"));
+        }
+    }
+
+    public static TheoryData<VoiceSetterRow> SetterRows
+    {
+        get
+        {
+            var rows = new TheoryData<VoiceSetterRow>();
+            foreach (var row in VoiceSetterTable.AllRows)
+            {
+                rows.Add(row);
+            }
+
+            return rows;
         }
     }
 
@@ -115,5 +122,16 @@ public class VoiceSetterTableTests : PluginTestBase, IDisposable
             VoiceSetterTable.PodcastAdvance, CreateRequest("abilita", null), "it-IT", user, _logger);
 
         Assert.Null(user.PodcastEpisodeAdvance);
+    }
+
+    // ---- JF-1027 phase 2: the PostPlay row (the second voice-setter row) ----
+    // The registry pin lives here; the PostPlay flow pins (the intent mapping,
+    // the not-understood keep) live on PostPlayBehaviorIntentHandlerTests, the
+    // real-dispatch level, so the flow is not asserted twice per row.
+
+    [Fact]
+    public void For_RoutesPostPlayRow()
+    {
+        Assert.Same(VoiceSetterTable.PostPlay, VoiceSetterTable.For(IntentNames.PostPlayBehavior));
     }
 }

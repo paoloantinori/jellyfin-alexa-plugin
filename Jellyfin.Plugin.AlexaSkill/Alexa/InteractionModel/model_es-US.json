@@ -786,6 +786,20 @@
         ]
       },
       {
+        "name": "PostPlayBehaviorIntent",
+        "samples": [
+          "cuando termine la canción {postplay}",
+          "cuando termine la música {postplay}",
+          "que {postplay} cuando termine la canción"
+        ],
+        "slots": [
+          {
+            "name": "postplay",
+            "type": "OnOffMode"
+          }
+        ]
+      },
+      {
         "name": "SearchMediaIntent",
         "slots": [
           {
@@ -1154,6 +1168,28 @@
               ]
             },
             "id": "off"
+          },
+          {
+            "name": {
+              "value": "siga con música parecida",
+              "synonyms": [
+                "sigue con música parecida",
+                "seguir con música parecida",
+                "siga con música similar"
+              ]
+            },
+            "id": "on"
+          },
+          {
+            "name": {
+              "value": "se detenga",
+              "synonyms": [
+                "detente",
+                "detenerse",
+                "se pare la música"
+              ]
+            },
+            "id": "off"
           }
         ]
       },
@@ -1176,6 +1212,28 @@
               "synonyms": [
                 "desactiva",
                 "desactivar"
+              ]
+            },
+            "id": "off"
+          },
+          {
+            "name": {
+              "value": "siga con música parecida",
+              "synonyms": [
+                "sigue con música parecida",
+                "seguir con música parecida",
+                "siga con música similar"
+              ]
+            },
+            "id": "on"
+          },
+          {
+            "name": {
+              "value": "se detenga",
+              "synonyms": [
+                "detente",
+                "detenerse",
+                "se pare la música"
               ]
             },
             "id": "off"
@@ -2004,6 +2062,18 @@
           {
             "name": "advance",
             "type": "PodcastAdvanceMode",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "PostPlayBehaviorIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "postplay",
+            "type": "OnOffMode",
             "confirmationRequired": false,
             "elicitationRequired": false
           }

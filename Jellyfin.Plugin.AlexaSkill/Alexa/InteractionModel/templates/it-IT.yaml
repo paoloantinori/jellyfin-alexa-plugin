@@ -161,6 +161,26 @@ explicit_intents:
       - ferma riproduzione
       - ferma la riproduzione
       - stop
+  # JF-1027 phase 2: the per-user post-play behavior setter (the second row of the
+  # voice-setter family; the first is PodcastAdvanceIntent). The setting maps to the
+  # user's INTENT, not a literal on/off: AutoPlay = "when it ends, keep going with
+  # similar music", Stop = "when it ends, stop"; the shared OnOffMode ids "on"/"off"
+  # carry the mapping. Slotted samples ONLY (anti-pattern #1).
+  # COLLISION RULE (Gate-1): the bare similarity phrases ("riproduci musica simile", "continua con musica
+  # simile", "metti musica simile") are PlayRadioIntent rows: they ride here ONLY
+  # behind the end-of-song carrier, never as bare rows (the Gate-1 collision rule)
+  # The wrapper twin rides by construction: the value at the slot is the form the
+  # one-shot wrapper tail presents, so the slotted natural row and its wrapper
+  # twin share the same slot (the JF-965 twin rule).
+  PostPlayBehaviorIntent:
+    samples:
+      - quando finisce {postplay}
+      - quando la musica finisce {postplay}
+      - di {postplay} quando la musica finisce
+    slots:
+      - name: postplay
+        type: OnOffMode
+
   LoopAllOffIntent:
     samples:
       - Disattiva loop
@@ -1270,6 +1290,16 @@ types:
       - value: disattivare
         id: "off"
         synonyms: [disattiva, disattivazione, spegni, spegnere]
+      # JF-1027 phase 2: the PostPlay intent phrases (the user's INTENT, not a literal
+      # on/off: the continue-with-similar-music family = "on", the stop-at-the-end
+      # family = "off"). Same shared block, no per-setter type copy.
+      - value: continuare con musica simile
+        id: "on"
+        synonyms: [continua con musica simile, continuare, continua a suonare musica simile]
+      - value: fermarsi alla fine
+        id: "off"
+        synonyms: [fermati alla fine, fermati, fermarsi]
+
   # JF-1017's live setter type. The name is unchanged (no rename of the
   # deployed surface; JF-1027's constraint); its values delegate to the
   # shared block above through the YAML alias, so the two types can never
@@ -2118,6 +2148,14 @@ dialog:
           type: PodcastAdvanceMode
           confirmationRequired: false
           elicitationRequired: false
+    - name: PostPlayBehaviorIntent
+      confirmationRequired: false
+      slots:
+        - name: postplay
+          type: OnOffMode
+          confirmationRequired: false
+          elicitationRequired: false
+
     - name: RateItemIntent
       confirmationRequired: false
       slots:
