@@ -117,6 +117,20 @@
         ]
       },
       {
+        "name": "AnnounceAudioPlaysIntent",
+        "samples": [
+          "quando parte la musica {announce}",
+          "{announce} quando parte la musica",
+          "di {announce} quando parte la musica"
+        ],
+        "slots": [
+          {
+            "name": "announce",
+            "type": "OnOffMode"
+          }
+        ]
+      },
+      {
         "name": "LoopAllOffIntent",
         "samples": [
           "Disattiva loop",
@@ -2694,7 +2708,8 @@
                 "continua",
                 "continuare",
                 "continua con musica simile",
-                "continuare con musica simile"
+                "continuare con musica simile",
+                "annunciare il brano"
               ]
             },
             "id": "on"
@@ -2710,7 +2725,8 @@
                 "fermati",
                 "fermarsi",
                 "fermati alla fine",
-                "fermarsi alla fine"
+                "fermarsi alla fine",
+                "non annunciare il brano"
               ]
             },
             "id": "off"
@@ -2731,7 +2747,8 @@
                 "continua",
                 "continuare",
                 "continua con musica simile",
-                "continuare con musica simile"
+                "continuare con musica simile",
+                "annunciare il brano"
               ]
             },
             "id": "on"
@@ -2747,7 +2764,8 @@
                 "fermati",
                 "fermarsi",
                 "fermati alla fine",
-                "fermarsi alla fine"
+                "fermarsi alla fine",
+                "non annunciare il brano"
               ]
             },
             "id": "off"
@@ -4036,6 +4054,18 @@
         "slots": [
           {
             "name": "postplay",
+            "type": "OnOffMode",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "AnnounceAudioPlaysIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "announce",
             "type": "OnOffMode",
             "confirmationRequired": false,
             "elicitationRequired": false

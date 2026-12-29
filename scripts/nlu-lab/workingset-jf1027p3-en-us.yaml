@@ -1,0 +1,48 @@
+# JF-1027 phase-3 workingset: the AnnounceAudioPlays third-row battery for en-US.
+# Rows: the 2 new pins (the to-form twin tail + the off carrier), the sibling
+# setter rows, the MediaInfo sentinel, and the music-word observation rows
+# (the CARRIER_VS_VALUE surfaces the tokens lint flagged: music).
+locale: en-US
+tests:
+  - utterance: "to announce the song when music starts"
+    expected_intent: AnnounceAudioPlaysIntent
+    expected_slots:
+      announce: {}
+  - utterance: "when music starts don't announce the song"
+    expected_intent: AnnounceAudioPlaysIntent
+    expected_slots:
+      announce: {}
+  - utterance: "to continue with similar music when the song ends"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+  - utterance: "when the song ends stop"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+  - utterance: "turn on podcast auto advance"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots: {}
+  - utterance: "what's playing right now"
+    expected_intent: MediaInfoIntent
+    expected_slots: {}
+  - utterance: "play the radio"
+  - utterance: "play some music"
+  # --- loop/shuffle/radio sentinels (the coordinator addendum: enable/
+  # disable/turn on/turn off are OnOffMode value names AND literal carriers
+  # on the radio intents) ---
+  - utterance: "Turn on radio mode"
+    expected_intent: TurnRadioOnIntent
+    expected_slots: {}
+  - utterance: "Enable radio"
+    expected_intent: TurnRadioOnIntent
+    expected_slots: {}
+  - utterance: "Turn off radio mode"
+    expected_intent: TurnRadioOffIntent
+    expected_slots: {}
+  - utterance: "Disable radio"
+    expected_intent: TurnRadioOffIntent
+    expected_slots: {}
+  - utterance: "loop this song"
+    expected_intent: LoopSongOnIntent|AMAZON.LoopOnIntent
+    expected_slots: {}

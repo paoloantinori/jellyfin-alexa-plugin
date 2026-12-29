@@ -422,6 +422,24 @@ intents:
   - name: postplay
     type: OnOffMode
 
+# JF-1027 フェーズ3: 音楽再生時の曲名読み上げ設定（音声設定ファミリーの
+# 3行目; ユーザー単位のみ、グローバル既定はUI側のまま）。文字通りの
+# オン/オフ: 「on」= 曲名を読み上げる、「off」= 沈黙する; 共有
+# OnOffMode の id が対応を運ぶ。スロット付きサンプルのみ
+# （アンチパターン #1）。
+# COLLISION RULE (Gate-1): 裸の読み上げフレーズ（「曲名を読み上げて」）は
+# どの ja 行にも存在しない（テンプレートgrep走査 2026-12-29; jaは
+# match トークナイザをスキップするクラス）。曲名読み上げは OnOffMode の
+# SYNONYM としてのみ、音楽再生キャリアの後ろに置く。ラッパー形は
+# フェーズ1と同じく裸のテールそのもの（JF-965 ルールの ja 形）。
+- name: AnnounceAudioPlaysIntent
+  samples:
+  - 音楽を再生するとき {announce}
+  - 曲をかけるとき {announce}
+  slots:
+  - name: announce
+    type: OnOffMode
+
 - name: BrowseLibraryIntent
   slots:
   - name: browse_category
@@ -680,6 +698,10 @@ types:
       - 似た曲を続けて
       - 続けて再生して
       - 似たような音楽を続けて
+      # JF-1027 フェーズ3: 読み上げフレーズ（文字通りのオン/オフ; 同じ共有ブロック、既存ペアのSYNONYMのみ）。
+      - 曲名を読み上げて
+      - 読み上げて
+      - 曲のタイトルを読み上げて
     - value: オフにして
       id: "off"
       synonyms:
@@ -689,6 +711,8 @@ types:
       - 止めて
       - 再生を停止して
       - そこで止めて
+      - 曲名を読み上げないで
+      - 読み上げないで
       # REWORK NOTE (the jf1027-phase2 card, corrected root cause): a slot
       # type's value IDs must be UNIQUE within the type (SMAPI
       # DuplicateIdWithinSameSlot), so a second setter can NOT add new values
@@ -1097,6 +1121,13 @@ dialog:
     confirmationRequired: false
     slots:
     - name: postplay
+      type: OnOffMode
+      confirmationRequired: false
+      elicitationRequired: false
+  - name: AnnounceAudioPlaysIntent
+    confirmationRequired: false
+    slots:
+    - name: announce
       type: OnOffMode
       confirmationRequired: false
       elicitationRequired: false

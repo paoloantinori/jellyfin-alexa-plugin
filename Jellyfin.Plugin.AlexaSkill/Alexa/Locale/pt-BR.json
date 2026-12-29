@@ -347,5 +347,8 @@
   "PodcastLatestAvailableAnnounce": "{0}, o último episódio disponível",
   "PostPlayOn": "Pronto: quando a música terminar, continuarei com música parecida.",
   "PostPlayOff": "Pronto: quando a música terminar, a reprodução vai parar.",
-  "PostPlayNotUnderstood": "Não entendi. Você pode dizer: quando a música terminar, continue com música parecida, ou pare quando a música terminar."
+  "PostPlayNotUnderstood": "Não entendi. Você pode dizer: quando a música terminar, continue com música parecida, ou pare quando a música terminar.",
+  "AnnounceAudioPlaysOn": "Pronto: quando a música começar, vou anunciar o título da música.",
+  "AnnounceAudioPlaysOff": "Pronto: quando a música começar, não vou mais anunciar o título.",
+  "AnnounceAudioPlaysNotUnderstood": "Não entendi. Você pode dizer: anuncie a música quando a música começar, ou não anunciar a música."
 }

@@ -468,6 +468,30 @@ intents:
   - name: postplay
     type: OnOffMode
 
+# JF-1027 fase 3: de per-gebruiker muziekaankondiging-schakelaar (de
+# derde rij van de voice-setter-familie; ALLEEN per gebruiker, de
+# globale standaard blijft aan de UI-kant). Een letterlijke aan/uit:
+# "on" = de titel aankondigen als muziek speelt, "off" = stil blijven;
+# de gedeelde OnOffMode-ids dragen de afbeelding. Samples MET slot
+# alleen (anti-pattern #1).
+# COLLISION RULE (Gate-1): de kale aankondigingsfrasen ("het nummer
+# aankondigen", "het nummer niet aankondigen") ontbreken in elke
+# nl-rij (match lookup 2026-12-29); ze rijden ALLEEN achter de
+# als-muziek-speelt-drager als OnOffMode-SYNONIEMEN, nooit als kale
+# rijen.
+# De wrapper-twin ligt vast door de constructie: de om-rij is de vorm
+# die de one-shot-wrapperstaart presenteert (JF-965-regel), plus de
+# te-vorm-synoniemen voor de woordvolgorde (scheidbaar aankondigen
+# neemt de tussenvoegselvorm aan te kondigen), zoals fase 2.
+- name: AnnounceAudioPlaysIntent
+  samples:
+  - als muziek speelt {announce}
+  - '{announce} als muziek speelt'
+  - om {announce} als muziek speelt
+  slots:
+  - name: announce
+    type: OnOffMode
+
 - name: BrowseLibraryIntent
   slots:
   - name: browse_category
@@ -755,6 +779,10 @@ types:
       - soortgelijke muziek spelen
       - speel vergelijkbare muziek
       - vergelijkbare muziek te spelen
+      # JF-1027 fase 3: de aankondigingsfrasen (letterlijke aan/uit; gedeelde blok, ALLEEN synoniemen van het bestaande paar).
+      - het nummer aankondigen
+      - de titel aankondigen
+      - het nummer aan te kondigen
     - value: uit te schakelen
       id: "off"
       synonyms:
@@ -767,6 +795,9 @@ types:
       - stop
       - houd op
       - te stoppen
+      - het nummer niet aankondigen
+      - niet aankondigen
+      - het nummer niet aan te kondigen
       # REWORK NOTE (the jf1027-phase2 card, corrected root cause): a slot
       # type's value IDs must be UNIQUE within the type (SMAPI
       # DuplicateIdWithinSameSlot), so a second setter can NOT add new values
@@ -1134,6 +1165,13 @@ dialog:
     confirmationRequired: false
     slots:
     - name: postplay
+      type: OnOffMode
+      confirmationRequired: false
+      elicitationRequired: false
+  - name: AnnounceAudioPlaysIntent
+    confirmationRequired: false
+    slots:
+    - name: announce
       type: OnOffMode
       confirmationRequired: false
       elicitationRequired: false

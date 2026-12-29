@@ -347,5 +347,8 @@
   "PodcastLatestAvailableAnnounce": "{0}、最新のエピソードです",
   "PostPlayOn": "設定しました。曲が終わったら、似たような曲を続けて再生します。",
   "PostPlayOff": "設定しました。曲が終わったら、再生を停止します。",
-  "PostPlayNotUnderstood": "よく聞き取れませんでした。曲が終わったら似たような曲を続けて再生して、または曲が終わったら再生を止めてと言えます。"
+  "PostPlayNotUnderstood": "よく聞き取れませんでした。曲が終わったら似たような曲を続けて再生して、または曲が終わったら再生を止めてと言えます。",
+  "AnnounceAudioPlaysOn": "設定しました。音楽を再生するとき、曲名を読み上げます。",
+  "AnnounceAudioPlaysOff": "設定しました。音楽を再生するとき、曲名を読み上げません。",
+  "AnnounceAudioPlaysNotUnderstood": "よく聞き取れませんでした。音楽を再生するとき曲名を読み上げて、または音楽を再生するとき曲名を読み上げないでと言えます。"
 }

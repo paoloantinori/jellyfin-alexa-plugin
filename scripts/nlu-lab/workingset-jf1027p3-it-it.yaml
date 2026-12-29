@@ -1,0 +1,59 @@
+# JF-1027 phase-3 workingset: the AnnounceAudioPlays third-row battery for it-IT.
+# Rows: the 2 new pins, the sibling setter rows (PostPlay + PodcastAdvance,
+# the shared OnOffMode block and the 'quando ... musica' carrier surface),
+# the MediaInfo sentinel (the announce-adjacent semantics), and the radio /
+# music-word observation rows (the CARRIER_VS_VALUE surfaces the tokens lint
+# flagged: musica, brano).
+locale: it-IT
+tests:
+  - utterance: "di annunciare il brano quando parte la musica"
+    expected_intent: AnnounceAudioPlaysIntent
+    expected_slots:
+      announce: {}
+  - utterance: "quando parte la musica non annunciare il brano"
+    expected_intent: AnnounceAudioPlaysIntent
+    expected_slots:
+      announce: {}
+  - utterance: "di continuare con musica simile quando la musica finisce"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+  - utterance: "quando finisce fermati alla fine"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+  - utterance: "attiva l'avanzamento automatico dei podcast"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots: {}
+  - utterance: "di attivare l'avanzamento automatico dei podcast"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots: {}
+  - utterance: "Cosa sta suonando"
+    expected_intent: MediaInfoIntent
+    expected_slots: {}
+  - utterance: "metti la radio"
+    expected_intent: PlayRadioIntent
+    expected_slots: {}
+  - utterance: "continua con musica simile"
+  - utterance: "riproduci musica simile"
+  # --- loop/shuffle/radio sentinels (the coordinator addendum: the OnOffMode
+  # carrier-word load: attiva/disattiva/attivare/disattivare are OnOffMode
+  # value names AND literal carriers on these intents since phase 1/2) ---
+  - utterance: "Attiva loop"
+    expected_intent: LoopSongOnIntent|AMAZON.LoopOnIntent
+    expected_slots: {}
+  - utterance: "Disattiva ripetizione"
+    expected_intent: LoopAllOffIntent
+    expected_slots: {}
+  - utterance: "Attiva il casuale"
+    expected_intent: ShuffleAllOnIntent
+    expected_slots: {}
+  - utterance: "Disattiva il casuale"
+    expected_intent: ShuffleAllOffIntent
+    expected_slots: {}
+  - utterance: "attiva la radio"
+    expected_intent: TurnRadioOnIntent
+    expected_slots: {}
+  - utterance: "disattiva la radio"
+    expected_intent: TurnRadioOffIntent
+    expected_slots: {}

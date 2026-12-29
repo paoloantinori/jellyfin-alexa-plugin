@@ -134,4 +134,15 @@ public class VoiceSetterTableTests : PluginTestBase, IDisposable
     {
         Assert.Same(VoiceSetterTable.PostPlay, VoiceSetterTable.For(IntentNames.PostPlayBehavior));
     }
+
+    // ---- JF-1027 phase 3: the AnnounceAudioPlays row (the third setter) ----
+    // The registry pin lives here; the flow pins (the literal on/off write,
+    // the never-touch-global rule, the not-understood keep) live on
+    // AnnounceAudioPlaysIntentHandlerTests, the real-dispatch level.
+
+    [Fact]
+    public void For_RoutesAnnounceAudioPlaysRow()
+    {
+        Assert.Same(VoiceSetterTable.AnnounceAudioPlays, VoiceSetterTable.For(IntentNames.AnnounceAudioPlays));
+    }
 }

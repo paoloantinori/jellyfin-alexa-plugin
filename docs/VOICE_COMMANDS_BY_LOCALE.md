@@ -37,6 +37,7 @@ Placeholder legend:
 | --- | --- |
 | `<تشغيل أو إيقاف>` | `{advance}` |
 | `<عنوان الألبوم>` | `{album}` |
+| `<الإعلان عن اسم الأغنية، أو عدم الإعلان>` | `{announce}` |
 | `<عنوان الكتاب الصوتي>` | `{book}` |
 | `<الفئة (فنانون، ألبومات، أفلام)>` | `{browse_category}` |
 | `<اسم القناة>` | `{channel}` |
@@ -75,7 +76,7 @@ Placeholder legend:
 | `<كلمات من عنوان الأغنية>` | `{titleKeywords}` |
 | `<اسم المستخدم>` | `{username}` |
 
-Complete phrase list (355 phrases across 72 commands):
+Complete phrase list (357 phrases across 73 commands):
 
 #### Play music
 
@@ -593,6 +594,11 @@ Complete phrase list (355 phrases across 72 commands):
 - `عند انتهاء الأغنية <استمرار أو توقف>`
 - `بعد انتهاء الموسيقى <استمرار أو توقف>`
 
+**Announce the song title when music plays**
+
+- `عند تشغيل الموسيقى <الإعلان عن اسم الأغنية، أو عدم الإعلان>`
+- `عند بدء تشغيل الموسيقى <الإعلان عن اسم الأغنية، أو عدم الإعلان>`
+
 **Follow me (move playback here)**
 
 - `تابعني`
@@ -652,6 +658,7 @@ Placeholder legend:
 | --- | --- |
 | `<in- of uitschakelen>` | `{advance}` |
 | `<titel van het album>` | `{album}` |
+| `<het nummer aankondigen, of niet aankondigen>` | `{announce}` |
 | `<titel van het luisterboek>` | `{book}` |
 | `<categorie (artiesten, albums, films)>` | `{browse_category}` |
 | `<naam van het kanaal>` | `{channel}` |
@@ -690,7 +697,7 @@ Placeholder legend:
 | `<woorden uit de songtitel>` | `{titleKeywords}` |
 | `<gebruikersnaam>` | `{username}` |
 
-Complete phrase list (422 phrases across 72 commands):
+Complete phrase list (425 phrases across 73 commands):
 
 #### Play music
 
@@ -1272,6 +1279,12 @@ Complete phrase list (422 phrases across 72 commands):
 - `als de muziek afgelopen is <vergelijkbare muziek blijven spelen, of stoppen>`
 - `om <vergelijkbare muziek blijven spelen, of stoppen> als het nummer afgelopen is`
 
+**Announce the song title when music plays**
+
+- `als muziek speelt <het nummer aankondigen, of niet aankondigen>`
+- `<het nummer aankondigen, of niet aankondigen> als muziek speelt`
+- `om <het nummer aankondigen, of niet aankondigen> als muziek speelt`
+
 **Follow me (move playback here)**
 
 - `volg me`
@@ -1334,6 +1347,7 @@ Placeholder legend:
 | --- | --- |
 | `<on or off>` | `{advance}` |
 | `<album title>` | `{album}` |
+| `<announce the song, or don't announce>` | `{announce}` |
 | `<audiobook title>` | `{book}` |
 | `<category (artists, albums, movies)>` | `{browse_category}` |
 | `<channel name>` | `{channel}` |
@@ -1371,7 +1385,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (520 phrases across 72 commands):
+Complete phrase list (523 phrases across 73 commands):
 
 #### Play music
 
@@ -2047,6 +2061,12 @@ Complete phrase list (520 phrases across 72 commands):
 - `when the music ends <keep playing similar music, or stop>`
 - `to <keep playing similar music, or stop> when the song ends`
 
+**Announce the song title when music plays**
+
+- `when music starts <announce the song, or don't announce>`
+- `<announce the song, or don't announce> when music starts`
+- `to <announce the song, or don't announce> when music starts`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -2113,6 +2133,7 @@ Placeholder legend:
 | --- | --- |
 | `<on or off>` | `{advance}` |
 | `<album title>` | `{album}` |
+| `<announce the song, or don't announce>` | `{announce}` |
 | `<audiobook title>` | `{book}` |
 | `<category (artists, albums, movies)>` | `{browse_category}` |
 | `<channel name>` | `{channel}` |
@@ -2150,7 +2171,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (522 phrases across 72 commands):
+Complete phrase list (525 phrases across 73 commands):
 
 #### Play music
 
@@ -2829,6 +2850,12 @@ Complete phrase list (522 phrases across 72 commands):
 - `when the music ends <keep playing similar music, or stop>`
 - `to <keep playing similar music, or stop> when the song ends`
 
+**Announce the song title when music plays**
+
+- `when music starts <announce the song, or don't announce>`
+- `<announce the song, or don't announce> when music starts`
+- `to <announce the song, or don't announce> when music starts`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -2894,6 +2921,7 @@ Placeholder legend:
 | --- | --- |
 | `<on or off>` | `{advance}` |
 | `<album title>` | `{album}` |
+| `<announce the song, or don't announce>` | `{announce}` |
 | `<audiobook title>` | `{book}` |
 | `<category (artists, albums, movies)>` | `{browse_category}` |
 | `<channel name>` | `{channel}` |
@@ -2931,7 +2959,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (608 phrases across 72 commands):
+Complete phrase list (611 phrases across 73 commands):
 
 #### Play music
 
@@ -3691,6 +3719,12 @@ Complete phrase list (608 phrases across 72 commands):
 - `when the music ends <keep playing similar music, or stop>`
 - `to <keep playing similar music, or stop> when the song ends`
 
+**Announce the song title when music plays**
+
+- `when music starts <announce the song, or don't announce>`
+- `<announce the song, or don't announce> when music starts`
+- `to <announce the song, or don't announce> when music starts`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -3761,6 +3795,7 @@ Placeholder legend:
 | --- | --- |
 | `<on or off>` | `{advance}` |
 | `<album title>` | `{album}` |
+| `<announce the song, or don't announce>` | `{announce}` |
 | `<audiobook title>` | `{book}` |
 | `<category (artists, albums, movies)>` | `{browse_category}` |
 | `<channel name>` | `{channel}` |
@@ -3798,7 +3833,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (524 phrases across 72 commands):
+Complete phrase list (527 phrases across 73 commands):
 
 #### Play music
 
@@ -4480,6 +4515,12 @@ Complete phrase list (524 phrases across 72 commands):
 - `when the music ends <keep playing similar music, or stop>`
 - `to <keep playing similar music, or stop> when the song ends`
 
+**Announce the song title when music plays**
+
+- `when music starts <announce the song, or don't announce>`
+- `<announce the song, or don't announce> when music starts`
+- `to <announce the song, or don't announce> when music starts`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -4544,6 +4585,7 @@ Placeholder legend:
 | --- | --- |
 | `<on or off>` | `{advance}` |
 | `<album title>` | `{album}` |
+| `<announce the song, or don't announce>` | `{announce}` |
 | `<audiobook title>` | `{book}` |
 | `<category (artists, albums, movies)>` | `{browse_category}` |
 | `<channel name>` | `{channel}` |
@@ -4585,7 +4627,7 @@ Placeholder legend:
 | `<words from the song title>` | `{titleKeywords}` |
 | `<user name>` | `{username}` |
 
-Complete phrase list (786 phrases across 73 commands):
+Complete phrase list (789 phrases across 74 commands):
 
 #### Play music
 
@@ -5526,6 +5568,12 @@ Complete phrase list (786 phrases across 73 commands):
 - `when the music ends <keep playing similar music, or stop>`
 - `to <keep playing similar music, or stop> when the song ends`
 
+**Announce the song title when music plays**
+
+- `when music starts <announce the song, or don't announce>`
+- `<announce the song, or don't announce> when music starts`
+- `to <announce the song, or don't announce> when music starts`
+
 **Follow me (move playback here)**
 
 - `follow me`
@@ -5596,6 +5644,7 @@ Placeholder legend:
 | --- | --- |
 | `<activer ou désactiver>` | `{advance}` |
 | `<titre de l'album>` | `{album}` |
+| `<annoncer le titre, ou ne pas annoncer>` | `{announce}` |
 | `<titre du livre audio>` | `{book}` |
 | `<catégorie (artistes, albums, films)>` | `{browse_category}` |
 | `<nom de la chaîne>` | `{channel}` |
@@ -5633,7 +5682,7 @@ Placeholder legend:
 | `<mots du titre de la chanson>` | `{titleKeywords}` |
 | `<nom d'utilisateur>` | `{username}` |
 
-Complete phrase list (490 phrases across 76 commands):
+Complete phrase list (493 phrases across 77 commands):
 
 #### Play music
 
@@ -6295,6 +6344,12 @@ Complete phrase list (490 phrases across 76 commands):
 - `quand un morceau se termine <continuer avec une musique similaire, ou s'arrêter>`
 - `de <continuer avec une musique similaire, ou s'arrêter> quand la musique se termine`
 
+**Announce the song title when music plays**
+
+- `quand la musique démarre <annoncer le titre, ou ne pas annoncer>`
+- `<annoncer le titre, ou ne pas annoncer> quand la musique démarre`
+- `de <annoncer le titre, ou ne pas annoncer> quand la musique démarre`
+
 **Follow me (move playback here)**
 
 - `suis-moi`
@@ -6357,6 +6412,7 @@ Placeholder legend:
 | --- | --- |
 | `<activer ou désactiver>` | `{advance}` |
 | `<titre de l'album>` | `{album}` |
+| `<annoncer le titre, ou ne pas annoncer>` | `{announce}` |
 | `<titre du livre audio>` | `{book}` |
 | `<catégorie (artistes, albums, films)>` | `{browse_category}` |
 | `<nom de la chaîne>` | `{channel}` |
@@ -6394,7 +6450,7 @@ Placeholder legend:
 | `<mots du titre de la chanson>` | `{titleKeywords}` |
 | `<nom d'utilisateur>` | `{username}` |
 
-Complete phrase list (586 phrases across 76 commands):
+Complete phrase list (589 phrases across 77 commands):
 
 #### Play music
 
@@ -7151,6 +7207,12 @@ Complete phrase list (586 phrases across 76 commands):
 - `quand un morceau se termine <continuer avec une musique similaire, ou s'arrêter>`
 - `de <continuer avec une musique similaire, ou s'arrêter> quand la musique se termine`
 
+**Announce the song title when music plays**
+
+- `quand la musique démarre <annoncer le titre, ou ne pas annoncer>`
+- `<annoncer le titre, ou ne pas annoncer> quand la musique démarre`
+- `de <annoncer le titre, ou ne pas annoncer> quand la musique démarre`
+
 **Follow me (move playback here)**
 
 - `suis-moi`
@@ -7214,6 +7276,7 @@ Placeholder legend:
 | --- | --- |
 | `<aktivieren oder deaktivieren>` | `{advance}` |
 | `<Titel des Albums>` | `{album}` |
+| `<den Song ankündigen, oder nicht ankündigen>` | `{announce}` |
 | `<Titel des Hörbuchs>` | `{book}` |
 | `<Kategorie (Künstler, Alben, Filme)>` | `{browse_category}` |
 | `<Name des Senders>` | `{channel}` |
@@ -7252,7 +7315,7 @@ Placeholder legend:
 | `<Wörter aus dem Songtitel>` | `{titleKeywords}` |
 | `<Benutzername>` | `{username}` |
 
-Complete phrase list (509 phrases across 77 commands):
+Complete phrase list (512 phrases across 78 commands):
 
 #### Play music
 
@@ -7933,6 +7996,12 @@ Complete phrase list (509 phrases across 77 commands):
 - `wenn ein Lied zu Ende ist <ähnliche Musik weiterspielen, oder aufhören>`
 - `wenn das Lied endet zu <ähnliche Musik weiterspielen, oder aufhören>`
 
+**Announce the song title when music plays**
+
+- `wenn Musik läuft <den Song ankündigen, oder nicht ankündigen>`
+- `<den Song ankündigen, oder nicht ankündigen> wenn Musik läuft`
+- `wenn Musik läuft zu <den Song ankündigen, oder nicht ankündigen>`
+
 **Follow me (move playback here)**
 
 - `folge mir`
@@ -7998,6 +8067,7 @@ Placeholder legend:
 | --- | --- |
 | `<चालू या बंद>` | `{advance}` |
 | `<एल्बम का नाम>` | `{album}` |
+| `<गाने का नाम बताओ, या मत बताओ>` | `{announce}` |
 | `<ऑडियोबुक का नाम>` | `{book}` |
 | `<श्रेणी (कलाकार, एल्बम, फिल्में)>` | `{browse_category}` |
 | `<चैनल का नाम>` | `{channel}` |
@@ -8036,7 +8106,7 @@ Placeholder legend:
 | `<गाने के नाम के शब्द>` | `{titleKeywords}` |
 | `<उपयोगकर्ता का नाम>` | `{username}` |
 
-Complete phrase list (392 phrases across 72 commands):
+Complete phrase list (394 phrases across 73 commands):
 
 #### Play music
 
@@ -8590,6 +8660,11 @@ Complete phrase list (392 phrases across 72 commands):
 - `गाना खत्म होने पर <बजाते रहो या बंद करो>`
 - `गाने के खत्म होने पर <बजाते रहो या बंद करो>`
 
+**Announce the song title when music plays**
+
+- `गाना चलने पर <गाने का नाम बताओ, या मत बताओ>`
+- `संगीत चलने पर <गाने का नाम बताओ, या मत बताओ>`
+
 **Follow me (move playback here)**
 
 - `मेरे साथ आओ`
@@ -8650,6 +8725,7 @@ Placeholder legend:
 | --- | --- |
 | `<attiva o disattiva>` | `{advance}` |
 | `<titolo dell'album>` | `{album}` |
+| `<annunciare il brano oppure non annunciare>` | `{announce}` |
 | `<titolo dell'audiolibro>` | `{book}` |
 | `<categoria (artisti, album, film)>` | `{browse_category}` |
 | `<nome dell'altoparlante (cucina, salotto)>` | `{castTarget}` |
@@ -8691,7 +8767,7 @@ Placeholder legend:
 | `<titolo del video o del film>` | `{title}` |
 | `<parole del titolo del brano>` | `{titleKeywords}` |
 
-Complete phrase list (1925 phrases across 78 commands):
+Complete phrase list (1928 phrases across 79 commands):
 
 #### Play music
 
@@ -10781,6 +10857,12 @@ Complete phrase list (1925 phrases across 78 commands):
 - `quando la musica finisce <continua con musica simile oppure fermati>`
 - `di <continua con musica simile oppure fermati> quando la musica finisce`
 
+**Announce the song title when music plays**
+
+- `quando parte la musica <annunciare il brano oppure non annunciare>`
+- `<annunciare il brano oppure non annunciare> quando parte la musica`
+- `di <annunciare il brano oppure non annunciare> quando parte la musica`
+
 **Follow me (move playback here)**
 
 - `seguimi`
@@ -10859,6 +10941,7 @@ Placeholder legend:
 | --- | --- |
 | `<オンまたはオフ>` | `{advance}` |
 | `<アルバム名>` | `{album}` |
+| `<曲名を読み上げる、または読み上げない>` | `{announce}` |
 | `<オーディオブック名>` | `{book}` |
 | `<カテゴリ (アーティスト、アルバム、映画)>` | `{browse_category}` |
 | `<チャンネル名>` | `{channel}` |
@@ -10897,7 +10980,7 @@ Placeholder legend:
 | `<曲名のキーワード>` | `{titleKeywords}` |
 | `<ユーザー名>` | `{username}` |
 
-Complete phrase list (350 phrases across 72 commands):
+Complete phrase list (352 phrases across 73 commands):
 
 #### Play music
 
@@ -11408,6 +11491,11 @@ Complete phrase list (350 phrases across 72 commands):
 - `曲が終わったら <続けて再生、または停止>`
 - `音楽が終わったら <続けて再生、または停止>`
 
+**Announce the song title when music plays**
+
+- `音楽を再生するとき <曲名を読み上げる、または読み上げない>`
+- `曲をかけるとき <曲名を読み上げる、または読み上げない>`
+
 **Follow me (move playback here)**
 
 - `ついてきて`
@@ -11469,6 +11557,7 @@ Placeholder legend:
 | --- | --- |
 | `<ativar ou desativar>` | `{advance}` |
 | `<título do álbum>` | `{album}` |
+| `<anunciar a música, ou não anunciar>` | `{announce}` |
 | `<título do audiolivro>` | `{book}` |
 | `<categoria (artistas, álbuns, filmes)>` | `{browse_category}` |
 | `<nome do canal>` | `{channel}` |
@@ -11507,7 +11596,7 @@ Placeholder legend:
 | `<palavras do título da música>` | `{titleKeywords}` |
 | `<nome do usuário>` | `{username}` |
 
-Complete phrase list (426 phrases across 72 commands):
+Complete phrase list (429 phrases across 73 commands):
 
 #### Play music
 
@@ -12091,6 +12180,12 @@ Complete phrase list (426 phrases across 72 commands):
 - `quando a música acabar <continuar com música parecida, ou parar>`
 - `para <continuar com música parecida, ou parar> quando a música terminar`
 
+**Announce the song title when music plays**
+
+- `quando a música começar <anunciar a música, ou não anunciar>`
+- `<anunciar a música, ou não anunciar> quando a música começar`
+- `para <anunciar a música, ou não anunciar> quando a música começar`
+
 **Follow me (move playback here)**
 
 - `me siga`
@@ -12155,6 +12250,7 @@ Placeholder legend:
 | --- | --- |
 | `<activar o desactivar>` | `{advance}` |
 | `<título del álbum>` | `{album}` |
+| `<anunciar la canción, o no anunciar>` | `{announce}` |
 | `<título del audiolibro>` | `{book}` |
 | `<categoría (artistas, álbumes, películas)>` | `{browse_category}` |
 | `<nombre del canal>` | `{channel}` |
@@ -12192,7 +12288,7 @@ Placeholder legend:
 | `<palabras del título de la canción>` | `{titleKeywords}` |
 | `<nombre de usuario>` | `{username}` |
 
-Complete phrase list (494 phrases across 72 commands):
+Complete phrase list (497 phrases across 73 commands):
 
 #### Play music
 
@@ -12845,6 +12941,12 @@ Complete phrase list (494 phrases across 72 commands):
 - `cuando termine la música <seguir con música parecida, o detenerse>`
 - `que <seguir con música parecida, o detenerse> cuando termine la canción`
 
+**Announce the song title when music plays**
+
+- `cuando empiece la música <anunciar la canción, o no anunciar>`
+- `<anunciar la canción, o no anunciar> cuando empiece la música`
+- `que <anunciar la canción, o no anunciar> cuando empiece la música`
+
 **Follow me (move playback here)**
 
 - `sígueme`
@@ -12908,6 +13010,7 @@ Placeholder legend:
 | --- | --- |
 | `<activar o desactivar>` | `{advance}` |
 | `<título del álbum>` | `{album}` |
+| `<anunciar la canción, o no anunciar>` | `{announce}` |
 | `<título del audiolibro>` | `{book}` |
 | `<categoría (artistas, álbumes, películas)>` | `{browse_category}` |
 | `<nombre del canal>` | `{channel}` |
@@ -12945,7 +13048,7 @@ Placeholder legend:
 | `<palabras del título de la canción>` | `{titleKeywords}` |
 | `<nombre de usuario>` | `{username}` |
 
-Complete phrase list (493 phrases across 72 commands):
+Complete phrase list (496 phrases across 73 commands):
 
 #### Play music
 
@@ -13598,6 +13701,12 @@ Complete phrase list (493 phrases across 72 commands):
 - `cuando termine la música <seguir con música parecida, o detenerse>`
 - `que <seguir con música parecida, o detenerse> cuando termine la canción`
 
+**Announce the song title when music plays**
+
+- `cuando empiece la música <anunciar la canción, o no anunciar>`
+- `<anunciar la canción, o no anunciar> cuando empiece la música`
+- `que <anunciar la canción, o no anunciar> cuando empiece la música`
+
 **Follow me (move playback here)**
 
 - `sígueme`
@@ -13660,6 +13769,7 @@ Placeholder legend:
 | --- | --- |
 | `<activar o desactivar>` | `{advance}` |
 | `<título del álbum>` | `{album}` |
+| `<anunciar la canción, o no anunciar>` | `{announce}` |
 | `<título del audiolibro>` | `{book}` |
 | `<categoría (artistas, álbumes, películas)>` | `{browse_category}` |
 | `<nombre del canal>` | `{channel}` |
@@ -13697,7 +13807,7 @@ Placeholder legend:
 | `<palabras del título de la canción>` | `{titleKeywords}` |
 | `<nombre de usuario>` | `{username}` |
 
-Complete phrase list (483 phrases across 72 commands):
+Complete phrase list (486 phrases across 73 commands):
 
 #### Play music
 
@@ -14340,6 +14450,12 @@ Complete phrase list (483 phrases across 72 commands):
 - `cuando termine la música <seguir con música parecida, o detenerse>`
 - `que <seguir con música parecida, o detenerse> cuando termine la canción`
 
+**Announce the song title when music plays**
+
+- `cuando empiece la música <anunciar la canción, o no anunciar>`
+- `<anunciar la canción, o no anunciar> cuando empiece la música`
+- `que <anunciar la canción, o no anunciar> cuando empiece la música`
+
 **Follow me (move playback here)**
 
 - `sígueme`
@@ -14454,6 +14570,7 @@ The body above is user-facing and never names intents or handlers. This table ma
 | Playback control | Change the playback speed | `SetPlaybackSpeedIntent` |
 | Playback control | Turn podcast auto-advance on or off | `PodcastAdvanceIntent` |
 | Playback control | Set what happens when the music ends | `PostPlayBehaviorIntent` |
+| Playback control | Announce the song title when music plays | `AnnounceAudioPlaysIntent` |
 | Playback control | Follow me (move playback here) | `FollowMeIntent` |
 | Playback control | Pause | `AMAZON.PauseIntent` |
 | Playback control | Resume | `AMAZON.ResumeIntent` |

@@ -646,6 +646,19 @@
         ]
       },
       {
+        "name": "AnnounceAudioPlaysIntent",
+        "samples": [
+          "音楽を再生するとき {announce}",
+          "曲をかけるとき {announce}"
+        ],
+        "slots": [
+          {
+            "name": "announce",
+            "type": "OnOffMode"
+          }
+        ]
+      },
+      {
         "name": "BrowseLibraryIntent",
         "slots": [
           {
@@ -1024,7 +1037,10 @@
                 "似たような曲を続けて再生して",
                 "似た曲を続けて",
                 "続けて再生して",
-                "似たような音楽を続けて"
+                "似たような音楽を続けて",
+                "曲名を読み上げて",
+                "読み上げて",
+                "曲のタイトルを読み上げて"
               ]
             },
             "id": "on"
@@ -1038,7 +1054,9 @@
                 "止めて",
                 "止めて",
                 "再生を停止して",
-                "そこで止めて"
+                "そこで止めて",
+                "曲名を読み上げないで",
+                "読み上げないで"
               ]
             },
             "id": "off"
@@ -1058,7 +1076,10 @@
                 "似たような曲を続けて再生して",
                 "似た曲を続けて",
                 "続けて再生して",
-                "似たような音楽を続けて"
+                "似たような音楽を続けて",
+                "曲名を読み上げて",
+                "読み上げて",
+                "曲のタイトルを読み上げて"
               ]
             },
             "id": "on"
@@ -1072,7 +1093,9 @@
                 "止めて",
                 "止めて",
                 "再生を停止して",
-                "そこで止めて"
+                "そこで止めて",
+                "曲名を読み上げないで",
+                "読み上げないで"
               ]
             },
             "id": "off"
@@ -2058,6 +2081,18 @@
         "slots": [
           {
             "name": "postplay",
+            "type": "OnOffMode",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "AnnounceAudioPlaysIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "announce",
             "type": "OnOffMode",
             "confirmationRequired": false,
             "elicitationRequired": false

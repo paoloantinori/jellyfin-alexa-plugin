@@ -134,6 +134,48 @@ public static class VoiceSetterTable
         "PostPlayNotUnderstood");
 
     /// <summary>
+    /// The JF-1027 phase-3 music-play announcement setter: whether the
+    /// "now playing" title is spoken when music starts. Unlike PostPlay the
+    /// flag is a LITERAL on/off, so the shared ids map directly ("on" =
+    /// <see langword="true"/>, "off" = <see langword="false"/>) and the
+    /// decision words are the announce phrases of the shared OnOffMode
+    /// vocabulary (the on family: announce-the-song phrases; the off family:
+    /// don't-announce phrases). The raw words here are the it-IT vocabulary,
+    /// the same documented phase-1 asymmetry as the sibling rows (the other
+    /// 16 locales deliver through the resolved id, the normal ER path). The
+    /// per-user hard rule carries the consult's split: the write lands on
+    /// <see cref="Entities.User.AnnounceAudioPlays"/> ONLY; the global
+    /// <see cref="PluginConfiguration.AnnounceAudioPlays"/> default and
+    /// <see cref="PluginConfiguration.DefaultAnnounceNowPlaying"/> (video and
+    /// book launches, the OPPOSITE default) stay UI-reachable, because two
+    /// flags with opposite defaults behind one voice phrase is a trap; the
+    /// confirmation strings therefore name the flag they changed. The
+    /// utterance shape rides the music-starts carrier per locale ("quando
+    /// parte la musica ..."), which the Gate-1 lookup proved absent in every
+    /// locale; the bare announce phrases are absent from every template, so
+    /// they ride behind the carrier only as slot synonyms, never as rows.
+    /// SHARED-BLOCK NOTE: the announce phrases ride the same OnOffMode block
+    /// the sibling setters read; the semantics align (on/off agree), so a
+    /// future setter whose decision words map a shared phrase DIFFERENTLY
+    /// must not reuse this block.
+    /// </summary>
+    public static readonly VoiceSetterRow AnnounceAudioPlays = new(
+        IntentNames.AnnounceAudioPlays,
+        IntentNames.Slots.AnnounceAudioPlaysMode,
+        "AnnounceAudioPlays",
+        new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["on"] = true,
+            ["annunciare il brano"] = true,
+            ["off"] = false,
+            ["non annunciare il brano"] = false,
+        },
+        static (user, on) => user.AnnounceAudioPlays = on,
+        "AnnounceAudioPlaysOn",
+        "AnnounceAudioPlaysOff",
+        "AnnounceAudioPlaysNotUnderstood");
+
+    /// <summary>
     /// The registry: every row reachable by its intent name, so a new setter
     /// costs one entry here and nothing else (the dispatch seam a future
     /// generic handler or a second row consumer drives).
@@ -142,6 +184,7 @@ public static class VoiceSetterTable
     {
         [PodcastAdvance.IntentName] = PodcastAdvance,
         [PostPlay.IntentName] = PostPlay,
+        [AnnounceAudioPlays.IntentName] = AnnounceAudioPlays,
     };
 
     /// <summary>

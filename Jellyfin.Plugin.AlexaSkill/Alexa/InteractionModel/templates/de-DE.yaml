@@ -591,6 +591,28 @@ intents:
   - name: postplay
     type: OnOffMode
 
+# JF-1027 phase 3: der pro-Benutzer Music-Ankündigungs-Schalter (die
+# dritte Zeile der Sprach-Setter-Familie; NUR pro Benutzer, der globale
+# Standard bleibt UI-seitig). Ein echtes an/aus: "on" = den Songtitel
+# ankündigen, "off" = still bleiben; die geteilten OnOffMode-Ids tragen
+# die Abbildung. Nur Samples MIT Slot (Anti-Pattern #1).
+# COLLISION RULE (Gate-1): die nackten Ankündigungsphrasen ("den Song
+# ankündigen", "den Song nicht ankündigen") fehlen in jeder de-Zeile
+# (match lookup 2026-12-29); sie reiten NUR hinter dem Musik-läuft-
+# Träger als OnOffMode-SYNONYME, nie als nackte Zeilen.
+# Das Wrapper-Zwilling liegt bauartbedingt vor: die zu-Zeile ist die
+# Form, die der One-Shot-Wrapperschwanz präsentiert (JF-965), plus die
+# zu-Form-Synonyme für die Phrasenstellung (separables ankündigen nimmt
+# die Infix-Form an-zu-kündigen), genau wie der Phasen-2-F2-Fix.
+- name: AnnounceAudioPlaysIntent
+  samples:
+  - wenn Musik läuft {announce}
+  - '{announce} wenn Musik läuft'
+  - wenn Musik läuft zu {announce}
+  slots:
+  - name: announce
+    type: OnOffMode
+
 - name: SearchMediaIntent
   slots:
   - name: query
@@ -884,6 +906,10 @@ types:
       # the shared-block constraint).
       - ähnliche Musik zu spielen
       - mit ähnlicher Musik weiterzumachen
+      # JF-1027 phase 3: die Ankündigungsphrasen (echtes an/aus; derselbe geteilte OnOffMode-Block, NUR Synonyme des bestehenden Paares).
+      - den Song ankündigen
+      - das Lied ankündigen
+      - den Song anzukündigen
     - value: deaktivieren
       id: "off"
       synonyms:
@@ -892,6 +918,9 @@ types:
       - stopp die Musik
       - hör auf zu spielen
       - die Wiedergabe beenden
+      - den Song nicht ankündigen
+      - nicht ankündigen
+      - den Song nicht anzukündigen
       # REWORK NOTE (the jf1027-phase2 card, corrected root cause): a slot
       # type's value IDs must be UNIQUE within the type (SMAPI
       # DuplicateIdWithinSameSlot), so a second setter can NOT add new values
@@ -1300,6 +1329,13 @@ dialog:
     confirmationRequired: false
     slots:
     - name: postplay
+      type: OnOffMode
+      confirmationRequired: false
+      elicitationRequired: false
+  - name: AnnounceAudioPlaysIntent
+    confirmationRequired: false
+    slots:
+    - name: announce
       type: OnOffMode
       confirmationRequired: false
       elicitationRequired: false

@@ -181,6 +181,26 @@ explicit_intents:
       - name: postplay
         type: OnOffMode
 
+  # JF-1027 phase 3: the per-user music-play announce setter (the third row of
+  # the voice-setter family; per-user ONLY, the global default stays UI-side).
+  # The flag is a literal on/off: "on" = announce the song title when music
+  # starts, "off" = stay silent; the shared OnOffMode ids carry the mapping.
+  # Slotted samples ONLY (anti-pattern #1).
+  # COLLISION RULE (Gate-1): the bare announce phrases ("annuncia il brano",
+  # "annunciare il brano") are ABSENT from every it-IT row (match lookup
+  # 2026-12-29), so no bare row is needed; they ride ONLY behind the
+  # music-starts carrier as OnOffMode SYNONYMS, never as bare rows.
+  # The wrapper twin rides by construction: the Di-infinitive row is the form
+  # the one-shot wrapper tail presents (the JF-965 twin rule).
+  AnnounceAudioPlaysIntent:
+    samples:
+      - quando parte la musica {announce}
+      - '{announce} quando parte la musica'
+      - di {announce} quando parte la musica
+    slots:
+      - name: announce
+        type: OnOffMode
+
   LoopAllOffIntent:
     samples:
       - Disattiva loop
@@ -1286,10 +1306,10 @@ types:
     values: &onoff_values
       - value: attivare
         id: "on"
-        synonyms: [attiva, attivazione, accendi, accendere, continua, continuare, continua con musica simile, continuare con musica simile]
+        synonyms: [attiva, attivazione, accendi, accendere, continua, continuare, continua con musica simile, continuare con musica simile, annunciare il brano]
       - value: disattivare
         id: "off"
-        synonyms: [disattiva, disattivazione, spegni, spegnere, fermati, fermarsi, fermati alla fine, fermarsi alla fine]
+        synonyms: [disattiva, disattivazione, spegni, spegnere, fermati, fermarsi, fermati alla fine, fermarsi alla fine, non annunciare il brano]
       # JF-1027 phase 2: the PostPlay intent phrases (the user's INTENT, not a literal
       # on/off: the continue-with-similar-music family = "on", the stop-at-the-end
       # family = "off"). Same shared block, no per-setter type copy.
@@ -1302,6 +1322,17 @@ types:
       # the still-deployed control and read red). PostPlay's phrases are
       # therefore synonyms here, and the handler's per-user write is keyed on
       # the SAME shared ids.
+      # JF-1027 phase 3: the AnnounceAudioPlays intent phrases (a LITERAL
+      # on/off: the announce-the-song family = "on", the don't-announce
+      # family = "off") ride the same block as synonyms of the same pair,
+      # same constraint.
+      # TRIM DECISION (the jf1027-phase3 card): the first shape carried three
+      # phrases per family and stably killed the bare "continua" row on
+      # ShowMoreIntent across two independent builds (type-density crowding;
+      # "continua" is itself an on-synonym since phase 2). The minimal pair
+      # keeps both pins green with filled slots AND preserves "continua"
+      # (runs 215213/222117 vs 222328/222541): the imperative and the titolo
+      # variants are DROPPED, not forced.
 
   # JF-1017's live setter type. The name is unchanged (no rename of the
   # deployed surface; JF-1027's constraint); its values delegate to the
@@ -2155,6 +2186,14 @@ dialog:
       confirmationRequired: false
       slots:
         - name: postplay
+          type: OnOffMode
+          confirmationRequired: false
+          elicitationRequired: false
+
+    - name: AnnounceAudioPlaysIntent
+      confirmationRequired: false
+      slots:
+        - name: announce
           type: OnOffMode
           confirmationRequired: false
           elicitationRequired: false

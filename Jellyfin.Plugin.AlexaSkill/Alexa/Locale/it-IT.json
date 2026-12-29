@@ -347,5 +347,8 @@
   "PodcastLatestAvailableAnnounce": "{0}, l'ultimo episodio disponibile",
   "PostPlayOn": "Fatto: quando finisce un brano, continuerò con musica simile.",
   "PostPlayOff": "Fatto: quando finisce un brano, la riproduzione si fermerà.",
-  "PostPlayNotUnderstood": "Non ho capito. Puoi dire: quando finisce continua con musica simile, oppure fermati alla fine."
+  "PostPlayNotUnderstood": "Non ho capito. Puoi dire: quando finisce continua con musica simile, oppure fermati alla fine.",
+  "AnnounceAudioPlaysOn": "Fatto: quando parte la musica, annuncerò il titolo del brano.",
+  "AnnounceAudioPlaysOff": "Fatto: quando parte la musica, non annuncerò più il titolo del brano.",
+  "AnnounceAudioPlaysNotUnderstood": "Non ho capito. Puoi dire: annuncia il brano quando parte la musica, oppure non annunciare il brano."
 }

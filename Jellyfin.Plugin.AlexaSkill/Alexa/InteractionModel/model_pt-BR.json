@@ -695,6 +695,20 @@
         ]
       },
       {
+        "name": "AnnounceAudioPlaysIntent",
+        "samples": [
+          "quando a música começar {announce}",
+          "{announce} quando a música começar",
+          "para {announce} quando a música começar"
+        ],
+        "slots": [
+          {
+            "name": "announce",
+            "type": "OnOffMode"
+          }
+        ]
+      },
+      {
         "name": "BrowseLibraryIntent",
         "slots": [
           {
@@ -1101,7 +1115,10 @@
                 "continue com música parecida",
                 "continuar tocando música parecida",
                 "continua com música parecida",
-                "continuar com música parecida"
+                "continuar com música parecida",
+                "anunciar a música",
+                "anuncie a música",
+                "anunciar a canção"
               ]
             },
             "id": "on"
@@ -1117,7 +1134,10 @@
                 "pare",
                 "parar a reprodução",
                 "pare a reprodução",
-                "parar"
+                "parar",
+                "não anunciar a música",
+                "não anuncie a música",
+                "não anunciar a canção"
               ]
             },
             "id": "off"
@@ -1138,7 +1158,10 @@
                 "continue com música parecida",
                 "continuar tocando música parecida",
                 "continua com música parecida",
-                "continuar com música parecida"
+                "continuar com música parecida",
+                "anunciar a música",
+                "anuncie a música",
+                "anunciar a canção"
               ]
             },
             "id": "on"
@@ -1154,7 +1177,10 @@
                 "pare",
                 "parar a reprodução",
                 "pare a reprodução",
-                "parar"
+                "parar",
+                "não anunciar a música",
+                "não anuncie a música",
+                "não anunciar a canção"
               ]
             },
             "id": "off"
@@ -2016,6 +2042,18 @@
         "slots": [
           {
             "name": "postplay",
+            "type": "OnOffMode",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "AnnounceAudioPlaysIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "announce",
             "type": "OnOffMode",
             "confirmationRequired": false,
             "elicitationRequired": false

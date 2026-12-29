@@ -691,6 +691,20 @@
         ]
       },
       {
+        "name": "AnnounceAudioPlaysIntent",
+        "samples": [
+          "als muziek speelt {announce}",
+          "{announce} als muziek speelt",
+          "om {announce} als muziek speelt"
+        ],
+        "slots": [
+          {
+            "name": "announce",
+            "type": "OnOffMode"
+          }
+        ]
+      },
+      {
         "name": "BrowseLibraryIntent",
         "slots": [
           {
@@ -1098,7 +1112,10 @@
                 "vergelijkbare muziek blijven spelen",
                 "soortgelijke muziek spelen",
                 "speel vergelijkbare muziek",
-                "vergelijkbare muziek te spelen"
+                "vergelijkbare muziek te spelen",
+                "het nummer aankondigen",
+                "de titel aankondigen",
+                "het nummer aan te kondigen"
               ]
             },
             "id": "on"
@@ -1115,7 +1132,10 @@
                 "stoppen",
                 "stop",
                 "houd op",
-                "te stoppen"
+                "te stoppen",
+                "het nummer niet aankondigen",
+                "niet aankondigen",
+                "het nummer niet aan te kondigen"
               ]
             },
             "id": "off"
@@ -1137,7 +1157,10 @@
                 "vergelijkbare muziek blijven spelen",
                 "soortgelijke muziek spelen",
                 "speel vergelijkbare muziek",
-                "vergelijkbare muziek te spelen"
+                "vergelijkbare muziek te spelen",
+                "het nummer aankondigen",
+                "de titel aankondigen",
+                "het nummer aan te kondigen"
               ]
             },
             "id": "on"
@@ -1154,7 +1177,10 @@
                 "stoppen",
                 "stop",
                 "houd op",
-                "te stoppen"
+                "te stoppen",
+                "het nummer niet aankondigen",
+                "niet aankondigen",
+                "het nummer niet aan te kondigen"
               ]
             },
             "id": "off"
@@ -1996,6 +2022,18 @@
         "slots": [
           {
             "name": "postplay",
+            "type": "OnOffMode",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "AnnounceAudioPlaysIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "announce",
             "type": "OnOffMode",
             "confirmationRequired": false,
             "elicitationRequired": false

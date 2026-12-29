@@ -1,0 +1,41 @@
+# JF-1027 phase-3 workingset: the AnnounceAudioPlays third-row battery for de-DE.
+# Rows: the 2 new pins (the phrase-order infinitive tail + the zu-literal
+# off carrier), the sibling setter rows (PostPlay carries the same zu-shape
+# surface), the MediaInfo sentinel, and the musik-word observation rows.
+locale: de-DE
+tests:
+  - utterance: "den Song ankündigen wenn Musik läuft"
+    expected_intent: AnnounceAudioPlaysIntent
+    expected_slots:
+      announce: {}
+  - utterance: "wenn Musik läuft den Song nicht ankündigen"
+    expected_intent: AnnounceAudioPlaysIntent
+    expected_slots:
+      announce: {}
+  - utterance: "wenn das Lied endet ähnliche Musik zu spielen"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+  - utterance: "wenn das Lied endet hör auf"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+  - utterance: "aktiviere das automatische Podcast-Weiterschalten"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots: {}
+  - utterance: "Was läuft gerade"
+    expected_intent: MediaInfoIntent
+    expected_slots: {}
+  - utterance: "spiel ähnliche Musik"
+  - utterance: "spiel etwas Musik"
+  # --- loop/shuffle/radio sentinels (the coordinator addendum: aktivieren/
+  # aktiviere are OnOffMode value names AND literal carriers here) ---
+  - utterance: "zufallswiedergabe aktivieren"
+    expected_intent: ShuffleAllOnIntent
+    expected_slots: {}
+  - utterance: "Wiederholung an"
+    expected_intent: LoopSongOnIntent|AMAZON.LoopOnIntent
+    expected_slots: {}
+  - utterance: "Wiederholung aus"
+    expected_intent: LoopAllOffIntent
+    expected_slots: {}

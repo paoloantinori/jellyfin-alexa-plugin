@@ -146,6 +146,21 @@ internal static class IntentNames
     /// OnOffMode vocabulary carry the mapping ("on" = AutoPlay, "off" = Stop).
     /// </summary>
     public const string PostPlayBehavior = "PostPlayBehaviorIntent";
+
+    /// <summary>
+    /// JF-1027 phase 3: the per-user music-play announcement setter
+    /// (<see cref="Entities.User.AnnounceAudioPlays"/>, the opt-in "now
+    /// playing" announce on music plays). Declared in all 17 locales like the
+    /// whole voice-setter family (the drift-debt rule). Unlike PostPlay this
+    /// flag IS a literal on/off ("on" = announce the song, "off" = stay
+    /// silent), so the ids of the shared OnOffMode vocabulary map directly.
+    /// PER-USER ONLY: the global
+    /// <see cref="Configuration.PluginConfiguration.AnnounceAudioPlays"/>
+    /// stays UI-reachable (the consult's rule: two flags with opposite
+    /// defaults behind one phrase is a trap, so the voice covers the AUDIO
+    /// flag only and never <c>DefaultAnnounceNowPlaying</c>).
+    /// </summary>
+    public const string AnnounceAudioPlays = "AnnounceAudioPlaysIntent";
     public const string ShowPhotoAlbum = "ShowPhotoAlbumIntent";
 
     public const string AmazonFallback = "AMAZON.FallbackIntent";
@@ -264,6 +279,15 @@ internal static class IntentNames
         /// DuplicateIdWithinSameSlot) and never a per-setter type copy).
         /// </summary>
         public const string PostPlayMode = "postplay";
+
+        /// <summary>
+        /// JF-1027 phase 3: the decision slot on AnnounceAudioPlaysIntent,
+        /// typed OnOffMode in all 17 locales (the shared-type-by-construction
+        /// rule): the announce phrases ride the shared block as SYNONYMS of
+        /// the existing on/off pair only, never new values (SMAPI
+        /// DuplicateIdWithinSameSlot) and never a per-setter type copy.
+        /// </summary>
+        public const string AnnounceAudioPlaysMode = "announce";
 
         /// <summary>
         /// JF-1026: the request-time cast target slot on the it-IT music play

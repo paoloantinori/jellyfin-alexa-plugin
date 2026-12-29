@@ -186,6 +186,8 @@ GROUPS = [
         ("PodcastAdvanceIntent", "Turn podcast auto-advance on or off", False),
         # JF-1027 phase 2: the second voice-setter row (per-user post-play behavior).
         ("PostPlayBehaviorIntent", "Set what happens when the music ends", False),
+        # JF-1027 phase 3: the third voice-setter row (per-user music-play announce).
+        ("AnnounceAudioPlaysIntent", "Announce the song title when music plays", False),
         ("FollowMeIntent", "Follow me (move playback here)", False),
         ("AMAZON.PauseIntent", "Pause", True),
         ("AMAZON.ResumeIntent", "Resume", True),
@@ -251,6 +253,7 @@ SLOT_HINTS = {
             "speed": "speed (normal, one and a half, double, faster)",
             "advance": "on or off",
             "postplay": "keep playing similar music, or stop",
+            "announce": "announce the song, or don't announce",
             "sleep_duration": "duration (5 minutes, 30 seconds, half an hour)"
     },
     "it": {
@@ -285,6 +288,7 @@ SLOT_HINTS = {
             "speed": "velocità (normale, uno e mezzo, doppia, più veloce)",
             "advance": "attiva o disattiva",
             "postplay": "continua con musica simile oppure fermati",
+            "announce": "annunciare il brano oppure non annunciare",
             "castTarget": "nome dell'altoparlante (cucina, salotto)",
             "sleep_duration": "durata (5 minuti, 30 secondi, mezz'ora)"
     },
@@ -318,6 +322,7 @@ SLOT_HINTS = {
             "speed": "Geschwindigkeit (normal, eineinhalb, doppelt, schneller)",
             "advance": "aktivieren oder deaktivieren",
             "postplay": "ähnliche Musik weiterspielen, oder aufhören",
+            "announce": "den Song ankündigen, oder nicht ankündigen",
             "sleep_duration": "Dauer (5 Minuten, 30 Sekunden, eine halbe Stunde)"
     },
     "es": {
@@ -352,6 +357,7 @@ SLOT_HINTS = {
             "speed": "velocidad (normal, uno y medio, doble, más rápido)",
             "advance": "activar o desactivar",
             "postplay": "seguir con música parecida, o detenerse",
+            "announce": "anunciar la canción, o no anunciar",
             "sleep_duration": "duración (5 minutos, 30 segundos, media hora)"
     },
     "fr": {
@@ -386,6 +392,7 @@ SLOT_HINTS = {
             "speed": "vitesse (normale, un et demi, double, plus vite)",
             "advance": "activer ou désactiver",
             "postplay": "continuer avec une musique similaire, ou s'arrêter",
+            "announce": "annoncer le titre, ou ne pas annoncer",
             "sleep_duration": "durée (5 minutes, 30 secondes, une demi-heure)"
     },
     "pt": {
@@ -418,6 +425,7 @@ SLOT_HINTS = {
             "speed": "velocidade (normal, um e meio, dupla, mais rápido)",
             "advance": "ativar ou desativar",
             "postplay": "continuar com música parecida, ou parar",
+            "announce": "anunciar a música, ou não anunciar",
             "sleep_duration": "duração (5 minutos, 30 segundos, meia hora)"
     },
     "nl": {
@@ -452,6 +460,7 @@ SLOT_HINTS = {
             "speed": "snelheid (normaal, anderhalf, dubbel, sneller)",
             "advance": "in- of uitschakelen",
             "postplay": "vergelijkbare muziek blijven spelen, of stoppen",
+            "announce": "het nummer aankondigen, of niet aankondigen",
             "sleep_duration": "duur (5 minuten, 30 seconden, een half uur)"
     },
     "ja": {
@@ -479,6 +488,7 @@ SLOT_HINTS = {
             "speed": "速度（通常、1.5倍、2倍、速く）",
             "advance": "オンまたはオフ",
             "postplay": "続けて再生、または停止",
+            "announce": "曲名を読み上げる、または読み上げない",
             "sleep_duration": "時間（5分、30秒、30分）"
     },
     "hi": {
@@ -510,6 +520,7 @@ SLOT_HINTS = {
             "speed": "गति (सामान्य, डेढ़, दोगुनी, तेज़)",
             "advance": "चालू या बंद",
             "postplay": "बजाते रहो या बंद करो",
+            "announce": "गाने का नाम बताओ, या मत बताओ",
             "sleep_duration": "अवधि (5 मिनट, 30 सेकंड, आधा घंटा)"
     },
     "ar": {
@@ -541,6 +552,7 @@ SLOT_HINTS = {
             "speed": "السرعة (عادية، واحدة ونصف، مضاعفة، أسرع)",
             "advance": "تشغيل أو إيقاف",
             "postplay": "استمرار أو توقف",
+            "announce": "الإعلان عن اسم الأغنية، أو عدم الإعلان",
             "sleep_duration": "المدة (5 دقائق، 30 ثانية، نصف ساعة)"
     },
 }
