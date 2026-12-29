@@ -1,0 +1,326 @@
+# JF-1029 spoken-genre matching fixture (measurement only, no shipping code).
+#
+# phrase: the genre text as it would arrive in the PlayByGenre genre slot
+# (spoken form, it-IT and en-US are the two maintainer device-test locales).
+#
+# expected_tags: the library MusicGenres tags a CORRECT match may return for
+# that phrase, chosen from genre_snapshot_2026-12-29.json. Selection policy:
+# a tag is expected when it denotes the genre the phrase NAMES (translation,
+# synonym, spelling/case/hyphen variant, or the identical word). A longer
+# niche tag that merely CONTAINS the phrase (Contemporary R&B for "r&b",
+# General New Age for "new age", alternative hip hop for "hip hop") is NOT
+# expected: it would play a small niche subset instead of the named genre.
+# Tags that exist only as components of compound tags (Disco, Opera, Rock,
+# Soul, Gospel, Folk Rock) are legitimate expectations: arm 2 splits
+# compounds, so the component is a reachable candidate. Two expected tags
+# that differ only by case or hyphen (Hip Hop / Hip-Hop, Folk rock /
+# Folk-Rock) are both listed because either satisfies the phrase.
+#
+# gap: annotation for the miss classification, set when the phrase's wording
+# differs from the expected tag's wording in a way normalization cannot
+# bridge: translation (the same genre named in the other language, including
+# the Italian "musica X" carrier prefix) or synonym (a different word for the
+# same genre). none means any residual miss is a ranking problem, not a
+# vocabulary problem. Phrases with an empty expected list have no correct tag
+# in the library at all (the arm 3 ceiling is false for them).
+#
+# The fixture is parsed by the STRICT mini-parser in
+# GenreTagMatchingMeasurementTests (unquoted scalars, inline [a, b] lists,
+# no nested structures); do not add YAML features here without extending it.
+
+phrases:
+  - id: en-01
+    locale: en-US
+    phrase: jazz
+    expected_tags: [Jazz]
+    gap: none
+  - id: en-02
+    locale: en-US
+    phrase: rock
+    expected_tags: [Rock]
+    gap: none
+  - id: en-03
+    locale: en-US
+    phrase: pop
+    expected_tags: [Pop]
+    gap: none
+  - id: en-04
+    locale: en-US
+    phrase: hip hop
+    expected_tags: [Hip Hop, Hip-Hop]
+    gap: none
+  - id: en-05
+    locale: en-US
+    phrase: hip-hop
+    expected_tags: [Hip Hop, Hip-Hop]
+    gap: none
+  - id: en-06
+    locale: en-US
+    phrase: grunge
+    expected_tags: [Grunge]
+    gap: none
+  - id: en-07
+    locale: en-US
+    phrase: classical
+    expected_tags: [Classical]
+    gap: none
+  - id: en-08
+    locale: en-US
+    phrase: soundtrack
+    expected_tags: [Soundtrack, Soundtracks]
+    gap: none
+  - id: en-09
+    locale: en-US
+    phrase: classic rock
+    expected_tags: [Classic Rock]
+    gap: none
+  - id: en-10
+    locale: en-US
+    phrase: alternative rock
+    expected_tags: [Alternative Rock, Alternative rock]
+    gap: none
+  - id: en-11
+    locale: en-US
+    phrase: alt rock
+    expected_tags: [Alt Rock, Alt. Rock]
+    gap: none
+  - id: en-12
+    locale: en-US
+    phrase: indie rock
+    expected_tags: [Indie Rock]
+    gap: none
+  - id: en-13
+    locale: en-US
+    phrase: indie pop
+    expected_tags: [Indie Pop, Indie pop]
+    gap: none
+  - id: en-14
+    locale: en-US
+    phrase: folk rock
+    expected_tags: [Folk Rock, Folk rock, Folk-Rock]
+    gap: none
+  - id: en-15
+    locale: en-US
+    phrase: post rock
+    expected_tags: [Post Rock, Post-Rock]
+    gap: none
+  - id: en-16
+    locale: en-US
+    phrase: post-punk
+    expected_tags: [Post-Punk, Post Punk]
+    gap: none
+  - id: en-17
+    locale: en-US
+    phrase: trip hop
+    expected_tags: [Trip Hop, Trip-Hop]
+    gap: none
+  - id: en-18
+    locale: en-US
+    phrase: synth pop
+    expected_tags: [Synth-Pop]
+    gap: none
+  - id: en-19
+    locale: en-US
+    phrase: r&b
+    expected_tags: [R&B]
+    gap: none
+  - id: en-20
+    locale: en-US
+    phrase: rhythm and blues
+    expected_tags: [Rhythm & Blues]
+    gap: none
+  - id: en-21
+    locale: en-US
+    phrase: rythm and blues
+    expected_tags: [Rhythm & Blues]
+    gap: none
+  - id: en-22
+    locale: en-US
+    phrase: hard rock
+    expected_tags: [Hard Rock]
+    gap: none
+  - id: en-23
+    locale: en-US
+    phrase: punk rock
+    expected_tags: [Punk Rock]
+    gap: none
+  - id: en-24
+    locale: en-US
+    phrase: heavy metal
+    expected_tags: [Heavy metal]
+    gap: none
+  - id: en-25
+    locale: en-US
+    phrase: metal
+    expected_tags: [Metal, Heavy metal]
+    gap: none
+  - id: en-26
+    locale: en-US
+    phrase: bluegrass
+    expected_tags: [Bluegrass]
+    gap: none
+  - id: en-27
+    locale: en-US
+    phrase: blues
+    expected_tags: [Blues]
+    gap: none
+  - id: en-28
+    locale: en-US
+    phrase: reggae
+    expected_tags: [Reggae]
+    gap: none
+  - id: en-29
+    locale: en-US
+    phrase: ska
+    expected_tags: [Ska]
+    gap: none
+  - id: en-30
+    locale: en-US
+    phrase: ambient
+    expected_tags: [Ambient]
+    gap: none
+  - id: en-31
+    locale: en-US
+    phrase: techno
+    expected_tags: [Techno]
+    gap: none
+  - id: en-32
+    locale: en-US
+    phrase: house
+    expected_tags: [House]
+    gap: none
+  - id: en-33
+    locale: en-US
+    phrase: disco
+    expected_tags: [Disco]
+    gap: none
+  - id: en-34
+    locale: en-US
+    phrase: funk
+    expected_tags: [Funk]
+    gap: none
+  - id: en-35
+    locale: en-US
+    phrase: lounge
+    expected_tags: [Lounge]
+    gap: none
+  - id: en-36
+    locale: en-US
+    phrase: world
+    expected_tags: [World]
+    gap: none
+  - id: en-37
+    locale: en-US
+    phrase: gospel
+    expected_tags: [Gospel, Gospel & Religious]
+    gap: none
+  - id: en-38
+    locale: en-US
+    phrase: singer songwriter
+    expected_tags: [Singer-Songwriter]
+    gap: none
+  - id: en-39
+    locale: en-US
+    phrase: opera
+    expected_tags: [Opera]
+    gap: none
+  - id: en-40
+    locale: en-US
+    phrase: easy listening
+    expected_tags: [Easy Listening]
+    gap: none
+  - id: en-41
+    locale: en-US
+    phrase: new age
+    expected_tags: [New Age]
+    gap: none
+  - id: en-42
+    locale: en-US
+    phrase: new wave
+    expected_tags: [New Wave]
+    gap: none
+  - id: en-43
+    locale: en-US
+    phrase: italian pop
+    expected_tags: [Italian Pop]
+    gap: none
+  - id: en-44
+    locale: en-US
+    phrase: chillout
+    expected_tags: []
+    gap: none
+  - id: en-45
+    locale: en-US
+    phrase: swing
+    expected_tags: []
+    gap: none
+  - id: en-46
+    locale: en-US
+    phrase: reggaeton
+    expected_tags: []
+    gap: none
+  - id: it-01
+    locale: it-IT
+    phrase: musica classica
+    expected_tags: [Classical]
+    gap: translation
+  - id: it-02
+    locale: it-IT
+    phrase: colonne sonore
+    expected_tags: [Soundtrack]
+    gap: translation
+  - id: it-03
+    locale: it-IT
+    phrase: colonna sonora
+    expected_tags: [Soundtrack]
+    gap: translation
+  - id: it-04
+    locale: it-IT
+    phrase: rock alternativo
+    expected_tags: [Rock alternativo, Alternative Rock]
+    gap: translation
+  - id: it-05
+    locale: it-IT
+    phrase: musica leggera
+    expected_tags: [Pop]
+    gap: synonym
+  - id: it-06
+    locale: it-IT
+    phrase: musica elettronica
+    expected_tags: [Electronic]
+    gap: translation
+  - id: it-07
+    locale: it-IT
+    phrase: musica dance
+    expected_tags: [Dance]
+    gap: translation
+  - id: it-08
+    locale: it-IT
+    phrase: musica rock
+    expected_tags: [Rock]
+    gap: translation
+  - id: it-09
+    locale: it-IT
+    phrase: folclore
+    expected_tags: [Folklore]
+    gap: translation
+  - id: it-10
+    locale: it-IT
+    phrase: punk
+    expected_tags: [Punk]
+    gap: none
+  - id: it-11
+    locale: it-IT
+    phrase: metal
+    expected_tags: [Metal, Heavy metal]
+    gap: none
+  - id: it-12
+    locale: it-IT
+    phrase: musica soul
+    expected_tags: [Soul]
+    gap: translation
+  - id: it-13
+    locale: it-IT
+    phrase: musica celtica
+    expected_tags: []
+    gap: none
