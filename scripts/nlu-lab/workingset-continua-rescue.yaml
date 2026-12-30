@@ -1,0 +1,24 @@
+locale: it-IT
+tests:
+  - utterance: "continua"
+    expected_intent: ShowMoreIntent
+  - utterance: "mostra di più"
+    expected_intent: ShowMoreIntent
+  - utterance: "ancora"
+    expected_intent: ShowMoreIntent
+  - utterance: "Continua a guardare"
+    expected_intent: ContinueWatchingIntent
+  - utterance: "riprendi"
+  - utterance: "avanti"
+  - utterance: "di continuare con musica simile quando la musica finisce"
+    expected_intent: PostPlayBehaviorIntent
+  - utterance: "ripeti la coda"
+    expected_intent: LoopAllOnIntent
+  - utterance: "disattiva il loop"
+    expected_intent: LoopAllOffIntent
+  - utterance: "attiva il casuale"
+    expected_intent: ShuffleAllOnIntent
+  - utterance: "attiva la radio"
+    expected_intent: PlayRadioIntent
+  - utterance: "suona la musica di pink floyd"
+    expected_intent: PlayArtistSongsIntent
