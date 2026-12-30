@@ -25,3 +25,12 @@ Phases 4 and 5 stay UNMERGED throughout.
 
 ## Results
 (filled after the arms)
+
+## RESULTS (2026-12-30, the exclusive chain)
+- N1 CONTROL-FIRST (123756): 'continua' no_selection; PostPlay sentinel green; 'Continua a guardare' -> PlayVideoIntent (RED ON THE N1 BASE ITSELF: the any-intent shift touches a SECOND literal row beyond 'continua'; this row was not in the phase-4/5 workingsets, so their candidates were never measured on it).
+- R1 (130154): 'continua' no_selection. HR1 REFUTED.
+- R2 (132320): 'continua' no_selection. HR2 REFUTED.
+- N1 CONTROL-LAST (134550): 'continua' no_selection; identical to control-first (session stable).
+
+## VERDICT: H3 CONFIRMED, no arm saves 'continua'
+Both mechanisms refuted on the N1 base; the kill survives a second literal row ('Continua a guardare' also shifted on the N1 base). The publish-anyway-vs-hold choice returns to the maintainer per the decision table; the maintainer's follow-up ('in locale puoi deployare quanto vuoi', via fable) authorizes the live transfer test on minix: a phase-4-branch wave WITHOUT merging to main, the recorded --live read of 'continua' + the sentinel battery against the live control 20261230-015155, then restore main on minix in both outcomes, with the phase-4 pipeline (independent review, en/de/fr, merge under the usual rules) resuming only per the transfer result.
