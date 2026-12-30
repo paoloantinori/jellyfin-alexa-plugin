@@ -347,5 +347,8 @@
   "PodcastLatestAvailableAnnounce": "{0}, die neueste verfügbare Folge",
   "PostPlayOn": "Erledigt: wenn ein Lied endet, geht es mit ähnlicher Musik weiter.",
   "PostPlayOff": "Erledigt: wenn ein Lied endet, stoppt die Wiedergabe.",
-  "PostPlayNotUnderstood": "Das habe ich nicht verstanden. Du kannst sagen: wenn das Lied endet, spiele ähnliche Musik, oder hör auf, wenn das Lied endet."
+  "PostPlayNotUnderstood": "Das habe ich nicht verstanden. Du kannst sagen: wenn das Lied endet, spiele ähnliche Musik, oder hör auf, wenn das Lied endet.",
+  "AnnounceAudioPlaysOn": "Erledigt: wenn Musik läuft, wird der Songtitel angekündigt.",
+  "AnnounceAudioPlaysOff": "Erledigt: wenn Musik läuft, wird der Songtitel nicht mehr angekündigt.",
+  "AnnounceAudioPlaysNotUnderstood": "Das habe ich nicht verstanden. Du kannst sagen: den Song ankündigen wenn Musik läuft, oder den Song nicht ankündigen."
 }

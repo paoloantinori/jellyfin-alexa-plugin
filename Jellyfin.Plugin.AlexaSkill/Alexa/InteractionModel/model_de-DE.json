@@ -849,6 +849,20 @@
         ]
       },
       {
+        "name": "AnnounceAudioPlaysIntent",
+        "samples": [
+          "wenn Musik läuft {announce}",
+          "{announce} wenn Musik läuft",
+          "wenn Musik läuft zu {announce}"
+        ],
+        "slots": [
+          {
+            "name": "announce",
+            "type": "OnOffMode"
+          }
+        ]
+      },
+      {
         "name": "SearchMediaIntent",
         "slots": [
           {
@@ -1275,7 +1289,10 @@
                 "spiel ähnliche Musik",
                 "ähnliche Musik spielen",
                 "ähnliche Musik zu spielen",
-                "mit ähnlicher Musik weiterzumachen"
+                "mit ähnlicher Musik weiterzumachen",
+                "den Song ankündigen",
+                "das Lied ankündigen",
+                "den Song anzukündigen"
               ]
             },
             "id": "on"
@@ -1288,7 +1305,10 @@
                 "hör auf",
                 "stopp die Musik",
                 "hör auf zu spielen",
-                "die Wiedergabe beenden"
+                "die Wiedergabe beenden",
+                "den Song nicht ankündigen",
+                "nicht ankündigen",
+                "den Song nicht anzukündigen"
               ]
             },
             "id": "off"
@@ -1308,7 +1328,10 @@
                 "spiel ähnliche Musik",
                 "ähnliche Musik spielen",
                 "ähnliche Musik zu spielen",
-                "mit ähnlicher Musik weiterzumachen"
+                "mit ähnlicher Musik weiterzumachen",
+                "den Song ankündigen",
+                "das Lied ankündigen",
+                "den Song anzukündigen"
               ]
             },
             "id": "on"
@@ -1321,7 +1344,10 @@
                 "hör auf",
                 "stopp die Musik",
                 "hör auf zu spielen",
-                "die Wiedergabe beenden"
+                "die Wiedergabe beenden",
+                "den Song nicht ankündigen",
+                "nicht ankündigen",
+                "den Song nicht anzukündigen"
               ]
             },
             "id": "off"
@@ -2206,6 +2232,18 @@
         "slots": [
           {
             "name": "postplay",
+            "type": "OnOffMode",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "AnnounceAudioPlaysIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "announce",
             "type": "OnOffMode",
             "confirmationRequired": false,
             "elicitationRequired": false

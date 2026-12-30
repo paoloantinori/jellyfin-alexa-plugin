@@ -347,5 +347,8 @@
   "PodcastLatestAvailableAnnounce": "{0}, de nieuwste beschikbare aflevering",
   "PostPlayOn": "Ingesteld: als het nummer afgelopen is, speel ik vergelijkbare muziek af.",
   "PostPlayOff": "Ingesteld: als het nummer afgelopen is, stopt het afspelen.",
-  "PostPlayNotUnderstood": "Dat heb ik niet begrepen. Je kunt zeggen: als het nummer afgelopen is, speel vergelijkbare muziek, of stop als het nummer afgelopen is."
+  "PostPlayNotUnderstood": "Dat heb ik niet begrepen. Je kunt zeggen: als het nummer afgelopen is, speel vergelijkbare muziek, of stop als het nummer afgelopen is.",
+  "AnnounceAudioPlaysOn": "Ingesteld: als muziek speelt, kondig ik de titel van het nummer aan.",
+  "AnnounceAudioPlaysOff": "Ingesteld: als muziek speelt, kondig ik de titel niet meer aan.",
+  "AnnounceAudioPlaysNotUnderstood": "Dat heb ik niet begrepen. Je kunt zeggen: het nummer aankondigen als muziek speelt, of het nummer niet aankondigen."
 }

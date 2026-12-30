@@ -429,6 +429,22 @@ intents:
   - name: postplay
     type: OnOffMode
 
+# JF-1027 المرحلة 3: مبدّل الإعلان عن اسم الأغنية عند تشغيل الموسيقى
+# (الصف الثالث من عائلة المبدّلات الصوتية؛ لكل مستخدم فقط، والقيمة
+# العالمية تبقى في الواجهة). تشغيل/إيقاف حرفي: "on" = أعلن عن اسم
+# الأغنية، "off" = ابقَ صامتًا؛ ومعرّفات OnOffMode المشتركة تحمل
+# الربط. عينات مع فتحة فقط (النمط المضاد #1).
+# COLLISION RULE (Gate-1): عبارات الإعلان المجردة ("أعلن عن اسم
+# الأغنية") غائبة عن كل صف ar (match lookup 2026-12-29)؛ فهي تسير
+# فقط خلف حامل عند-تشغيل-الموسيقى كمرادفات OnOffMode، لا كصفوف مجردة.
+- name: AnnounceAudioPlaysIntent
+  samples:
+  - عند تشغيل الموسيقى {announce}
+  - عند بدء تشغيل الموسيقى {announce}
+  slots:
+  - name: announce
+    type: OnOffMode
+
 - name: BrowseLibraryIntent
   slots:
   - name: browse_category
@@ -683,6 +699,10 @@ types:
       - استمر بالموسيقى المشابهة
       - شغّل موسيقى مشابهة بعد الانتهاء
       - تواصل بموسيقى مشابهة
+      # JF-1027 المرحلة 3: عبارات الإعلان (تشغيل/إيقاف حرفي؛ نفس الكتلة المشتركة، مرادفات للزوج القائم فقط).
+      - أعلن عن اسم الأغنية
+      - أعلن اسم الأغنية
+      - أعلن عن الأغنية
     - value: أوقف
       id: "off"
       synonyms:
@@ -691,6 +711,8 @@ types:
       - توقف عن التشغيل
       - قف عند النهاية
       - أوقف التشغيل عند النهاية
+      - لا تعلن عن اسم الأغنية
+      - لا تعلن عن الأغنية
       # REWORK NOTE (the jf1027-phase2 card, corrected root cause): a slot
       # type's value IDs must be UNIQUE within the type (SMAPI
       # DuplicateIdWithinSameSlot), so a second setter can NOT add new values
@@ -1016,6 +1038,13 @@ dialog:
     confirmationRequired: false
     slots:
     - name: postplay
+      type: OnOffMode
+      confirmationRequired: false
+      elicitationRequired: false
+  - name: AnnounceAudioPlaysIntent
+    confirmationRequired: false
+    slots:
+    - name: announce
       type: OnOffMode
       confirmationRequired: false
       elicitationRequired: false

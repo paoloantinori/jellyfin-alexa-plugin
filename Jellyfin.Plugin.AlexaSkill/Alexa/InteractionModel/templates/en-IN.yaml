@@ -582,6 +582,26 @@ intents:
   - name: postplay
     type: OnOffMode
 
+# JF-1027 phase 3: the per-user music-play announce setter (the third row of
+# the voice-setter family; per-user ONLY, the global default stays UI-side).
+# The flag is a literal on/off: "on" = announce the song title when music
+# starts, "off" = stay silent; the shared OnOffMode ids carry the mapping.
+# Slotted samples ONLY (anti-pattern #1).
+# COLLISION RULE (Gate-1): the bare announce phrases ("announce the song",
+# "don't announce the song") are ABSENT from every en row (match lookup
+# 2026-12-29), so no bare row is needed; they ride ONLY behind the
+# music-starts carrier as OnOffMode SYNONYMS, never as bare rows.
+# The wrapper twin rides by construction: the to-form row is the form the
+# one-shot wrapper tail presents (the JF-965 twin rule).
+- name: AnnounceAudioPlaysIntent
+  samples:
+  - when music starts {announce}
+  - '{announce} when music starts'
+  - to {announce} when music starts
+  slots:
+  - name: announce
+    type: OnOffMode
+
 - name: SearchMediaIntent
   slots:
   - name: query
@@ -858,6 +878,10 @@ types:
       - continue playing
       - keep going
       - continue with similar music
+      # JF-1027 phase 3: the announce phrases (literal on/off; same shared OnOffMode block, SYNONYMS of the existing pair only).
+      - announce the song
+      - announce the song title
+      - announce the track
     - value: turn off
       id: "off"
       synonyms:
@@ -868,6 +892,9 @@ types:
       - stop playing
       - stop the music
       - stop at the end
+      - don't announce the song
+      - don't announce the song title
+      - stop announcing the song
       # REWORK NOTE (the jf1027-phase2 card, corrected root cause): a slot
       # type's value IDs must be UNIQUE within the type (SMAPI
       # DuplicateIdWithinSameSlot), so a second setter can NOT add new values
@@ -1238,6 +1265,13 @@ dialog:
     confirmationRequired: false
     slots:
     - name: postplay
+      type: OnOffMode
+      confirmationRequired: false
+      elicitationRequired: false
+  - name: AnnounceAudioPlaysIntent
+    confirmationRequired: false
+    slots:
+    - name: announce
       type: OnOffMode
       confirmationRequired: false
       elicitationRequired: false

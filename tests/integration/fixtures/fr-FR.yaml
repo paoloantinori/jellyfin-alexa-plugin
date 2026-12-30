@@ -933,3 +933,20 @@ tests:
     expected_slots:
       postplay: {}
 
+
+  # -------------------------------------------------------------------------
+  # AnnounceAudioPlaysIntent (JF-1027 phase 3: the per-user music-play
+  # announce setter, the third row of the voice-setter family). Tails only,
+  # never headed forms (the profile-nlu domain rule). RED UNTIL DEPLOY on the
+  # live skill: green only after the model deploy + rebuild wave.
+  # -------------------------------------------------------------------------
+  - utterance: "d'annoncer le titre quand la musique démarre"
+    expected_intent: AnnounceAudioPlaysIntent
+    expected_slots:
+      announce: {}
+
+  - utterance: "quand la musique démarre ne pas annoncer le titre"
+    expected_intent: AnnounceAudioPlaysIntent
+    expected_slots:
+      announce: {}
+

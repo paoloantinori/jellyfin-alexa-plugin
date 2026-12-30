@@ -347,5 +347,8 @@
   "PodcastLatestAvailableAnnounce": "{0}, the latest available episode",
   "PostPlayOn": "Done: when a song ends, I'll keep going with similar music.",
   "PostPlayOff": "Done: when a song ends, playback will stop.",
-  "PostPlayNotUnderstood": "I didn't understand. You can say: when the song ends, keep playing similar music, or stop when the song ends."
+  "PostPlayNotUnderstood": "I didn't understand. You can say: when the song ends, keep playing similar music, or stop when the song ends.",
+  "AnnounceAudioPlaysOn": "Done: when music starts, I'll announce the song title.",
+  "AnnounceAudioPlaysOff": "Done: when music starts, I'll no longer announce the song title.",
+  "AnnounceAudioPlaysNotUnderstood": "I didn't understand. You can say: announce the song when music starts, or don't announce the song."
 }

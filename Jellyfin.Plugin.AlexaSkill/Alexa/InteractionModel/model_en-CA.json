@@ -831,6 +831,20 @@
         ]
       },
       {
+        "name": "AnnounceAudioPlaysIntent",
+        "samples": [
+          "when music starts {announce}",
+          "{announce} when music starts",
+          "to {announce} when music starts"
+        ],
+        "slots": [
+          {
+            "name": "announce",
+            "type": "OnOffMode"
+          }
+        ]
+      },
+      {
         "name": "SearchMediaIntent",
         "slots": [
           {
@@ -1198,7 +1212,10 @@
                 "keep playing similar music",
                 "continue playing",
                 "keep going",
-                "continue with similar music"
+                "continue with similar music",
+                "announce the song",
+                "announce the song title",
+                "announce the track"
               ]
             },
             "id": "on"
@@ -1213,7 +1230,10 @@
                 "stop",
                 "stop playing",
                 "stop the music",
-                "stop at the end"
+                "stop at the end",
+                "don't announce the song",
+                "don't announce the song title",
+                "stop announcing the song"
               ]
             },
             "id": "off"
@@ -1233,7 +1253,10 @@
                 "keep playing similar music",
                 "continue playing",
                 "keep going",
-                "continue with similar music"
+                "continue with similar music",
+                "announce the song",
+                "announce the song title",
+                "announce the track"
               ]
             },
             "id": "on"
@@ -1248,7 +1271,10 @@
                 "stop",
                 "stop playing",
                 "stop the music",
-                "stop at the end"
+                "stop at the end",
+                "don't announce the song",
+                "don't announce the song title",
+                "stop announcing the song"
               ]
             },
             "id": "off"
@@ -2124,6 +2150,18 @@
         "slots": [
           {
             "name": "postplay",
+            "type": "OnOffMode",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "AnnounceAudioPlaysIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "announce",
             "type": "OnOffMode",
             "confirmationRequired": false,
             "elicitationRequired": false

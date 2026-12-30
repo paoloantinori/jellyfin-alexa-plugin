@@ -563,6 +563,30 @@ intents:
   - name: postplay
     type: OnOffMode
 
+# JF-1027 phase 3 : le réglage per-utilisateur de l'annonce musicale
+# (troisième ligne de la famille ; per-utilisateur UNIQUEMENT, le défaut
+# global reste côté UI). Un vrai on/off : "on" = annoncer le titre quand
+# la musique démarre, "off" = rester silencieux ; les ids OnOffMode
+# partagés portent la correspondance. Samples avec slot uniquement
+# (anti-pattern #1).
+# COLLISION RULE (Gate-1) : les phrases annonces nues ("annoncer le
+# titre", "ne pas annoncer le titre") sont ABSENTES de toute ligne fr
+# (match lookup 2026-12-29) ; elles ne circulent QUE derrière le porteur
+# quand-la-musique-démarre, comme SYNONYMES OnOffMode, jamais en lignes
+# nues. RÈGLE DE L'APOSTROPHE (JF-1027 phase 1) : l'élision "d'annoncer"
+# ne peut pas être attachée à un placeholder (rejet SMAPI) ; elle circule
+# dans le remplissage de slot comme synonyme.
+# Le jumeau wrapper par construction : la ligne en "de" est la forme que
+# présente la queue du one-shot (règle JF-965).
+- name: AnnounceAudioPlaysIntent
+  samples:
+  - quand la musique démarre {announce}
+  - '{announce} quand la musique démarre'
+  - de {announce} quand la musique démarre
+  slots:
+  - name: announce
+    type: OnOffMode
+
 - name: SearchMediaIntent
   slots:
   - name: query
@@ -838,6 +862,10 @@ types:
       - continue avec une musique similaire
       - enchaîne avec une musique similaire
       - continuer avec une musique similaire
+      # JF-1027 phase 3 : les phrases d'annonce (vrai on/off ; même bloc partagé, SYNONYMES de la paire existante uniquement).
+      - annoncer le titre
+      - annonce le titre
+      - d'annoncer le titre
     - value: désactiver
       id: "off"
       synonyms:
@@ -849,6 +877,9 @@ types:
       - arrête la lecture à la fin
       - s'arrêter
       - s'arrêter à la fin
+      - ne pas annoncer le titre
+      - ne plus annoncer le titre
+      - ne pas annoncer le morceau
       # REWORK NOTE (the jf1027-phase2 card, corrected root cause): a slot
       # type's value IDs must be UNIQUE within the type (SMAPI
       # DuplicateIdWithinSameSlot), so a second setter can NOT add new values
@@ -1222,6 +1253,13 @@ dialog:
     confirmationRequired: false
     slots:
     - name: postplay
+      type: OnOffMode
+      confirmationRequired: false
+      elicitationRequired: false
+  - name: AnnounceAudioPlaysIntent
+    confirmationRequired: false
+    slots:
+    - name: announce
       type: OnOffMode
       confirmationRequired: false
       elicitationRequired: false

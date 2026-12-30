@@ -1,0 +1,41 @@
+# JF-1027 phase-3 workingset: the AnnounceAudioPlays third-row battery for fr-FR.
+# Rows: the 2 new pins (the elided de-wrapper tail + the off carrier), the
+# sibling setter rows, the MediaInfo sentinel, and the musique-word
+# observation rows.
+locale: fr-FR
+tests:
+  - utterance: "d'annoncer le titre quand la musique démarre"
+    expected_intent: AnnounceAudioPlaysIntent
+    expected_slots:
+      announce: {}
+  - utterance: "quand la musique démarre ne pas annoncer le titre"
+    expected_intent: AnnounceAudioPlaysIntent
+    expected_slots:
+      announce: {}
+  - utterance: "de continuer avec une musique similaire quand la musique se termine"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+  - utterance: "quand la musique se termine arrête-toi à la fin"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+  - utterance: "active l'avance automatique des podcasts"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots: {}
+  - utterance: "Qu'est-ce qui joue"
+    expected_intent: MediaInfoIntent
+    expected_slots: {}
+  - utterance: "joue une musique similaire"
+  - utterance: "mets de la musique"
+  # --- loop/shuffle sentinels (the coordinator addendum: active/désactive
+  # are OnOffMode value names AND literal carriers here) ---
+  - utterance: "Active la boucle"
+    expected_intent: LoopSongOnIntent|AMAZON.LoopOnIntent
+    expected_slots: {}
+  - utterance: "Désactive la boucle"
+    expected_intent: LoopAllOffIntent
+    expected_slots: {}
+  - utterance: "active la lecture aléatoire"
+    expected_intent: ShuffleAllOnIntent
+    expected_slots: {}

@@ -874,6 +874,20 @@
         ]
       },
       {
+        "name": "AnnounceAudioPlaysIntent",
+        "samples": [
+          "quand la musique démarre {announce}",
+          "{announce} quand la musique démarre",
+          "de {announce} quand la musique démarre"
+        ],
+        "slots": [
+          {
+            "name": "announce",
+            "type": "OnOffMode"
+          }
+        ]
+      },
+      {
         "name": "SearchMediaIntent",
         "slots": [
           {
@@ -1282,7 +1296,10 @@
                 "d'activer",
                 "continue avec une musique similaire",
                 "enchaîne avec une musique similaire",
-                "continuer avec une musique similaire"
+                "continuer avec une musique similaire",
+                "annoncer le titre",
+                "annonce le titre",
+                "d'annoncer le titre"
               ]
             },
             "id": "on"
@@ -1298,7 +1315,10 @@
                 "arrête-toi à la fin",
                 "arrête la lecture à la fin",
                 "s'arrêter",
-                "s'arrêter à la fin"
+                "s'arrêter à la fin",
+                "ne pas annoncer le titre",
+                "ne plus annoncer le titre",
+                "ne pas annoncer le morceau"
               ]
             },
             "id": "off"
@@ -1318,7 +1338,10 @@
                 "d'activer",
                 "continue avec une musique similaire",
                 "enchaîne avec une musique similaire",
-                "continuer avec une musique similaire"
+                "continuer avec une musique similaire",
+                "annoncer le titre",
+                "annonce le titre",
+                "d'annoncer le titre"
               ]
             },
             "id": "on"
@@ -1334,7 +1357,10 @@
                 "arrête-toi à la fin",
                 "arrête la lecture à la fin",
                 "s'arrêter",
-                "s'arrêter à la fin"
+                "s'arrêter à la fin",
+                "ne pas annoncer le titre",
+                "ne plus annoncer le titre",
+                "ne pas annoncer le morceau"
               ]
             },
             "id": "off"
@@ -2178,6 +2204,18 @@
         "slots": [
           {
             "name": "postplay",
+            "type": "OnOffMode",
+            "confirmationRequired": false,
+            "elicitationRequired": false
+          }
+        ]
+      },
+      {
+        "name": "AnnounceAudioPlaysIntent",
+        "confirmationRequired": false,
+        "slots": [
+          {
+            "name": "announce",
             "type": "OnOffMode",
             "confirmationRequired": false,
             "elicitationRequired": false

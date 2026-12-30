@@ -458,6 +458,22 @@ intents:
   - name: postplay
     type: OnOffMode
 
+# JF-1027 चरण 3: संगीत चलने पर गाने का नाम बताने का प्रति-उपयोगकर्ता सेटर
+# (वॉइस-सेटर परिवार की तीसरी पंक्ति; केवल प्रति-उपयोगकर्ता, वैश्विक
+# डिफ़ॉल्ट UI में रहता है)। साक्षात् ऑन/ऑफ: "on" = गाने का नाम बताओ,
+# "off" = चुप रहो; साझा OnOffMode id वहन करते हैं। केवल स्लॉट-वाले
+# सैंपल (एंटी-पैटर्न #1)।
+# COLLISION RULE (Gate-1): नंगे वाक्यांश ("गाने का नाम बताओ") हर hi पंक्ति
+# में अनुपस्थित हैं (match lookup 2026-12-29); ये केवल गाना-चलने-पर
+# कैरियर के पीछे OnOffMode SYNONYM के रूप में जाते हैं।
+- name: AnnounceAudioPlaysIntent
+  samples:
+  - गाना चलने पर {announce}
+  - संगीत चलने पर {announce}
+  slots:
+  - name: announce
+    type: OnOffMode
+
 - name: BrowseLibraryIntent
   slots:
   - name: browse_category
@@ -719,6 +735,10 @@ types:
       - मिलते जुलते गाने चलाते रहो
       - बजाते रहो
       - आगे बजाते रहो
+      # JF-1027 चरण 3: नाम-बताओ वाक्यांश (साक्षात् ऑन/ऑफ; वही साझा ब्लॉक, केवल मौजूदा जोड़ी के SYNONYM)।
+      - गाने का नाम बताओ
+      - गाने का नाम बताना
+      - नाम बताओ
     - value: बंद करो
       id: "off"
       synonyms:
@@ -727,6 +747,9 @@ types:
       - रुक जाओ
       - बजाना बंद कर दो
       - बजाना बंद करो
+      - गाने का नाम मत बताओ
+      - नाम मत बताओ
+      - गाने का नाम मत बताना
       # REWORK NOTE (the jf1027-phase2 card, corrected root cause): a slot
       # type's value IDs must be UNIQUE within the type (SMAPI
       # DuplicateIdWithinSameSlot), so a second setter can NOT add new values
@@ -1072,6 +1095,13 @@ dialog:
     confirmationRequired: false
     slots:
     - name: postplay
+      type: OnOffMode
+      confirmationRequired: false
+      elicitationRequired: false
+  - name: AnnounceAudioPlaysIntent
+    confirmationRequired: false
+    slots:
+    - name: announce
       type: OnOffMode
       confirmationRequired: false
       elicitationRequired: false
