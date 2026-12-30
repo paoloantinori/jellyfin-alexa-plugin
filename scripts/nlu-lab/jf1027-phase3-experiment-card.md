@@ -307,14 +307,29 @@ including the zu-form synonyms; the coordinator-addendum sentinels
 Wiederholung an/aus and zufallswiedergabe aktivieren stayed green on every
 arm).
 
-The fr-FR bracket is the remaining arm (launched 2026-12-30 00:50, chain
-script /tmp/jf1027p3/chain_fr.sh mirroring chain_de.sh; its recovery
-pattern is identical and twice-proven: when R1 times out at the 600s build
-wait, the R2 skip-deploy probe IS the verified control baseline, and the
-verdict compares are R2-vs-R3 (candidate) and R2-vs-R4 (control-last,
-expect-zero). The de-DE numbers above are the template for reading the
-results; the it-IT trimmed shape is the only per-locale divergence and it
-is already committed).
+### fr-FR bracket: COMPLETED (2026-12-30 00:50-01:35), H1 clean
+
+R1 20261230-005009 hit the same 600s build-wait timeout (the recurring
+tonight class); the VERIFIED CONTROL BASELINE is the R2 skip-deploy probe
+20261230-010226-p3-r2-aa-fr (ok, 162 rows, sha c9688077dd63 == the
+extracted HEAD fr-FR model). R3 candidate 20261230-011152-p3-r3-cand-fr
+(sha 2e2353496b70, eTag SdE9LTkFqFk+ChBFsz+w8A==): R2-vs-R3 = "5 changed
+of 162 rows"; the 4 UNCONTESTED flips are EXACTLY the announce pins, ALL
+GREEN (both fixture and workingset copies of the elided de-wrapper tail
+"d'annoncer le titre quand la musique démarre" and the off carrier
+"quand la musique démarre ne pas annoncer le titre"); the 5th changed row
+is AMBER (joue une musique similaire, a no-expectation observation row).
+R4 control-last 20261230-012257-p3-r4-ctrl-last-fr (sha c9688077dd63,
+fresh eTag UtyjPWytX85KGSvtBK8Uaw==): R2-vs-R4 CLEAN, "0 changed of 162
+rows" (expect-zero-changes exit 0). The Active/Désactive la boucle and
+lecture aléatoire sentinels stayed green on every arm.
+
+FR-FR FINAL VERDICT: H1, no residual, no trim. ALL FOUR spot-locale
+brackets are now complete: it-IT (H1 with the minimal-pair trim), en-US
+(H1 clean plus the second-addendum re-read), de-DE (H1 cleanest), fr-FR
+(H1 clean). The pins are red-until-deploy on the live skill by design;
+the 13 non-spot locales' live arbitration rides the orchestrator's
+post-deploy wave per the family precedent.
 
 
 ## Code-review high findings (the fork's report, dispositions)
