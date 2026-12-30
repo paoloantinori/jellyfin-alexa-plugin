@@ -1,0 +1,32 @@
+# Post-wave re-read for the phase-3 + JF-1033 wave (2026-12-30): the two
+# declared it-IT bet rows (fable's acceptance note), the three phase-2 basin
+# rows (the standing condition-4 discipline, control 20261229-173759), and
+# the pink floyd catalog canary (Gate 2).
+locale: it-IT
+rows:
+  - utterance: "suona la musica di pink floyd"
+    expected_intent: PlayArtistSongsIntent
+
+  - utterance: "Quali album abbiamo dei pink floyd"
+    expected_intent: QueryArtistLibraryIntent
+
+  - utterance: "cerca un album chiamato surfer rosa"
+    expected_intent: SearchMediaIntent
+
+  - utterance: "mettere la stagione 1 episodio 3 di murderbot"
+    expected_intent: PlayEpisodeIntent
+    expected_slots:
+      season_number: {}
+      episode_number: {}
+
+  - utterance: "mettere la stagione uno episodio tre di murderbot"
+    expected_intent: PlayEpisodeIntent
+    expected_slots:
+      season_number: {}
+      episode_number: {}
+
+  - utterance: "Suona imagine di john lennon"
+    expected_intent: PlaySongIntent
+    expected_slots:
+      song: {}
+      musician: {}

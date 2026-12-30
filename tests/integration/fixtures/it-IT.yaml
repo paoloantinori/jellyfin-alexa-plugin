@@ -1998,12 +1998,17 @@ tests:
     expected_intent: PlayAlbumIntent
     expected_slots: {}
 
-  # "c'e un film che si chiama matrix" hits FallbackIntent — the NLU can't match
-  # it to any intent reliably. SearchMediaIntent's "c'è {query}" pattern isn't
-  # strong enough. Accept FallbackIntent; users should use "Cerca matrix" instead.
+  # RE-PINNED 2026-12-30 (the JF-1031 precedent, model-right): this row was a
+  # documented dead-air pin ("Accept FallbackIntent; users should use Cerca
+  # matrix instead", the JF-1030 bet-row class). After the phase-3 content
+  # change the live model routes it to PlayMovieIntent with the movie slot
+  # capturing the span 'che si chiama matrix' (the greedy span; the
+  # handler-side recovery family owns cleaning it): strictly better than dead
+  # air, so the pin follows the model. Post-wave reading: run
+  # 20261230-015155 (pre-wave it selected Fallback).
   # JF-1030 bet-row decision: declared generalization probe (no slot vocabulary involved); NO_SAMPLE_MATCH; bare word or wrapper tail with no committed samples; rivals: none
   - utterance: "c'e un film che si chiama matrix"
-    expected_intent: AMAZON.FallbackIntent
+    expected_intent: PlayMovieIntent
     expected_slots: {}
 
   # -------------------------------------------------------------------------
