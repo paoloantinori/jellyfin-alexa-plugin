@@ -1,0 +1,19 @@
+# The post-restore verification (Gate 3, fable's request): the lab-skill runs
+# of today are irrelevant here; this is a --live run on the REAL skill after
+# main was restored (DLL 615478984a99b5020c3549d6ae50dae5, 17/17 rebuild). The
+# verdict rows: 'continua' back green, and the FOUR rows the phase-4 test
+# shifted live back to their main behaviors.
+locale: it-IT
+rows:
+  - utterance: "continua"
+    expected_intent: ShowMoreIntent
+  - utterance: "di mettere la canzone rapsodia"
+    expected_intent: PlayLibrarySongIntent
+  - utterance: "Suona l'album dark side of the moon"
+    expected_intent: PlayAlbumIntent
+  - utterance: "c'e un film che si chiama matrix"
+    expected_intent: PlayMovieIntent
+  - utterance: "mostra di più"
+    expected_intent: ShowMoreIntent
+  - utterance: "suona la musica di pink floyd"
+    expected_intent: PlayArtistSongsIntent

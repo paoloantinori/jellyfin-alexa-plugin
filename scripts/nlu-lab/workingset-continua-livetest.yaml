@@ -1,0 +1,28 @@
+# The live transfer test for the 'continua' kill (the maintainer's authorization
+# via fable): the phase-4-branch content is deployed on minix WITHOUT merging to
+# main. The verdict row is 'continua' (the control 20261230-015155 read it green
+# on the phase-3 content); the sentinels guard the restore decision.
+locale: it-IT
+rows:
+  - utterance: "continua"
+    expected_intent: ShowMoreIntent
+  - utterance: "mostra di più"
+    expected_intent: ShowMoreIntent
+  - utterance: "ancora"
+    expected_intent: ShowMoreIntent
+  - utterance: "Continua a guardare"
+    expected_intent: ContinueWatchingIntent
+  - utterance: "Quali sono le mie impostazioni"
+    expected_intent: QuerySettingsIntent
+  - utterance: "dirmi le mie impostazioni"
+    expected_intent: QuerySettingsIntent
+  - utterance: "ripeti la coda"
+    expected_intent: LoopAllOnIntent
+  - utterance: "disattiva il loop"
+    expected_intent: LoopAllOffIntent
+  - utterance: "attiva il casuale"
+    expected_intent: ShuffleAllOnIntent
+  - utterance: "attiva la radio"
+    expected_intent: PlayRadioIntent
+  - utterance: "suona la musica di pink floyd"
+    expected_intent: PlayArtistSongsIntent
