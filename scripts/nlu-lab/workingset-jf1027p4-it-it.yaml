@@ -1,0 +1,54 @@
+# JF-1027 phase-4 workingset: the read-settings battery for it-IT.
+# Rows: the 2 new QuerySettings pins (the consult's question + the Di twin),
+# the three setter pins (the standing phase-3 addendum), one BrowseLibrary
+# sentinel (the 'quali ...' arbitration surface the question row lives next
+# to), and the loop/shuffle/radio sentinels (the standing OnOffMode
+# carrier-word load).
+locale: it-IT
+tests:
+  - utterance: "Quali sono le mie impostazioni"
+    expected_intent: QuerySettingsIntent
+    expected_slots: {}
+  - utterance: "dirmi le mie impostazioni"
+    expected_intent: QuerySettingsIntent
+    expected_slots: {}
+  - utterance: "attiva l'avanzamento automatico dei podcast"
+    expected_intent: PodcastAdvanceIntent
+    expected_slots: {}
+  - utterance: "di continuare con musica simile quando la musica finisce"
+    expected_intent: PostPlayBehaviorIntent
+    expected_slots:
+      postplay: {}
+  - utterance: "di annunciare il brano quando parte la musica"
+    expected_intent: AnnounceAudioPlaysIntent
+    expected_slots:
+      announce: {}
+  - utterance: "Mostra albums"
+    expected_intent: BrowseLibraryIntent
+    expected_slots:
+      browse_category: {}
+  # --- the 'continua' kill-class sentinel (fable's phase-4 acceptance
+  # condition: the bare ShowMoreIntent literal row phase 3's trim preserved;
+  # every remaining arm records it) ---
+  - utterance: "continua"
+    expected_intent: ShowMoreIntent
+    expected_slots: {}
+  # --- loop/shuffle/radio sentinels (the standing phase-3 addendum) ---
+  - utterance: "Attiva loop"
+    expected_intent: LoopSongOnIntent|AMAZON.LoopOnIntent
+    expected_slots: {}
+  - utterance: "Disattiva ripetizione"
+    expected_intent: LoopAllOffIntent
+    expected_slots: {}
+  - utterance: "Attiva il casuale"
+    expected_intent: ShuffleAllOnIntent
+    expected_slots: {}
+  - utterance: "Disattiva il casuale"
+    expected_intent: ShuffleAllOffIntent
+    expected_slots: {}
+  - utterance: "attiva la radio"
+    expected_intent: TurnRadioOnIntent
+    expected_slots: {}
+  - utterance: "disattiva la radio"
+    expected_intent: TurnRadioOffIntent
+    expected_slots: {}

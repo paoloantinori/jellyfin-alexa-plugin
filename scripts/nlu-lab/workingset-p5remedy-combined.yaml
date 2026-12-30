@@ -1,0 +1,61 @@
+locale: it-IT
+tests:
+- utterance: continua
+  expected_intent: ShowMoreIntent
+- utterance: Continua a guardare
+  expected_intent: ContinueWatchingIntent
+- utterance: di continuare con musica simile quando la musica finisce
+  expected_intent: PostPlayBehaviorIntent
+- utterance: di continuare il podcast
+  expected_intent: PodcastAdvanceIntent
+- utterance: di mettere la canzone rapsodia
+  expected_intent: PlayLibrarySongIntent
+- utterance: Suona l'album dark side of the moon
+  expected_intent: PlayAlbumIntent
+- utterance: c'e un film che si chiama matrix
+  expected_intent: PlayMovieIntent
+- utterance: mostra di più
+  expected_intent: ShowMoreIntent
+- utterance: ancora
+  expected_intent: ShowMoreIntent
+- utterance: mescola la coda
+  expected_intent: ShuffleAllOnIntent
+- utterance: attiva la radio
+  expected_intent: PlayRadioIntent
+- utterance: suona la musica di pink floyd
+  expected_intent: PlayArtistSongsIntent
+- utterance: quali stanze
+  expected_intent: QueryCastTargetsIntent
+  expected_slots: {}
+- utterance: la lista delle stanze
+  expected_intent: QueryCastTargetsIntent
+  expected_slots: {}
+- utterance: Attiva loop
+  expected_intent: LoopSongOnIntent|AMAZON.LoopOnIntent
+  expected_slots: {}
+- utterance: Disattiva ripetizione
+  expected_intent: LoopAllOffIntent
+  expected_slots: {}
+- utterance: Attiva il casuale
+  expected_intent: ShuffleAllOnIntent
+  expected_slots: {}
+- utterance: Disattiva il casuale
+  expected_intent: ShuffleAllOffIntent
+  expected_slots: {}
+- utterance: disattiva la radio
+  expected_intent: TurnRadioOffIntent
+  expected_slots: {}
+- utterance: mostra gli artisti
+  expected_intent: BrowseLibraryIntent
+  expected_slots: {}
+- utterance: album
+  expected_intent: BrowseLibraryIntent
+  expected_slots: {}
+- utterance: suona musica allegra in cucina
+  expected_intent: PlayMoodMusicIntent
+  expected_slots:
+    castTarget: {}
+- utterance: di annunciare il brano quando parte la musica
+  expected_intent: AnnounceAudioPlaysIntent
+  expected_slots:
+    announce: {}
