@@ -1,0 +1,20 @@
+locale: it-IT
+tests:
+  - utterance: "continua"
+    expected_intent: ShowMoreIntent
+  - utterance: "metti pulp fiction"
+  - utterance: "mettere la stagione 1 episodio 3 di murderbot"
+  - utterance: "Quali album abbiamo dei pink floyd"
+  - utterance: "Riproduci il brano bohemian rhapsody"
+  - utterance: "mettere musica di nora jones"
+  - utterance: "cerca un album chiamato surfer rosa"
+  - utterance: "ripeti la coda"
+    expected_intent: LoopAllOnIntent
+  - utterance: "disattiva il loop"
+    expected_intent: LoopAllOffIntent
+  - utterance: "attiva il casuale"
+    expected_intent: ShuffleAllOnIntent
+  - utterance: "attiva la radio"
+    expected_intent: PlayRadioIntent
+  - utterance: "suona la musica di pink floyd"
+    expected_intent: PlayArtistSongsIntent
