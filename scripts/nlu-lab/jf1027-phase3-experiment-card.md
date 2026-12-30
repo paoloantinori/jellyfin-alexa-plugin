@@ -315,3 +315,27 @@ verdict compares are R2-vs-R3 (candidate) and R2-vs-R4 (control-last,
 expect-zero). The de-DE numbers above are the template for reading the
 results; the it-IT trimmed shape is the only per-locale divergence and it
 is already committed).
+
+
+## Code-review high findings (the fork's report, dispositions)
+
+- IMPORTANT (APPLIED): the it-IT and nl-NL NotUnderstood prompts taught
+  imperative forms the vocabulary cannot resolve (it "annuncia il brano",
+  dropped by the trim; nl "kondig het nummer aan", never listed). Both
+  strings reworded to the resolvable forms (it "di annunciare il brano
+  quando parte la musica"; nl "het nummer aankondigen als muziek speelt").
+  Locale JSON only, no model change; validators re-run PASS.
+- PRE_EXISTING (TRACKED): the VoiceSetterTable OnOffWords dictionary is
+  StringComparer.Ordinal (all three rows share it; a capitalized raw fill
+  misses the belt). Predates this change; a comparer switch alters the
+  pinned sibling behavior and belongs to the shared-vocabulary decision,
+  not this row.
+- NIT (ACCEPTED + RECORDED): de/nl/hi/ja carry short generic off-family
+  synonyms on the SHARED OnOffMode block, so a don't-announce phrase
+  spoken behind a post-play carrier flips PostPlayBehavior instead. This
+  cross-setter capture is ACCEPTED: the confirmation string names the flag
+  that changed in every locale, which is the family's containment, and the
+  it-IT trim evidence shows widening vocabulary has its own cost.
+- NIT (APPLIED): "same shared shared OnOffMode block" doubled word in the
+  four en mirror templates fixed; comment-only, models regenerated
+  byte-identical.

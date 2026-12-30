@@ -962,7 +962,7 @@ types:
       - continue playing
       - keep going
       - continue with similar music
-      # JF-1027 phase 3: the announce phrases (literal on/off; same shared shared OnOffMode block, SYNONYMS of the existing pair only).
+      # JF-1027 phase 3: the announce phrases (literal on/off; same shared OnOffMode block, SYNONYMS of the existing pair only).
       - announce the song
       - announce the song title
       - announce the track
