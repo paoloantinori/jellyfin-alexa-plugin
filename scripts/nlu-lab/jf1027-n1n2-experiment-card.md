@@ -21,5 +21,7 @@ The full it-IT fixture battery (338 rows) + a workingset pinning 'continua' expl
 - Neither kills: H3 -> examine what phase 4/5 share.
 The STOP rule stands regardless: no phase 4/5 merge with 'continua' red in the lab.
 
-## Results
-(filled below after the arms)
+## RESULTS (superseded section header kept for the fills; see below)
+
+VOID MARK: the n1n2-control-first run (20261230-093450) is VOID. Cause: the phase-5 worker's lab chain was running on the SAME lab skill and SAME locale concurrently (the overlap boundary with the worker's 09:40 deploy is not provable to the minute), so its readings are not evidence in either direction. The whole N1/N2 chain was KILLED by the orchestrator at 09:53 (one-chain-at-a-time discipline, fable's urgent rule). RELAUNCH: after the phase-5 chain completes, with control-first and control-last discipline. The phase-5 card's overlapping run (p5-r3c-trim, 09:40) is void for the same reason (the worker owns marking its card and re-running it exclusively).
+
