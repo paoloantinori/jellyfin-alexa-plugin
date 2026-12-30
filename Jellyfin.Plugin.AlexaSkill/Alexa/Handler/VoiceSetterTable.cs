@@ -157,7 +157,14 @@ public static class VoiceSetterTable
     /// SHARED-BLOCK NOTE: the announce phrases ride the same OnOffMode block
     /// the sibling setters read; the semantics align (on/off agree), so a
     /// future setter whose decision words map a shared phrase DIFFERENTLY
-    /// must not reuse this block.
+    /// must not reuse this block. CARRIER-CAPTURE CLASS (the phase-3 review's
+    /// accepted residual): because the ids are shared, a decision phrase
+    /// spoken behind a SIBLING setter's carrier can flip the sibling instead
+    /// (de/nl/hi/ja short generic off-synonyms behind a post-play carrier
+    /// flip PostPlay); every confirmation string names the flag it changed,
+    /// so the wrong-flag outcome is heard immediately and undone with the
+    /// inverse phrase. If you are tracing "user said don't announce, PostPlay
+    /// flipped": this is that class, measured and accepted, not a bug.
     /// </summary>
     public static readonly VoiceSetterRow AnnounceAudioPlays = new(
         IntentNames.AnnounceAudioPlays,
