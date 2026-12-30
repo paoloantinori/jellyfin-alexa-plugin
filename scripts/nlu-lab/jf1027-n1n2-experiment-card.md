@@ -25,3 +25,14 @@ The STOP rule stands regardless: no phase 4/5 merge with 'continua' red in the l
 
 VOID MARK: the n1n2-control-first run (20261230-093450) is VOID. Cause: the phase-5 worker's lab chain was running on the SAME lab skill and SAME locale concurrently (the overlap boundary with the worker's 09:40 deploy is not provable to the minute), so its readings are not evidence in either direction. The whole N1/N2 chain was KILLED by the orchestrator at 09:53 (one-chain-at-a-time discipline, fable's urgent rule). RELAUNCH: after the phase-5 chain completes, with control-first and control-last discipline. The phase-5 card's overlapping run (p5-r3c-trim, 09:40) is void for the same reason (the worker owns marking its card and re-running it exclusively).
 
+
+## RESULTS (2026-12-30, the exclusive relaunch)
+- CONTROL-FIRST: the in-session run failed on a CLI flag (skip-deploy still requires --model/--template); covered by the phase-5 worker's recorded controls on the SAME sha 71103ba8 (R1 073628, R4 105034, both 'continua' green) plus this session's CONTROL-LAST below.
+- N1 (dummy intent, run 20261230-111552): 'continua' -> no_selection. KILLED. (350 rows, 24 expectation failures.)
+- N2 (one extra literal row on MediaInfoIntent, run 20261230-113749): 'continua' -> ShowMoreIntent ok. SPARED. (350 rows, 19 failures + 1 transient error row.)
+- CONTROL-LAST (run 20261230-115929, redeployed control): 'continua' -> ShowMoreIntent ok.
+
+## VERDICT: H1 CONFIRMED (ANY-INTENT)
+Adding ANY new intent to this lab-model state kills the 'continua' literal row; adding one row to an existing intent does not. The block therefore holds for EVERY future it-IT phase that adds an intent (phases 4 and 5, and any future setter including the consolidation-threshold fourth), and NO trim of the new intent's rows can lift it (proven: phase 4's three shapes, phase 5's two, and now a no-tie two-sample dummy). The lever is NOT on the new intents' side: it is on the ShowMore side (reword/strengthen the 'continua' row, e.g. carrier-qualified variants) OR accepting the kill (the bare word answers dead air, the JF-965 dead-air-fallback class, while ShowMore stays reachable via its other rows) OR testing the transfer live (the row is LITERAL-match, so the JF-1030 bet-row transfer logic does NOT apply: a future wave's --live re-read is the honest check). THE DECISION IS THE MAINTAINER'S (fable's framing). The STOP rule stands: no phase 4/5 merge with 'continua' red in the lab.
+
+SECONDARY (the row-set): the shift sets are NOT identical across N1/N2/control on this 12-row workingset slice (the arms' secondary rows differ in both directions), so the phase-4/5 row-set identity is weaker evidence than the 'continua' row itself; the verdict rests on the verdict row alone, read in three independent builds.
