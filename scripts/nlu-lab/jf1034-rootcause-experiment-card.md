@@ -25,3 +25,14 @@ The JF-1034 sentinel workingset: 'continua' (verdict), 'Continua a guardare', th
 
 ## Results
 (filled after the arms)
+
+## RESULTS (2026-12-30, the exclusive chain)
+- CONTROL-FIRST (163025): FAILED on the recurring build-wait timeout (0 rows); the control readings for the SAME content (the same /tmp/n1n2/model_n1.json, sha f475cfbf3692) exist in this same session: N1N2 111552, rescue 123756 and 134550, all 'continua' no_selection, and the in-session CONTROL-LAST below.
+- ARM-A, bare synonyms removed (164033): 'continua' -> ShowMoreIntent. SAVED. The setter pins green (PostPlayBehaviorIntent; the podcast row reads PlayPodcastIntent, same as the N1 controls), rapsodia PlayLibrarySongIntent, dark side PlayAlbumIntent, matrix Fallback. Minimal collateral.
+- ARM-B, wrapper twins removed 36.4 percent (170228): 'continua' -> ShowMoreIntent. ALSO SAVED. But heavy collateral: the PostPlay pin misroutes to AnnounceAudioPlaysIntent, the podcast row to Fallback (the wrapper-tail rows lost their twins), matrix Fallback.
+- CONTROL-LAST (172358): 'continua' no_selection, matching every prior N1 control: the session is stable and the base kills the row.
+
+## VERDICT: BOTH factors are individually sufficient to restore the literal
+The kill requires BOTH the bare 'continua'/'continuare' slot-synonyms present (H-A's factor) AND the model at scale (H-B's factor): removing either one restores the bare word. H-A and H-B are BOTH partially right; H-C is refuted. The JOINT mechanism: the trainer's arbitration for the single-word literal tips when the word is simultaneously a slot-synonym value AND the model sits at 1928 samples; either relief valve restores it.
+THE REMEDY CANDIDATE (cheap, minimal collateral): the ARM-A shape, removing the bare 'continua'/'continuare' synonyms from the two shared types while keeping the phrase forms. Measured cost on ARM-A: the setter pins stay green; the unpinned spoken form 'quando finisce continua' (bare word behind the carrier) would lose its slot fill. Per the decision table, the remedy now goes through the re-test sequence on the REAL phase-4 and phase-5 candidates in the lab, then the recorded --live transfer test on minix with restore; NO merge and NO main model change without a new maintainer decision.
+ARM-B is not a remedy (its collateral breaks the wrapper-tail rows), but it stands as the size evidence.
