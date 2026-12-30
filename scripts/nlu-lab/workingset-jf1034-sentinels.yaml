@@ -1,0 +1,26 @@
+locale: it-IT
+tests:
+  - utterance: "continua"
+    expected_intent: ShowMoreIntent
+  - utterance: "Continua a guardare"
+    expected_intent: ContinueWatchingIntent
+  - utterance: "di continuare con musica simile quando la musica finisce"
+    expected_intent: PostPlayBehaviorIntent
+  - utterance: "di continuare il podcast"
+    expected_intent: PodcastAdvanceIntent
+  - utterance: "di mettere la canzone rapsodia"
+    expected_intent: PlayLibrarySongIntent
+  - utterance: "Suona l'album dark side of the moon"
+    expected_intent: PlayAlbumIntent
+  - utterance: "c'e un film che si chiama matrix"
+    expected_intent: PlayMovieIntent
+  - utterance: "mostra di più"
+    expected_intent: ShowMoreIntent
+  - utterance: "ancora"
+    expected_intent: ShowMoreIntent
+  - utterance: "mescola la coda"
+    expected_intent: ShuffleAllOnIntent
+  - utterance: "attiva la radio"
+    expected_intent: PlayRadioIntent
+  - utterance: "suona la musica di pink floyd"
+    expected_intent: PlayArtistSongsIntent
