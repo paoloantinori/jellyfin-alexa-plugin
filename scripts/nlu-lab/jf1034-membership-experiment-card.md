@@ -32,3 +32,14 @@ Workingset rows, per victim slot: one IN-LIBRARY value (album 'Takk...', song 'F
 - Movie slot: INCOMPLETE VERDICT, THE MAIN CONTROL IS MISSING (fable's second correction): John Wick 4 and Jurassic Park die on the P4a build, but NO recorded run reads those two rows on main, and PlayMovieIntent has no 'c.e un film che si chiama {movie}' sample (pure generalization): they might be red on main too. THE CONTROL RUN (membership-main-control, the four rows + the three shift rows on main) is in flight.
 The practical consequence if the control confirms: the real publishing cost lands only on titles NOT in the library (requests that would be not-found anyway) plus the containment case, and the R-C lever on the movie remains to test.
 HC-YES and H-INV are both refuted in their simple forms; the shift is a per-slot phenomenon with at least two behaviors (value-dependent for the song, value-independent for the movie, immune for the album). The research, the membership data, and the ruled-out ledger go to the maintainer together with the unchanged decision: publish with the remedy accepting the measured shifts (now per-slot known: the album command is UNAFFECTED, the song command dies on containment-resolved values, the movie command dies on all values), or hold. THE REMEDY STILL HOLDS everywhere (continua, pesci, the pins green on every arm).
+
+## THE MAIN CONTROL (run 20261231-131657, etag Ka53BbPQ, solo after the state proof)
+ALL SEVEN ROWS GREEN ON MAIN: album REAL PlayAlbumIntent, song REAL PlayLibrarySongIntent, movie REAL John Wick 4 -> PlayMovieIntent, movie SEED Jurassic Park -> PlayMovieIntent, and the three shift rows on their main behaviors.
+
+## THE COMPLETE MEMBERSHIP PICTURE (main vs P4a, every cell measured)
+- ALBUM: value-dependent, HC-YES holds. In-library (Live Through This) and seed (Thriller) GREEN on P4a; absent (dark side) green on main, PlayNextEpisode on P4a.
+- SONG: value-dependent, HC-YES holds. Exact in-library (Forza) GREEN on P4a; containment-only (rapsodia) green on main, no_selection on P4a.
+- MOVIE: value-INDEPENDENT shift. John Wick 4 (in-library) and Jurassic Park (seed) BOTH green on main (PlayMovieIntent, the control's finding) and BOTH dead on P4a (FindSongByArtist / Fallback): the movie slot dies regardless of value. R-C (real anchors on PlayMovieIntent) is its lever, still to test.
+
+## THE PRACTICAL COST, REFINED
+The publishing cost of phase 4 is NOT three broken commands: the ALBUM and SONG commands keep working for every in-library and seed value (the real user requests); they die only for out-of-library or containment-only asks (requests that would be not-found or containment-guessed anyway). The MOVIE command dies for all values (the R-C lever pending). The original three-row framing overstated the cost for album and song.
