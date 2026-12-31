@@ -1,0 +1,13 @@
+# The main-content CONTROL for the membership test (fable's correction 2):
+# the four new-value rows read on MAIN (minix is restored to main, same
+# catalog state) to establish what main does before calling the P4a
+# readings 'shifts'. Observation rows: no expectations.
+locale: it-IT
+tests:
+  - utterance: "Suona l'album Live Through This"
+  - utterance: "di mettere la canzone forza"
+  - utterance: "c'e un film che si chiama John Wick 4"
+  - utterance: "c'e un film che si chiama Jurassic Park"
+  - utterance: "di mettere la canzone rapsodia"
+  - utterance: "Suona l'album dark side of the moon"
+  - utterance: "c'e un film che si chiama matrix"
