@@ -1,0 +1,23 @@
+diff --git a/Jellyfin.Plugin.AlexaSkill/Alexa/InteractionModel/templates/it-IT.yaml b/Jellyfin.Plugin.AlexaSkill/Alexa/InteractionModel/templates/it-IT.yaml
+index 0f9a623a..4198e58b 100644
+--- a/Jellyfin.Plugin.AlexaSkill/Alexa/InteractionModel/templates/it-IT.yaml
++++ b/Jellyfin.Plugin.AlexaSkill/Alexa/InteractionModel/templates/it-IT.yaml
+@@ -449,6 +449,8 @@ explicit_intents:
+   # reading, is the known-benign failure mode to look for when triaging.
+   PlayMovieIntent:
+     samples:
++      # R-C arm (jf1034-twin-rc): the discovered carrier as a real anchor
++      - "c'e un film che si chiama {movie}"
+       - Di riprodurre il film {movie}
+       - Di mettere il film {movie}
+       - Di vedere il film {movie}
+@@ -1325,7 +1327,8 @@ types:
+     values: &onoff_values
+       - value: attivare
+         id: "on"
+-        synonyms: [attiva, attivazione, accendi, accendere, continua, continuare, continua con musica simile, continuare con musica simile, annunciare il brano]
++        # JF-1034 REMEDY (ARM-A): the bare synonyms removed, phrases kept.
++        synonyms: [attiva, attivazione, accendi, accendere, continua con musica simile, continuare con musica simile, annunciare il brano]
+       - value: disattivare
+         id: "off"
+         synonyms: [disattiva, disattivazione, spegni, spegnere, fermati, fermarsi, fermati alla fine, fermarsi alla fine, non annunciare il brano]
