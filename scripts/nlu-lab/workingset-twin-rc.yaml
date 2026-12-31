@@ -1,0 +1,31 @@
+# The TWIN+R-C live verdict (the jf1034-twin-rc card; predictions written first there)
+locale: it-IT
+tests:
+  - utterance: "di mettere la canzone forza"
+    expected_intent: PlayLibrarySongIntent
+  - utterance: "di mettere la canzone rapsodia"
+    expected_intent: PlaySongIntent
+    expected_slots:
+      song: {}
+  - utterance: "suona la canzone pesci di latta"
+    expected_intent: PlayLibrarySongIntent
+  - utterance: "c'e un film che si chiama matrix"
+    expected_intent: PlayMovieIntent
+    expected_slots:
+      movie: {}
+  - utterance: "c'e un film che si chiama john wick 4"
+    expected_intent: PlayMovieIntent
+    expected_slots:
+      movie: {}
+  - utterance: "c'e un film che si chiama jurassic park"
+    expected_intent: PlayMovieIntent
+    expected_slots:
+      movie: {}
+  - utterance: "metti il film matrix"
+    expected_intent: PlayMovieIntent
+  - utterance: "continua"
+    expected_intent: ShowMoreIntent
+  - utterance: "Quali sono le mie impostazioni"
+    expected_intent: QuerySettingsIntent
+  - utterance: "suona la musica di pink floyd"
+    expected_intent: PlayArtistSongsIntent
