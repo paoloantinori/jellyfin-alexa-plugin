@@ -299,6 +299,16 @@ public sealed class DispatchHarness : IDisposable
                 CreateInterfaceMock(typeof(MediaBrowser.Controller.Library.IUserManager)) as MediaBrowser.Controller.Library.IUserManager
                     ?? throw new NotSupportedException("IUserManager mock"),
                 LoggerFactory.CreateLogger<CastDispatcher>()),
+            // JF-1027 phase 5: the cast picker's relaunch leg (the cast seam plus
+            // the four cast-capable play handlers, all through the same
+            // construction path; the empty-target dispatcher above keeps the cast
+            // path inert by construction, exactly like the transport seam).
+            _ when dependencyType == typeof(CastPendingPlayRelauncher) => new CastPendingPlayRelauncher(
+                (CastDispatcher)ResolveDependency(typeof(CastDispatcher)),
+                (PlaySongIntentHandler)ResolveDependency(typeof(PlaySongIntentHandler)),
+                (PlayAlbumIntentHandler)ResolveDependency(typeof(PlayAlbumIntentHandler)),
+                (PlayArtistSongsIntentHandler)ResolveDependency(typeof(PlayArtistSongsIntentHandler)),
+                (PlayMoodMusicIntentHandler)ResolveDependency(typeof(PlayMoodMusicIntentHandler))),
             // A handler depending on another HANDLER (JF-624 item 3: AplUserEventHandler
             // delegates disambiguation taps to YesIntentHandler/FindSongIntentHandler)
             // resolves through the same construction path; the shared-dependencies

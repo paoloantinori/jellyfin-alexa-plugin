@@ -1306,7 +1306,30 @@ internal static class TestHelpers
         ILoggerFactory loggerFactory,
         IChapterManager? chapterManager = null,
         ITVSeriesManager? tvSeriesManager = null)
-        => new(
+    {
+        // The delegates share the caller's queue manager so tap-driven plays
+        // land in the same per-test queue the assertions read; the phase-5
+        // cast relauncher gets the same shared queue through its four play
+        // entries plus a locally built dispatcher (its library manager is the
+        // caller's, its target list empty: the tap tests that exercise the
+        // relaunch build their own with a recording target).
+        var sharedPlaySong = new PlaySongIntentHandler(
+            sessionManager, config, libraryManager, userManager, userDataManager, loggerFactory, queueManager: queueManager);
+        var castRelauncher = new Jellyfin.Plugin.AlexaSkill.Alexa.Cast.CastPendingPlayRelauncher(
+            new Jellyfin.Plugin.AlexaSkill.Alexa.Cast.CastDispatcher(
+                Array.Empty<Jellyfin.Plugin.AlexaSkill.Alexa.Cast.ICastTarget>(),
+                libraryManager,
+                queueManager,
+                userManager,
+                loggerFactory.CreateLogger<Jellyfin.Plugin.AlexaSkill.Alexa.Cast.CastDispatcher>()),
+            sharedPlaySong,
+            new PlayAlbumIntentHandler(
+                sessionManager, config, libraryManager, userManager, userDataManager, loggerFactory, sharedPlaySong, queueManager),
+            new PlayArtistSongsIntentHandler(
+                sessionManager, config, libraryManager, userManager, userDataManager, loggerFactory, queueManager: queueManager),
+            new PlayMoodMusicIntentHandler(
+                sessionManager, config, libraryManager, userManager, userDataManager, loggerFactory, queueManager: queueManager));
+        return new AplUserEventHandler(
             sessionManager,
             config,
             libraryManager,
@@ -1322,7 +1345,9 @@ internal static class TestHelpers
                 sessionManager, config, libraryManager, chapterManager ?? Mock.Of<IChapterManager>(), loggerFactory),
             new PlayEpisodeIntentHandler(
                 sessionManager, config, libraryManager, userManager, userDataManager, tvSeriesManager ?? Mock.Of<ITVSeriesManager>(), loggerFactory,
-                new PlaySongIntentHandler(sessionManager, config, libraryManager, userManager, userDataManager, loggerFactory)));
+                new PlaySongIntentHandler(sessionManager, config, libraryManager, userManager, userDataManager, loggerFactory)),
+            castRelauncher);
+    }
 
     /// <summary>
     /// JF-789: backdates a device's last-played freshness stamp to the days-old

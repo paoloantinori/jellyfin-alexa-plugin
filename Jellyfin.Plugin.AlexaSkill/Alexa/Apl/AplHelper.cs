@@ -1020,6 +1020,155 @@ internal static class AplHelper
 
     private static readonly JObject PaginatedListDocument = JObject.Parse(PaginatedListTemplate);
 
+    // JF-1027 phase 4: the read-only settings status list. NON-INTERACTIVE by
+    // the consult's design (touchable toggles were rejected): no TouchWrapper,
+    // no SendEvent, no UserEvent path, so the response it rides may end the
+    // session like every other settings utterance. One row per VoiceSetterTable
+    // row: the setting's name, its effective state in the locale's on/off
+    // wording, and the locale's phrase to change it (a TEXT hint). Hand-rolled
+    // like ListTemplate (no alexa-layouts import: nothing here is tappable, so
+    // the enhanced-screens spike gate does not apply; the base AplVisualsEnabled
+    // flag is the gate). No backstack extension and no presentation session: a
+    // transient status surface the user reads and leaves by voice, the same
+    // decision class as the pickers above.
+    private static readonly string SettingsListTemplate = @"{
+  ""type"": ""APL"",
+  ""version"": ""1.7"",
+  ""theme"": ""dark"",
+  ""mainTemplate"": {
+    ""parameters"": [""payload""],
+    ""items"": [
+      {
+        ""type"": ""Container"",
+        ""height"": ""100vh"",
+        ""width"": ""100vw"",
+        ""paddingTop"": 20,
+        ""items"": [
+          {
+            ""type"": ""Text"",
+            ""text"": ""${payload.settingsData.properties.title}"",
+            ""fontSize"": 30,
+            ""fontWeight"": ""bold"",
+            ""color"": ""white"",
+            ""paddingLeft"": 16,
+            ""paddingBottom"": 16
+          },
+          {
+            ""type"": ""Sequence"",
+            ""scrollDirection"": ""vertical"",
+            ""grow"": 1,
+            ""data"": ""${payload.settingsData.properties.items}"",
+            ""items"": {
+              ""type"": ""Container"",
+              ""paddingTop"": 10,
+              ""paddingBottom"": 10,
+              ""paddingLeft"": 16,
+              ""paddingRight"": 16,
+              ""items"": [
+                {
+                  ""type"": ""Text"",
+                  ""text"": ""${data.name}"",
+                  ""fontSize"": 24,
+                  ""color"": ""white"",
+                  ""maxLines"": 1
+                },
+                {
+                  ""type"": ""Text"",
+                  ""text"": ""${data.state}"",
+                  ""fontSize"": 18,
+                  ""fontWeight"": ""bold"",
+                  ""color"": ""#00A4DC"",
+                  ""maxLines"": 1,
+                  ""paddingTop"": 2
+                },
+                {
+                  ""type"": ""Text"",
+                  ""text"": ""${data.changeText}"",
+                  ""fontSize"": 15,
+                  ""color"": ""#B0B0B0"",
+                  ""maxLines"": 2,
+                  ""paddingTop"": 4
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}";
+
+    private static readonly JObject SettingsListDocument = JObject.Parse(SettingsListTemplate);
+
+    /// <summary>
+    /// Gate for the read-only settings status list (JF-1027 phase 4): APL
+    /// visuals enabled and an APL-capable device context. Deliberately NOT the
+    /// AplEnhancedScreens flag: that flag gates the alexa-layouts swap-in spike
+    /// for screens that already had a hand-rolled baseline; this document IS
+    /// the baseline for a new surface, so the base visuals flag (default true)
+    /// is the only gate. Devices without APL get the concise speech fallback.
+    /// </summary>
+    /// <param name="context">The Alexa request context, or null.</param>
+    /// <returns>True when the settings status list should attach.</returns>
+    internal static bool SettingsListEnabled(Context? context)
+    {
+        return VisualsEnabled
+            && context != null
+            && DeviceSupportsApl(context);
+    }
+
+    /// <summary>
+    /// Build the read-only settings status list directive (JF-1027 phase 4):
+    /// one NON-INTERACTIVE row per voice-setter (name, effective state, and
+    /// the locale's phrase to change it as a text hint; the consult rejected
+    /// touchable toggles, so the document carries no touch handlers and the
+    /// response it rides may end the session). The timeout is MAX (the display
+    /// document shape: the list is meant to be read at leisure, and SHORT's
+    /// ~30s idle dismissal would blank it mid-read).
+    /// </summary>
+    /// <param name="title">Localized header (e.g. "Le tue impostazioni").</param>
+    /// <param name="rows">One row per VoiceSetterTable row, in registry order.</param>
+    /// <returns>An APL RenderDocument directive, or null if the row list is empty.</returns>
+    internal static AplRenderDocumentDirective? BuildSettingsListDirective(
+        string title,
+        List<SettingsDisplayRow> rows)
+    {
+        if (rows.Count == 0)
+        {
+            return null;
+        }
+
+        var itemArray = new JArray();
+        foreach (var row in rows)
+        {
+            itemArray.Add(new JObject
+            {
+                ["name"] = row.Name,
+                ["state"] = row.StateText,
+                ["changeText"] = row.ChangeText
+            });
+        }
+
+        return new AplRenderDocumentDirective
+        {
+            Token = "settingsList",
+            TimeoutType = "MAX",
+            Document = SettingsListDocument,
+            DataSources = new JObject
+            {
+                ["settingsData"] = new JObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JObject
+                    {
+                        ["title"] = title,
+                        ["items"] = itemArray
+                    }
+                }
+            }
+        };
+    }
+
     /// <summary>
     /// SendEvent action for a tap on a chapter-picker row: the GoToChapter entry
     /// (the tap's ordinal is the 1-based chapter number). JF-624 item 4.
@@ -1038,6 +1187,15 @@ internal static class AplHelper
     /// disambiguation state machine (disambig_* session attributes). JF-624 item 3.
     /// </summary>
     internal const string DisambiguationTapAction = "disambigSelect";
+
+    /// <summary>
+    /// SendEvent action for a tap on a cast-picker row (JF-1027 phase 5): the
+    /// tapped row's 1-based <c>${ordinal}</c> resolves against the
+    /// CastPickerSessionData row snapshot (the same documented AlexaTextList
+    /// primaryAction shape the disambiguation list uses; the picker reuses that
+    /// device-verified document rather than introducing a new component).
+    /// </summary>
+    internal const string CastPickerTapAction = "castSelect";
 
     /// <summary>
     /// SendEvent action for a tap on a FindSong candidate row: the

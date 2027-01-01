@@ -39,6 +39,7 @@ public class AplUserEventHandler : BaseHandler
     private readonly FindSongIntentHandler _findSongHandler;
     private readonly GoToChapterIntentHandler _goToChapterHandler;
     private readonly PlayEpisodeIntentHandler _playEpisodeHandler;
+    private readonly Cast.CastPendingPlayRelauncher _castRelauncher;
 
     public AplUserEventHandler(
         ISessionManager sessionManager,
@@ -51,7 +52,8 @@ public class AplUserEventHandler : BaseHandler
         YesIntentHandler yesHandler,
         FindSongIntentHandler findSongHandler,
         GoToChapterIntentHandler goToChapterHandler,
-        PlayEpisodeIntentHandler playEpisodeHandler) : base(sessionManager, config, loggerFactory)
+        PlayEpisodeIntentHandler playEpisodeHandler,
+        Cast.CastPendingPlayRelauncher castRelauncher) : base(sessionManager, config, loggerFactory)
     {
         _libraryManager = libraryManager;
         _userManager = userManager;
@@ -68,6 +70,9 @@ public class AplUserEventHandler : BaseHandler
         // delivered and runs the real handler entry.
         _goToChapterHandler = goToChapterHandler;
         _playEpisodeHandler = playEpisodeHandler;
+        // JF-1027 phase 5 (gradino-zero port): the cast picker's launch leg (the
+        // relauncher owns the real play handler run plus the cast seam).
+        _castRelauncher = castRelauncher;
     }
 
     /// <inheritdoc/>
@@ -117,7 +122,112 @@ public class AplUserEventHandler : BaseHandler
             return HandlePickerTap(aplEvent, action!, context, user, session, cancellationToken);
         }
 
+        // JF-1027 phase 5 (gradino-zero port): taps on the cast picker's room rows
+        // ride the same chain; the row resolves through the spoken-target seam and,
+        // when a pending play rides the picker state, relaunches it on that room.
+        if (action == AplHelper.CastPickerTapAction)
+        {
+            return HandleCastPickerTap(aplEvent, sessionAttributes, user, session, context, cancellationToken);
+        }
+
         return HandleAsync(request, context, user, session, cancellationToken);
+    }
+
+    /// <summary>
+    /// Map a cast-picker room tap onto its answer (JF-1027 phase 5, gradino-zero
+    /// port). The tap payload's second argument is the tapped row's 1-based
+    /// <c>${ordinal}</c>, resolved against the <see cref="Cast.CastPickerSessionData"/>
+    /// ROW SNAPSHOT the picker ask stored (never the live admin table: the config
+    /// may have changed between render and tap). The resolved name goes through the
+    /// dispatcher's ONE spoken-target seam, so a tap and a spoken ask can never
+    /// disagree about what a room means. Three shapes:
+    /// - bare picker (no pending play): speak the selection, launch nothing;
+    /// - pending play present: relaunch it on the chosen room through the
+    ///   relauncher (the real play handler plus the cast seam);
+    /// - the row no longer resolves (the admin table changed): the JF-1014
+    ///   terminal class, the dispatcher's own spoken not-found naming the
+    ///   configured targets, never a different speaker.
+    /// A malformed payload or a stale document (no picker state, ordinal
+    /// outside the snapshot) degrades to the empty keep-alive, the same
+    /// convention as every other tap family in this file.
+    /// </summary>
+    private async Task<SkillResponse> HandleCastPickerTap(
+        AplUserEventRequest aplEvent,
+        Dictionary<string, object>? sessionAttributes,
+        Entities.User user,
+        SessionInfo session,
+        Context context,
+        CancellationToken cancellationToken)
+    {
+        if (!TryTapArg(aplEvent, 1, out int ordinal) || ordinal < 1)
+        {
+            Logger.LogDebug("AplUserEvent cast picker tap: no valid ordinal (args={Args})", aplEvent.Arguments);
+            return ResponseBuilder.Empty();
+        }
+
+        Cast.CastPickerSessionData? pickerState = Cast.CastTargetsPickerService.ReadSessionData(sessionAttributes);
+        if (pickerState?.RowNames is not { Count: > 0 } rows || ordinal > rows.Count)
+        {
+            Logger.LogDebug(
+                "AplUserEvent cast picker tap: ordinal {Ordinal} outside the picker state (rows={Rows})",
+                ordinal,
+                pickerState?.RowNames?.Count ?? 0);
+            return ResponseBuilder.Empty();
+        }
+
+        string roomName = rows[ordinal - 1];
+        string locale = GetLocale(aplEvent);
+
+        // The SAME spoken-target seam a spoken cast ask resolves through
+        // (exact then fuzzy on the admin table), so the tap's room means what
+        // the render meant even after a config edit.
+        PluginConfiguration config = Plugin.Instance?.Configuration ?? _config;
+        CastTargetDefinition? resolved = Cast.CastDispatcher.FindSpokenCastTarget(config, user, roomName);
+        if (resolved == null)
+        {
+            Logger.LogInformation(
+                "AplUserEvent cast picker tap: tapped room '{RoomName}' matches no configured cast target anymore (the admin table changed since the render)",
+                roomName);
+            return Cast.CastDispatcher.BuildCastTargetNotFoundResponse(locale, config, roomName);
+        }
+
+        // The bare selected-room answer, shared by the no-pending shape and the
+        // relaunch-null degrade (one locale call, two exits).
+        SkillResponse BareSelection()
+            => ResponseBuilder.Tell(ResponseStrings.Get("CastPickerSelected", locale, roomName));
+
+        if (pickerState.Pending == null)
+        {
+            // The bare shape: the tap speaks what it selected, launches nothing.
+            Logger.LogDebug("AplUserEvent cast picker tap: room '{RoomName}' selected (no pending play)", roomName);
+            return BareSelection();
+        }
+
+        Logger.LogDebug(
+            "AplUserEvent cast picker tap: room '{RoomName}' selected, relaunching pending {IntentName}",
+            roomName,
+            pickerState.Pending.IntentName);
+        SkillResponse? relaunched = await _castRelauncher.RelaunchAsync(
+            aplEvent,
+            roomName,
+            pickerState.Pending,
+            context,
+            user,
+            session,
+            cancellationToken).ConfigureAwait(false);
+
+        // A null is the relauncher's malformed-pending contract (an intent
+        // outside the cast-capable whitelist); the honest degrade is the bare
+        // selected-room answer, with the warning naming the payload.
+        if (relaunched == null)
+        {
+            Logger.LogWarning(
+                "AplUserEvent cast picker tap: pending play intent '{IntentName}' is outside the relaunchable set, answering the bare selection",
+                pickerState.Pending.IntentName);
+            return BareSelection();
+        }
+
+        return relaunched;
     }
 
     /// <summary>
