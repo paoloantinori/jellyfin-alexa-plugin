@@ -1,0 +1,44 @@
+locale: it-IT
+tests:
+- utterance: mostra le impostazioni
+- utterance: mostra le impostazioni
+- utterance: mostra le mie impostazioni
+- utterance: mostra le mie impostazioni
+- utterance: elenca le impostazioni
+- utterance: elenca le impostazioni
+- utterance: quali impostazioni ci sono
+- utterance: quali impostazioni ci sono
+- utterance: impostazioni
+- utterance: impostazioni
+- utterance: le mie impostazioni
+- utterance: le mie impostazioni
+- utterance: quali sono le mie impostazioni
+- utterance: quali sono le mie impostazioni
+- utterance: di mostrare le impostazioni
+- utterance: di mostrare le impostazioni
+- utterance: di elencare le impostazioni
+- utterance: di elencare le impostazioni
+- utterance: mostra le stanze
+- utterance: mostra le stanze
+- utterance: elenca le stanze
+- utterance: elenca le stanze
+- utterance: quali stanze ci sono
+- utterance: quali stanze ci sono
+- utterance: che stanze ci sono
+- utterance: che stanze ci sono
+- utterance: stanze
+- utterance: stanze
+- utterance: quali stanze
+- utterance: quali stanze
+- utterance: la lista delle stanze
+- utterance: la lista delle stanze
+- utterance: di mostrare le stanze
+- utterance: di mostrare le stanze
+- utterance: di elencare le stanze
+- utterance: di elencare le stanze
+- utterance: mostra i film
+- utterance: mostra i film
+- utterance: quali generi ci sono
+- utterance: quali generi ci sono
+- utterance: segui da questa stanza
+- utterance: segui da questa stanza
