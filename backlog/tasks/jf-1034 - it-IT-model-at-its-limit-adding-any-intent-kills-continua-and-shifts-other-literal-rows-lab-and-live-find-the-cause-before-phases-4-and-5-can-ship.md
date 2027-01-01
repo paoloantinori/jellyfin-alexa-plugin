@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-30 15:26'
+updated_date: '2027-01-01 13:47'
 labels:
   - nlu
   - it-IT
@@ -49,6 +50,12 @@ Related: JF-1027 (the voice-setter family, phases 4 and 5 held), JF-1030 (bet-ro
 - [ ] #5 The surviving hypothesis, or 'none survives' with what is ruled out, is written in the task; any candidate remedy is re-tested on the real phase-4 and phase-5 candidates in the lab and then by a recorded --live transfer test on minix with restore
 - [ ] #6 No merge of phases 4 or 5 and no model change on main from this task without a maintainer decision
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2027-01-01 (orchestrator): CLOSED IN PRACTICE. The root cause fully characterized (two-factor: the bare synonyms AND model scale; any real-word intent shifts catalog-slot rows live, lab-invisible); the remedy and the R-C anchor live-verified; and the maintainer REJECTED the measured degradations ('Non trovo accettabile i degradi'), choosing the ARENA synthesis instead: the two functions (settings read, rooms picker) now serve it-IT through BrowseLibraryIntent's browse_category with NO new intent (gradino zero, merged to main as fbf7c3d2 after the live voice test passed). The old phase-4/5 branches stay UNMERGED. Residual: the 'mostra le impostazioni' shapes stay uncovered (the separate wager task). JF-1035 filed from the dry-run Simulator leak.
+<!-- SECTION:NOTES:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
