@@ -80,7 +80,20 @@ public static class VoiceSetterTable
             : PodcastEpisodeAdvance.SilenceAfterLatest,
         "PodcastAdvanceOn",
         "PodcastAdvanceOff",
-        "PodcastAdvanceNotUnderstood");
+        "PodcastAdvanceNotUnderstood",
+        // No global exists for this setting: unset IS the off default
+        // (SilenceAfterLatest). The effective read is the ADVANCE behavior,
+        // so BOTH advancing policies read on: the voice-reachable
+        // NewestUnplayed AND the legacy CurrentBehavior opt-in (the resolver
+        // chain preserved verbatim; it advances too, just with the older
+        // pick). Reading CurrentBehavior as off would tell the user episodes
+        // stay silent while they keep advancing.
+        new VoiceSetterRead(
+            static (user, _) => user.PodcastEpisodeAdvance
+                is PodcastEpisodeAdvance.NewestUnplayed or PodcastEpisodeAdvance.CurrentBehavior,
+            "SettingsPodcastAdvanceName",
+            "SettingsPodcastAdvanceOnPhrase",
+            "SettingsPodcastAdvanceOffPhrase"));
 
     /// <summary>
     /// The JF-1027 phase-2 post-play behavior setter: what happens when the
@@ -131,7 +144,21 @@ public static class VoiceSetterTable
             : PostPlayBehavior.Stop,
         "PostPlayOn",
         "PostPlayOff",
-        "PostPlayNotUnderstood");
+        "PostPlayNotUnderstood",
+        // The effective read mirrors Progress.GetPostPlayBehavior exactly,
+        // including the LIVE global-default read (the JF-1005 item-1 shape:
+        // a config save replaces the configuration object, and a captured
+        // reference would serve a stale DefaultPostPlayBehavior until
+        // restart; the display shows what actually happens now).
+        new VoiceSetterRead(
+            static (user, config) => Util.PerUserOverride.Resolve(
+                "PostPlayBehavior",
+                user,
+                u => u.PostPlayBehavior,
+                () => (Plugin.Instance?.Configuration ?? config).DefaultPostPlayBehavior) == PostPlayBehavior.AutoPlay,
+            "SettingsPostPlayName",
+            "SettingsPostPlayOnPhrase",
+            "SettingsPostPlayOffPhrase"));
 
     /// <summary>
     /// The JF-1027 phase-3 music-play announcement setter: whether the
@@ -180,7 +207,21 @@ public static class VoiceSetterTable
         static (user, on) => user.AnnounceAudioPlays = on,
         "AnnounceAudioPlaysOn",
         "AnnounceAudioPlaysOff",
-        "AnnounceAudioPlaysNotUnderstood");
+        "AnnounceAudioPlaysNotUnderstood",
+        // The effective read mirrors PlaybackLaunchBuilder.GetAnnounceAudioPlays:
+        // the per-user override, else the global AUDIO flag default (false).
+        // This is the READ side only; the setter stays per-user-only by the
+        // hard rule above, and the display naming the effective state is
+        // not a write path to the global.
+        new VoiceSetterRead(
+            static (user, config) => Util.PerUserOverride.Resolve(
+                "AnnounceAudioPlays",
+                user,
+                u => u.AnnounceAudioPlays,
+                () => config.AnnounceAudioPlays),
+            "SettingsAnnounceAudioPlaysName",
+            "SettingsAnnounceAudioPlaysOnPhrase",
+            "SettingsAnnounceAudioPlaysOffPhrase"));
 
     /// <summary>
     /// The registry: every row reachable by its intent name, so a new setter
@@ -278,6 +319,11 @@ public static class VoiceSetterTable
 /// <param name="OnConfirmationKey">Locale key spoken when set to on.</param>
 /// <param name="OffConfirmationKey">Locale key spoken when set to off.</param>
 /// <param name="NotUnderstoodKey">Locale key for the unresolvable-slot Tell.</param>
+/// <param name="Read">The READ seam (JF-1027 phase 4, ported for the gradino-zero
+/// browse entry): how the settings read service displays this row's EFFECTIVE
+/// on/off state (per-user override, else the global default) plus the three
+/// locale keys it renders. Required, so a future fourth row cannot forget its
+/// display: the read service is table-driven and lands the new setter for free.</param>
 public sealed record VoiceSetterRow(
     string IntentName,
     string SlotName,
@@ -286,4 +332,28 @@ public sealed record VoiceSetterRow(
     Func<Entities.User, bool, object?> Apply,
     string OnConfirmationKey,
     string OffConfirmationKey,
-    string NotUnderstoodKey);
+    string NotUnderstoodKey,
+    VoiceSetterRead Read);
+
+/// <summary>
+/// The read half of a <see cref="VoiceSetterRow"/> (JF-1027 phase 4): the
+/// settings read service reads every row's effective state through this seam,
+/// so the status list is table-driven and a future setter appears in it for
+/// free. The read RESOLVES the effective value (per-user override, else the
+/// global default) because the list answers "what happens now", which is what
+/// the user asking "what are my settings" wants to know; it writes nothing.
+/// </summary>
+/// <param name="ReadEffective">The effective on/off read. PER-USER fields
+/// plus the GLOBAL DEFAULT as the fallback read source; unlike
+/// <see cref="VoiceSetterRow.Apply"/> this is a read, not a write, so touching
+/// the global default here cannot change anyone's behavior.</param>
+/// <param name="NameKey">Locale key: the setting's display name.</param>
+/// <param name="OnPhraseKey">Locale key: the locale's resolvable phrase that
+/// sets the row to on (the status list's change hint).</param>
+/// <param name="OffPhraseKey">Locale key: the locale's resolvable phrase that
+/// sets the row to off.</param>
+public sealed record VoiceSetterRead(
+    Func<Entities.User, PluginConfiguration, bool> ReadEffective,
+    string NameKey,
+    string OnPhraseKey,
+    string OffPhraseKey);

@@ -1236,6 +1236,46 @@ tests:
     expected_slots:
       browse_category: {}
 
+  # Gradino-zero browse-entry pins (JF-1027 arena approach, step zero): the
+  # step-A green phrases (run 20270101-101542) that route BrowseLibraryIntent
+  # with a settings/rooms category fill; the handler-side early branch serves
+  # them without any new intent. Out-of-vocabulary fills: browse_category
+  # arrives raw (articles and possessives included), normalized handler-side.
+  - utterance: "elenca le impostazioni"
+    expected_intent: BrowseLibraryIntent
+    expected_slots:
+      browse_category: {}
+
+  - utterance: "di mostrare le impostazioni"
+    expected_intent: BrowseLibraryIntent
+    expected_slots:
+      browse_category: {}
+
+  - utterance: "di elencare le impostazioni"
+    expected_intent: BrowseLibraryIntent
+    expected_slots:
+      browse_category: {}
+
+  - utterance: "elenca le stanze"
+    expected_intent: BrowseLibraryIntent
+    expected_slots:
+      browse_category: {}
+
+  - utterance: "che stanze ci sono"
+    expected_intent: BrowseLibraryIntent
+    expected_slots:
+      browse_category: {}
+
+  - utterance: "di mostrare le stanze"
+    expected_intent: BrowseLibraryIntent
+    expected_slots:
+      browse_category: {}
+
+  - utterance: "di elencare le stanze"
+    expected_intent: BrowseLibraryIntent
+    expected_slots:
+      browse_category: {}
+
   # -------------------------------------------------------------------------
   # 15. RecommendIntent (media_type)
   # -------------------------------------------------------------------------

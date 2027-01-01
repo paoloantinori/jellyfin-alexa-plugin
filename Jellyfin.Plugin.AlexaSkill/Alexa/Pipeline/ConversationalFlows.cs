@@ -28,6 +28,14 @@ public static class ConversationalFlows
     public static readonly string[] PaginationKeys = { Handler.ListPaginationHelper.AttrKey };
 
     /// <summary>
+    /// Session keys owned by the cast-target picker flow (JF-1027 phase 5): the
+    /// ask opens an interactive session (the tappable room list), so a later
+    /// flow's ask must supersede a stale picker state and the picker's ask must
+    /// supersede every other flow's.
+    /// </summary>
+    public static readonly string[] CastPickerKeys = { Cast.CastTargetsPickerService.SessionDataKey };
+
+    /// <summary>
     /// Session keys owned by the disambiguation flow, including the cross-media artist
     /// suggestion flavor (which reuses the disambig_* keys and adds the not-found context)
     /// and the JF-1001 origin-action key (so any later flow's ask supersedes a stale
@@ -54,6 +62,7 @@ public static class ConversationalFlows
     private static readonly string[] AllFlowKeys = FindSongKeys
         .Concat(ResumeKeys)
         .Concat(PaginationKeys)
+        .Concat(CastPickerKeys)
         .Concat(DisambiguationKeys)
         .Concat(SongSuggestionKeys)
         .ToArray();

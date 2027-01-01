@@ -172,6 +172,13 @@ public class Registrator : IPluginServiceRegistrator
         // PlayBook, PlayEpisode, and PlayAlbum, all REQUIRED ctor dependents),
         // same typed-singleton rule as above.
         serviceCollection.AddSingleton<Alexa.Handler.PlaySongIntentHandler>();
+        // JF-1027 phase 5: the cast picker's relaunch leg needs the other three
+        // cast-capable play entries as typed singletons (the same rule), plus the
+        // relauncher that owns the real-handler run and the cast seam call.
+        serviceCollection.AddSingleton<Alexa.Handler.PlayAlbumIntentHandler>();
+        serviceCollection.AddSingleton<Alexa.Handler.PlayArtistSongsIntentHandler>();
+        serviceCollection.AddSingleton<Alexa.Handler.PlayMoodMusicIntentHandler>();
+        serviceCollection.AddSingleton<Alexa.Cast.CastPendingPlayRelauncher>();
 
         // Request pipeline interceptors (order matters: circuit breaker first for fail-fast,
         // then audio device capability check before any Jellyfin API calls)

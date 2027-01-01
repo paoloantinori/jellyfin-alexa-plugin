@@ -11,6 +11,7 @@ using Alexa.NET.Response;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Apl;
+using Jellyfin.Plugin.AlexaSkill.Alexa.Cast;
 using Jellyfin.Plugin.AlexaSkill.Alexa.Locale;
 using Jellyfin.Plugin.AlexaSkill.Configuration;
 using MediaBrowser.Controller.Dto;
@@ -115,6 +116,29 @@ public class BrowseLibraryIntentHandler : BaseHandler
         }
 
         Logger.LogDebug("BrowseLibrary: entered, locale={Locale}, browseCategory={Category}, filter={Filter}", locale, browseCategory, filter);
+
+        // Gradino-zero browse entry (JF-1027 arena approach, step zero): an
+        // EARLY branch on the browse_category slot ONLY (never filter, never
+        // the filter-carrier path below), BEFORE the progressive SearchingMedia
+        // announcement, matching the it-IT settings/rooms categories and
+        // delegating to the two shared services; every other category, every
+        // other locale, and every filter shape falls through byte-identically.
+        switch (string.IsNullOrWhiteSpace(filter) ? BrowseEntryMatcher.Match(browseCategory, locale) : BrowseEntryTarget.None)
+        {
+            case BrowseEntryTarget.Settings:
+                Logger.LogDebug("BrowseLibrary: browse-entry delegation to the settings read service");
+                return SettingsReadService.BuildSettingsResponse(
+                    locale, user, Plugin.Instance?.Configuration ?? _config, context, Logger);
+            case BrowseEntryTarget.CastTargets:
+                // sessionAttributes: null is deliberate here: the 5-arg entry
+                // this handler implements does not receive them (BaseHandler
+                // passes them only through the 6-arg virtual), and Pending has
+                // no writer yet; when a pending-play writer lands, the caller
+                // must move to the 6-arg entry to keep the re-ask contract.
+                Logger.LogDebug("BrowseLibrary: browse-entry delegation to the cast-target picker service");
+                return CastTargetsPickerService.BuildPickerResponse(
+                    locale, user, Plugin.Instance?.Configuration ?? _config, context, null, Logger);
+        }
 
         if (string.IsNullOrWhiteSpace(browseCategory))
         {

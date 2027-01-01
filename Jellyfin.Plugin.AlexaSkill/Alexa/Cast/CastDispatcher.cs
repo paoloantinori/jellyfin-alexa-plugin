@@ -272,7 +272,7 @@ public sealed class CastDispatcher
         if (unresolvedSpokenName != null)
         {
             _logger.LogInformation("Cast: spoken target '{TargetName}' matches no configured cast target (device {DeviceId}), the fresh play is replaced by the spoken not-found answer", unresolvedSpokenName, deviceId);
-            return BuildCastTargetNotFoundResponse(request, config, unresolvedSpokenName);
+            return BuildCastTargetNotFoundResponse(BaseHandler.GetLocalePublic(request), config, unresolvedSpokenName);
         }
 
         // The JF-1014 chain miss (no binding row, no default, no target owning the
@@ -607,12 +607,15 @@ public sealed class CastDispatcher
     /// config default tiers use, so a spoken ask and a configured default can never
     /// disagree about what a name means), then the fuzzy recall layer for ASR/accent
     /// drift at the auto-play-grade bar (<see cref="CastTargetFuzzyFloor"/>).
+    /// JF-1027 phase 5: the cast picker's tap leg resolves the tapped row's name
+    /// through this SAME seam (internal since then), so a spoken ask and a tap can
+    /// never disagree about what a room name means either.
     /// </summary>
     /// <param name="config">The live plugin configuration.</param>
     /// <param name="pluginUser">The request's plugin user; a stricter personal fuzzy threshold raises the bar.</param>
     /// <param name="spokenName">The trimmed spoken name from the castTarget slot.</param>
     /// <returns>The matching definition, or null when no configured target owns the name.</returns>
-    private static CastTargetDefinition? FindSpokenCastTarget(PluginConfiguration config, User? pluginUser, string spokenName)
+    internal static CastTargetDefinition? FindSpokenCastTarget(PluginConfiguration config, User? pluginUser, string spokenName)
     {
         CastTargetDefinition? exact = PluginConfiguration.FindCastTargetByName(config.CastTargets, spokenName);
         if (exact != null)
@@ -635,21 +638,46 @@ public sealed class CastDispatcher
     }
 
     /// <summary>
+    /// The cast picker's row projection (JF-1027 phase 5): the USABLE target
+    /// names in configuration order. The picker lists only rows a tap could
+    /// actually launch, so the filter mirrors the resolution seam's own guards
+    /// (a non-blank Name to show and a non-blank Host to launch at; the fuzzy
+    /// tier's blank-host guard, and FindCastTargetByName's unusable-row skip),
+    /// and DEDUPES by the case-insensitive name the exact tier compares on:
+    /// two admin rows sharing a name resolve to the SAME room through the
+    /// spoken-target seam, so the picker must not render a second row whose
+    /// tap would silently launch the first row's host. Deliberately NOT shared
+    /// with <see cref="BuildCastTargetNotFoundResponse"/>, which speaks every
+    /// NAMED row (an unlaunchable row the user asked for by name still belongs
+    /// in the re-ask list, its own unchanged behavior).
+    /// </summary>
+    /// <param name="config">The live plugin configuration.</param>
+    /// <returns>The trimmed, deduplicated names of the launchable configured targets, in order.</returns>
+    internal static List<string> UsableCastTargetNames(PluginConfiguration config)
+        => config.CastTargets
+            .Where(t => !string.IsNullOrWhiteSpace(t.Name) && !string.IsNullOrWhiteSpace(t.Host))
+            .Select(t => t.Name!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    /// <summary>
     /// The graceful spoken error for an unknown spoken cast target (JF-1026, the
     /// JF-1014 terminal rule): names the configured targets so the asker can re-ask,
     /// and answers the dedicated no-targets line when the admin table is empty (the
     /// live state until the named-target config add rides the deploy wave). A fresh
     /// Tell: session-ending, no play directive (the local Echo must not start the
     /// queue the user asked to hear elsewhere), no session attributes (the JF-387
-    /// terminal shape).
+    /// terminal shape). Internal since JF-1027 phase 5: the cast picker's tap leg
+    /// answers the SAME line when a tapped row's name no longer resolves (the admin
+    /// table changed between render and tap), so both consumers share one definition
+    /// of the terminal answer.
     /// </summary>
-    /// <param name="request">The Alexa request (the locale source).</param>
+    /// <param name="locale">The request locale (the string source).</param>
     /// <param name="config">The live plugin configuration (the target names to speak).</param>
     /// <param name="spokenName">The unmatched spoken name.</param>
     /// <returns>The spoken not-found response.</returns>
-    private static SkillResponse BuildCastTargetNotFoundResponse(Request request, PluginConfiguration config, string spokenName)
+    internal static SkillResponse BuildCastTargetNotFoundResponse(string locale, PluginConfiguration config, string spokenName)
     {
-        string locale = BaseHandler.GetLocalePublic(request);
         List<string> names = config.CastTargets
             .Where(t => !string.IsNullOrWhiteSpace(t.Name))
             .Select(t => t.Name.Trim())
